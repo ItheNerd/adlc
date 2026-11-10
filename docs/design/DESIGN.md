@@ -1,0 +1,700 @@
+# ADLC design specification
+
+Status: buildable spec, revised 2026-11-11 after round-3 grilling. Inputs: [brief](../wiki/brief.md), [director
+rulings](../wiki/decisions/2026-11-11-director-rulings.md) (binding: R1–R24, round-3 R25–R36), [council](../council/),
+[round-3 dispositions](../council/round3-dispositions.md). Decision trail: [wayfinder map](../wayfinder/map.md).
+
+## 1. Principle and glossary
+
+**Code runs the sequence, skills judge, git holds the truth, CI is the final witness.** `adlc` is a TypeScript CLI, the
+only writer of session state; it advances a session only when a stage's gate passes, and every refusal prints the exact
+next command. Agent hosts run the agents; third-party skills judge (R12, R18). Anything that must hold runs as a
+configured proof check and in CI, so a plain `git commit` cannot bypass it.
+
+| Term | Definition | Where it lives |
+|---|---|---|
+| **Ticket** | A request: title, body, kind (`change`/`evidence`), priority, size, `blocked_by`. Its `done` is derived (R9) | Tracker: `adlc/tickets` branch or GitHub issue |
+| **Session** | One ticket's whole lifecycle, across chats and machines. Key = ticket key (R8) | `.adlc/sessions/<key>.md` on branch `adlc/<key>` (R6) |
+| **Stage** | Position in the fixed order `office-hours → gather → grill → plan → build → verify → land` (R10) | Frontmatter `stage` |
+| **State** | Liveness: `running`, `awaiting-human`, `blocked`, `done`, `dropped` | Frontmatter `state` |
+| **Gate** | A stage's exit: deterministic predicates (D), an independent-review judgement (J), a human approval (H) | Code `src/stages.ts`; results in `gates.<stage>` |
+| **Product paths** | Changed paths outside `.adlc/**` and `openspec/**`. Used by scope, size, freshness, empty-diff and evidence rules | Computed from `git diff` |
+| **Proof** | One run of a *named configured* check on a clean tree whose HEAD did not move during the run (R13) | Frontmatter `proof.<check>`; attempts in git history |
+| **Finding** | A review result with stable ID `R<n>`, severity `blocker`/`major`/`minor` (R14) | Frontmatter `findings` |
+| **Checkpoint** | A plain `git commit` + non-force `git push` of `adlc/<key>`. No CLI command: gates re-check everything | Git |
+| **Handoff** | Claim released (`holder: null`) + `## Handoff` note, pushed | Session file + git |
+| **Claim / epoch** | `claim.holder` = clone id (`<machine>/<4 hex>`, in `git config adlc.id`) that may write; `claim.epoch` increments on every take. The non-force push is the fence (R7) | Frontmatter `claim`; trailer `Adlc-Epoch` |
+| **Environment** | Worktree outside the repo + `ADLC_*` env + port block + project hooks (R20) | Worktree, `<worktree>/.adlc.env` |
+| **Slot** | A judgement step bound to a skill name: `slots.grill: grilling` (R18) | `adlc.yaml` |
+| **Role** | Who executes a step: `explorer`, `builder`, `reviewer`; allowed models, effort, escalation. The coordinator is the main chat | `adlc.yaml` `roles` |
+| **Card** | ≤40-line stage instructions printed by `adlc next --card` | Package `cards/<stage>.md` |
+| **Brief** | Approved interpretation: problem, outcome, non-goals, ACs, size. Hashed at approval (R15) | Session body `## Brief` |
+| **Agent host** | The program running agents: Claude Code, Codex, T3 | `src/host.ts` |
+| **Machine** | A clone on some computer, named by `git config adlc.machine`; remote ones listed under `machines` | `adlc.yaml` `machines` |
+
+`<common>` = `git rev-parse --path-format=absolute --git-common-dir`, canonicalised once per process before any cwd
+change. Relative config paths resolve from the repository root. One fact, one home.
+
+## 2. Storage map
+
+| Path / ref | Format | Sole writer | Pushed |
+|---|---|---|---|
+| `adlc.yaml` (repo root, default branch) | YAML, zod-validated (R5) | Human (`init` drafts it) | By the human's normal PR. Gates read it from `origin/<default>` so a branch cannot loosen its own gates; `start` refuses while `origin/<default>` has none |
+| branch `adlc/tickets`: `tickets/<key>.md` | MD + YAML frontmatter | `adlc ticket`/`split`, by plumbing commits (§3 Writes); no worktree (R9) | Every write, push-first |
+| branch `adlc/<key>`: `.adlc/sessions/<key>.md` | MD + strict YAML frontmatter (R4) | CLI only (R6). Agents submit section text through `advance --input`; the deny hook blocks direct edits | Holder writes publish at once; `proof`/`review` rows may ride the next publish when offline |
+| branch `adlc/<key>`: product code, `openspec/changes/<key>/**` | Project / OpenSpec | Agents (builder, plan slot), plain git | Agents' own `git push`, or any CLI publish |
+| default branch `.adlc/sessions/<key>.md` | Same | Arrives by PR merge | Permanent record; its presence on `origin/<default>` means the change ticket is done |
+| `adlc/<key>` after merge | git | Never deleted by adlc | Kept as the attempt log (R6); doctor warns if the host auto-deletes merged branches |
+| `git config adlc.id`, `adlc.machine` | git config | CLI once / human | Never |
+| `<common>/adlc/lock/<key>`, `lock/tickets` | `pid token` | CLI, held for one write | Never |
+| `<common>/adlc/logs/<key>/<check>.log`, `agent.log` | text | `proof`, remote spawn | Never (CI holds authoritative output) |
+| `<worktree>/.adlc.env` | dotenv (`ADLC_*`) | `env up` | Never (gitignored) |
+| `refs/adlc-stale/<key>/<epoch>` (local ref) | git | CLI, when a claim is lost | Never; recovery handle |
+| Generated: `.claude/skills/adlc/`, `.agents/skills/adlc/`, `.claude/agents/adlc-*.md`, `.claude/settings.json` (owned keys), `AGENTS.md` managed block, `CLAUDE.md` `@AGENTS.md` line, `.gitignore` line `.adlc.env` | MD / JSON / text | `init`, `doctor --fix`; drift = regenerate in memory and compare | Human PR |
+
+Every CLI commit carries trailers `Adlc-Key`, `Adlc-Epoch`, `Adlc-By: cli|human`; git history is the attempt log (R6).
+
+### Session file (size = the Brief's `Size:` line; title, risk tags, wait totals are derived, not stored)
+
+```yaml
+---
+adlc: 1                       # schema version; unknown versions are refused (exit 2)
+key: t-12                     # = ticket key; also branch adlc/t-12 and OpenSpec change name
+ticket: { ref: t-12, kind: change, rev: "sha256:9c1e…" }  # kind copied at start; rev = hash of title+kind+body
+                              # minus any `blocked-by:` line; drift => awaiting-human(scope-change)
+base: { branch: main, sha: 4f1c2e0 }        # base at start; land updates sha after merging the base in
+stage: verify                 # office-hours | gather | grill | plan | build | verify | land
+state: running                # running | awaiting-human | blocked | done | dropped
+wait: null                    # { reason: <stop enum | deferred>, q: ["…"], at } when not running
+human: [merge]                # human gates: config `human` ∪ `start --human`; touched risk tags add theirs at verify
+claim: { holder: jay-laptop/7f3a, epoch: 3, at: 2026-11-11T14:02Z }  # holder null = released
+brief_hash: "sha256:51e0…"    # sha256 of the normalised ## Brief (LF, trimmed), set only by human approve
+scope: ["src/auth/**", "test/auth/**"]      # from plan input; every glob has a literal segment
+gates:                        # one entry per passed gate; cleared by regress
+  office-hours: { at: 2026-11-11T13:20Z, sha: 1a2b3c4, by: human }   # … one line per later gate
+rounds: { repair: 1, plan: 0, cap: 2, rung: 0, red: { unit: 0 } }  # repair/plan counters are monotonic (§4)
+proof:                        # latest row per check; earlier attempts are in git history
+  unit: { exit: 0, sha: 77c0e12, ms: 4210, machine: laptop, platform: win32, epoch: 3, at: 2026-11-11T15:00Z }
+review: { round: 2, sha: 77c0e12, attested: hook, agent: adlc-reviewer, at: 2026-11-11T15:20Z }
+findings:
+  - { id: R1, sev: major, axis: security, title: Limit keyed by IP only, impact: "one botnet IP locks all users",
+      cite: "src/auth/login.ts:40", sha: 5d6e7f8, status: closed, round: 1 }
+---
+## Brief        <!-- Problem / Outcome / Non-goals / Acceptance (AC1..n) / Size: xs|s|m|l / Disposition -->
+## Evidence     <!-- | E1 | claim | path:line or URL | verified | contradicts-brief | -->
+## Decisions    <!-- - D1 (fact|intent) Q: … A: … by: agent|human cite: E2 | H1 -->
+## Answers      <!-- H1: verbatim human answers, appended by approve -m (CLI-written) -->
+## Plan         <!-- notes; tasks live at plan.tasks, scope in frontmatter -->
+## Handoff      <!-- latest note only, ≤30 lines; names the target machine for --to -->
+## Result       <!-- evidence tickets: findings with cites -->
+```
+
+### Ticket file (`adlc/tickets` branch, `tickets/<key>.md`)
+
+```yaml
+---
+key: t-12                     # t-<n>; n = max+1 at the tip the write is applied to (§3 Writes)
+title: Rate-limit login attempts
+kind: change                  # change | evidence
+priority: 1                   # 0 = highest
+size: s                       # required before start; office hours may revise it in the Brief
+labels: [auth]
+blocked_by: [t-9]             # ready only when every blocker is done; unreadable = not done. Removing one is human-only
+parent: null                  # set by split
+status: open                  # open | dropped. "done" is never written; it is derived (R9)
+created: 2026-11-11
+---
+Free markdown body in the human's words. Hints at acceptance criteria are welcome.
+```
+
+GitHub adapter (R9): key `gh-<n>`; title/body from the issue; `kind:evidence`, `size:<s>`, `p0..p3` labels;
+`blocked-by: #9, #11` and `parent: #12` body lines (native relations are unverified across `gh` versions). All `gh
+--json` output is zod-parsed. Ticket done = change: `origin/<default>` contains `.adlc/sessions/<key>.md`; evidence: the
+branch file has `state: done`. Dropped tickets are terminal; file a new one.
+
+## 3. Writes, claim, handoff, take protocol
+
+Machine = clone; identity = clone id. **Live session** = `claim.holder ≠ null` and its key absent from
+`git ls-tree origin/<default> .adlc/sessions/` (one call for all keys).
+
+**Writes.** One primitive in `git.ts` commits a single file on a ref without touching the user's index:
+`GIT_INDEX_FILE=<tmp> git read-tree <tip>` → `update-index --cacheinfo` → `write-tree` → `commit-tree -p <tip>` with
+trailers. Staged agent files therefore never enter a state commit. Two modes:
+- *Holder write* (advance, regress, proof, review, wait, and land before its PR; `start` writes the first commit): under
+  `<common>/adlc/lock/<key>`, tip = local `adlc/<key>`; refuse unless the session at tip names this clone at its
+  epoch (exit 5); `git update-ref` with the old tip as CAS; `git checkout adlc/<key> -- <session file>` in the
+  worktree; then publish.
+- *Push-first write* (handoff, take, approve, drop, ticket writes): after sync-in, commit on the fetched remote tip;
+  `git push origin <sha>:refs/heads/<ref>` (never `--force`); only on acceptance fast-forward the local ref (if any).
+  `approve`/`drop` need no claim and no worktree: they keep holder and epoch, and the fast-forward push is the fence
+  (rejected → refetch, re-apply, retry ×3). Ticket writes use `lock/tickets`; on rejection the request is re-applied
+  to the new tip: new tickets are renumbered, edits keep their key and refuse (exit 5) if that ticket changed since read.
+
+**Lock.** `O_EXCL` file holding `pid token`; stale only when that pid is dead (age never evicts); deleted only by the
+holder of its token. Held by a live pid for >30 s → exit 5 naming the file.
+
+**Sync-in** (every command that names a key):
+1. `git fetch origin refs/heads/adlc/<key>`. Network failure → local refs, `stale: true`; only local commands run.
+2. Local ahead of remote → publish the pending commits if the remote claim still names this clone at its epoch.
+3. Remote ahead, local an ancestor → fast-forward local (and the worktree's session file).
+4. Diverged → **claim lost**: copy local to `refs/adlc-stale/<key>/<epoch>`, exit 5, `NEXT: adlc status <key>`.
+5. Classify the resulting claim: this clone at its epoch → continue; holder null → exit 5 `NEXT: adlc take <key>`;
+   anything else → claim lost, exit 5.
+
+**Publish:** `git push --porcelain origin refs/heads/adlc/<key>` (never `--force`). Rejected → fetch; remote tip ==
+local tip → done (lost acknowledgement); else sync-in. Network/auth error → exit 7; the commit stays local and the next
+sync-in publishes it. **Once an open PR exists for `adlc/<key>`, the CLI writes nothing to the branch** (§9); a command
+that must write (`regress`, `approve --no`) first closes the PR with `gh pr close`.
+
+**Start** (`adlc start <ticket> [--human plan,verify]`), the claim (R7):
+1. `origin/<default>` has `adlc.yaml`; ticket open with `size`; every `blocked_by` done; live sessions <
+   `concurrency.max_live_sessions`; no `refs/heads/adlc/<key>` on the remote. Else exit 3 (or 5 when it exists).
+2. `git fetch origin <default>`; base = its SHA. Commit the session file (`office-hours`, `running`, holder me, epoch
+   1, `ticket.rev`) with parent = base.
+3. `git push origin <sha>:refs/heads/adlc/<key> --force-with-lease=refs/heads/adlc/<key>:` (empty expectation = ref
+   must not exist). Rejected → if the remote session names this clone at epoch 1 (lost acknowledgement) adopt it;
+   otherwise **two machines started the same ticket**: exit 5, `NEXT: adlc next`. Network error → exit 7; rerun.
+4. Create the local ref and `git worktree add <env.root> adlc/<key>`. Print `NEXT: cd <worktree> && <agent host cmd>`.
+
+**Handoff** (`adlc handoff <key> -m "<note>" [--to <machine>]`): refuses a dirty tree (exit 3, `NEXT: git commit`);
+push-first write of `## Handoff` (≤30 lines) and `claim.holder: null`. Offline or rejected → nothing changes locally
+(exit 7/5); a lost acknowledgement surfaces at the next sync-in (step 5). `--to` then runs the remote take (§8).
+
+**Take** (`adlc take <key> [--steal]`):
+1. Sync-in; classify on the remote file.
+2. Holder is this clone at its epoch → attach the worktree, print `next` (resume; R20's "resume" is this verb).
+3. Holder null → push-first write `holder: me`, `epoch + 1`. Rejected → another clone took it first → exit 5.
+4. Holder is another clone → exit 5, `NEXT: ask <holder> to run adlc handoff <key>` or human `adlc take <key>
+   --steal`. No TTL: time never confers ownership (R7).
+5. `--steal` (human-only) → step 3 ignoring the holder; `## Handoff` records `stolen from <holder>@<epoch>`. The old
+   holder's next publish is rejected and its commits are parked (sync-in step 4).
+6. An existing worktree must be clean (exit 3); a diverged local ref is parked first; then attach or create the
+   worktree at the new tip and print `NEXT: cd <worktree> && <agent host cmd>`.
+
+**Failure table**
+
+| Case | What happens |
+|---|---|
+| Push rejected | Fetch and classify: same tip = success; remote ahead = fast-forward and classify; diverged = claim lost, exit 5 |
+| Crash between holder commit and push | Next sync-in finds local ahead and publishes; `next` shows `sync: pending` until then |
+| Release push fails or is unacknowledged | Local ref unchanged; a later fetch either shows the release (holder null → `take`) or not (retry `handoff`) |
+| Stale-epoch holder | Its push is non-fast-forward → claim lost; commits parked under `refs/adlc-stale/<key>/<epoch>`, exit 5 |
+| Two takers race | Both commit on the same remote tip; one fast-forward wins; the other exit 5 |
+| Human approve vs. holder | `wait` publishes before the agent stops, so approve lands on the published tip; a holder that kept writing diverges and is parked |
+| Offline | `next`/`status` read cached refs (`stale: true`). `proof`, `review`, `regress` commit locally. `start`, `take`, `handoff`, `approve`, `drop`, `land` exit 7. `advance` commits the gate locally and exits 7 until published |
+
+## 4. Lifecycle
+
+```
+ticket ─(ready, sized)─▶ start ▶ office-hours ▶ gather ▶ grill ▶ plan ▶ build ⇄ verify ▶ land ▶ done
+                                   ▲───────────── regress --kind material ─────────────┘
+```
+
+**Triage** (R10) is a ticket-level step before `start`, run by the `triage` slot (default `builtin`: an 8th card). Its
+output is ticket edits only. `status` and `start` print preflight warnings: open tickets with title-token Jaccard ≥ 0.6
+(duplicate), shared labels with a live session (overlap), missing `size`; `start` refuses an unsized ticket. **Ranking**
+(`status`): tickets by unblocked, priority, number of tickets each unblocks, age; sessions by awaiting-human (oldest
+wait first), stuck, then running by time in stage. Columns: `key stage state holder tasks x/y repair n/cap wait-age`.
+`--human` rows: key, reason, question (≤1 line), exact command, age; a merge row adds PR number, head and CI state.
+
+Agents submit each judgement stage's output with `adlc advance <key> --input <file|->`; the CLI validates it, writes
+it into its section, evaluates the gate and commits. Gate types: **D** deterministic, **J** independent review by the
+`reviewer` role in a separate subagent, **H** human. Every gate also checks: `brief_hash` matches the Brief (after
+office hours), `ticket.rev` matches the tracker, sync is clean. A mismatch → `awaiting-human(scope-change)` (R15).
+`advance` at land → exit 3, `NEXT: adlc land <key>`.
+
+| Stage | Purpose | Slot (default) | Required output | Gates | Depth by size |
+|---|---|---|---|---|---|
+| **office-hours** | Is it worth doing; what outcome | `office-hours` (`builtin`) | `## Brief`: Problem, Outcome, Non-goals, `AC1..n`, `Size:`, `Disposition: proceed\|defer\|cancel` | D: all sections; ≥1 AC; each AC checkable (Given/When/Then, or a backticked command/path/value); size m/l cites ≥1 `H<n>`. H: **approve-brief, always** → `brief_hash`. Defer/cancel → human `drop [--defer]` | xs/s: agent drafts from ticket, one approve question. m/l: interview the human (problem, user, demand, narrowest wedge, non-goals) via one batched `wait --reason reserved` |
+| **gather** | Facts before decisions | `gather` | `## Evidence` rows `E<n> \| claim \| cite \| verified\|contradicts-brief` | D: rows ≥ 1 (m/l ≥ 3); every `path:line` exists at worktree HEAD with line in range; URLs allowed; any `contradicts-brief` → refuse, NEXT `adlc regress <key> office-hours --kind material` | m/l: parallel `explorer` subagents |
+| **grill** | Settle decisions | `grill` | `## Decisions` `D<n> (fact\|intent) Q/A/by/cite` | D: no open item; `fact` answered by agent cites `E<n>` or `path:line`; `intent` answered by human cites `H<n>` | xs: one frontier of ≤3 questions; l: full design tree. Intent questions are batched into one wait |
+| **plan** | Smallest plan with proof obligations | `plan` (`openspec-propose`) | Tasks file at `plan.tasks` (`- [ ] T1 … [AC1] (check: unit)`), `Scope:` globs | D: `plan.validate` exits 0; every AC in ≥1 task; every task names ≥1 configured check; scope non-empty and no glob covers the repo root (each needs a literal segment). J (m/l): cold read, `review --stage plan`, no open blocker/major. H if `plan` ∈ `human` | xs/s: ≤5 tasks, no cold read |
+| **build** | Implement in task groups | `build`; `debug` on a red repeated | Code, ticked tasks, commits, proof rows | D: no `- [ ]` in tasks; tasks file differs from its `gates.plan.sha` version only by box flips; every check named in tasks has a fresh exit-0 row; product paths ⊆ scope; size budget; change: product paths ≠ ∅; evidence: product paths = ∅; tree clean and published | Task loop below |
+| **verify** | Demonstrate ACs; independent review | `review` | Proof rows for the selected profile (§9); findings via `adlc review` | D: every selected check fresh exit 0 on a machine with required labels; every AC covered; review fresh; no open blocker/major; build predicates still hold. J: attested `adlc-reviewer` when `roles.reviewer.attest: hook`. H if `verify` ∈ `human` or a touched risk tag adds it | m/l: reviewer at high effort; xs/s: reviewer also reads the plan |
+| **land** | Integrate | none (argv `land.archive`) | Archived spec, PR, merge (change); `## Result` (evidence) | §9 sequence. H: `merge` ∈ `human` (default) | Same for all sizes |
+
+**Size budget** (build gate, product paths vs `base.sha`): xs ≤ 3 files / 150 changed lines; s ≤ 10 / 500; m ≤ 30 /
+2,000; l unbounded. Over → exit 3, `NEXT: adlc regress <key> office-hours --kind material` (re-size needs re-approval).
+
+**Subloops** (R21), bounded by `rounds`, whose `repair` and `plan` counters only ever increase (no command resets them):
+1. *Task loop* (build): next unchecked task → test → code → tick → `git commit` per task group → `adlc proof <key>`.
+   Runs on a dirty tree are diagnostic: fine for red/green, never a gate row, never counted as reds. A check red twice
+   in a row bumps `rounds.rung` (next entry in the role's `escalate`); red twice at the top rung → `awaiting-human(stuck)`.
+2. *Repair loop* (verify→build): `advance` at verify with an open blocker/major sets `stage: build`, `rounds.repair
+   += 1`, clears the verify gate, publishes. `regress --kind narrow` also adds 1. `repair > cap` → stuck (R14).
+3. *Cold-read loop* (plan): each failed cold read adds 1 to `rounds.plan`; `plan > cap` → stuck.
+
+**Regress** (`adlc regress <key> <stage> --kind narrow|material --reason`):
+- *narrow* (implementation wrong, intent intact): target `build`; verify/land gates cleared; `rounds.repair += 1`.
+- *material* (Brief, public contract, schema, auth, topology or scope changes; ambiguity counts as material): target ∈
+  `office-hours…plan`; that gate and all later gates cleared; counters untouched; target `office-hours` also clears
+  `brief_hash`, so re-approval is required.
+
+**Split** (`adlc split <key> --into "<title>" … [--kind evidence]`, before `build`, R8) writes only to the tracker.
+Markdown: children (`parent: <key>`) and the parent's added `blocked_by` in one push-first commit. GitHub: each child
+carries `parent: #<n>`; the parent's `blocked-by:` line is edited last. A rerun reuses existing children (same parent
+and title), so rerunning repairs a crash. The session is never written: `next` derives "blocked by children" from
+`blocked_by`; the parent then narrows its Brief (material regress) or is dropped by the human.
+
+**Evidence-only tickets** (R22): same stages and gates. Plan tasks are observations bound to checks; build forbids
+product paths; land takes `## Result` via `--input` (claims with cites), sets `state: done`, publishes, opens no PR.
+
+**States.** Done is not a stage: a change ticket is done when its session file is on `origin/<default>`, an evidence
+ticket when `land` writes `state: done` (R22). `blocked` is written only for `deferred` (`drop --defer`);
+blocked-by-tickets is derived. `stuck` is the stop the CLI sets when a round cap or the escalation ladder is exhausted.
+
+**Human-only stop enum** (closed; any other reason → exit 2). Set by the CLI: `approve-brief`, `scope-change`,
+`stuck`, `policy` (a plan/verify human gate), `merge` (derived, never written: stage land ∧ PR open ∧ required CI green
+∧ `merge` ∈ `human`). Raised by agents with `adlc wait -q … [-q …]`: `reserved` (intent or preference),
+`irreversible` (retained-data or prod change), `credentials`, `external` (identity or third-party coordination). Cost,
+size, novelty or uncertainty never stop a session.
+
+The human clears a stop with `adlc approve <key> [-m "<answer>"]… [--no]`; each `-m` becomes the next `H<n>`, in
+question order:
+
+| Reason | `approve` | `approve --no -m` |
+|---|---|---|
+| approve-brief | Records `brief_hash`, advances to gather | Appends `H<n>`; agent revises the Brief |
+| scope-change | Accepts new Brief + rev; material regress to grill | Restores the Brief from the approval commit |
+| reserved / irreversible / credentials / external | `-m` required; appended as `H<n>`; running | Same, as a refusal |
+| stuck | `-m` guidance; `rounds.cap += 1`; running | Human then runs `split` or `drop` |
+| policy | Advances past the plan/verify gate | `H<n>`; back to the same stage |
+| merge | Merges on the live PR head (§9); writes nothing | Closes the PR, appends `H<n>`, regress narrow to build |
+| deferred (blocked) | Resumes | — |
+
+## 5. CLI reference
+
+Global flags: `--json`, `-C <path>`. Human text ends with `NEXT: <cmd>  # <why>`. With `--json`, stdout is exactly one
+envelope:
+
+```json
+{ "ok": false, "code": 3, "data": { "key": "t-12", "stage": "build", "state": "running" },
+  "next": { "cmd": "adlc proof t-12 unit", "why": "check unit has no fresh passing row at 77c0e12" },
+  "problems": [{ "id": "proof.stale", "msg": "unit last passed at 5d6e7f8", "fix": "adlc proof t-12 unit" }] }
+```
+
+Rules: every exit other than 0 and 1 carries a non-null `next.cmd` runnable as printed. An exit 2 for `--input` puts
+the expected shape (a complete example) in `problems[].fix`. Logs go to stderr. Every command first compares its own
+version with `requires` from the base `adlc.yaml` and refuses a mismatch (exit 7, `NEXT: npm i -g adlc@<v>`). Exit 6
+is retired.
+
+| Exit | Meaning | Agent does |
+|---|---|---|
+| 0 | OK | Follow `next` |
+| 1 | Internal bug | Report; stop |
+| 2 | Usage / invalid input (schema, enum, bad `--input`) | Fix input |
+| 3 | Gate refused / precondition unmet, including "no check selected" (`proof.none`) | Fix problems, rerun |
+| 4 | Awaiting human | Stop the session's work |
+| 5 | Conflict: claim held or lost, remote moved, lock held | Run `next.cmd`; never force |
+| 7 | External unavailable (network, gh, ssh, missing tool, version mismatch); retryable | Retry later |
+| 8 | Policy deny: human-only command or field from an agent | Change approach |
+
+| Command | Synopsis | Purpose | Exits |
+|---|---|---|---|
+| `init` | `adlc init [--tracker markdown\|github] [--yes]` | Detect repo, write `adlc.yaml`, generated host files, `.gitignore` line, `adlc/tickets` branch; run `doctor` | 0,2,7 |
+| `doctor` | `adlc doctor [--fix] [--ci]` | Every check in §10; `--fix` regenerates owned files; `--ci` is the required CI check | 0,3,7 |
+| `ticket` | `adlc ticket new "<title>" [--kind] [--priority] [--size] [--blocked-by k] [--body -]` · `edit <k> [--field v]` | Tracker writes through the adapter; removing a blocker is human-only | 0,2,5,7,8 |
+| `status` | `adlc status [key] [--ready] [--human] [--metrics]` | Read model: tickets, sessions, worktrees and ports, triage ranking, preflight warnings; `--human` = everything waiting on a human; `--metrics` (R23) | 0,7 |
+| `start` | `adlc start <ticket> [--human plan,verify]` | Claim (§3) | 0,3,5,7 |
+| `next` | `adlc next [key] [--card] [--role r]` | State + exact next action. Key defaults to the cwd's `adlc/<key>` branch; outside a session worktree it offers only released sessions and ready tickets. `--card` prints the stage card with the context packet | 0,3,4,5 |
+| `advance` | `adlc advance <key> [--input <file\|->]` | Submit stage output, evaluate gate, move stage, publish | 0,2,3,4,5,7 |
+| `regress` | `adlc regress <key> <stage> --kind narrow\|material --reason "…"` | Correction rule | 0,2,5,7 |
+| `proof` | `adlc proof <key> [check…]` | Run named checks (none named = selected profile, §9); record rows | 0,2,3,5,7 |
+| `review` | `adlc review <key> --stage plan\|code [--input -]` | Submit a findings YAML; apply the bar | 0,2,5,8 |
+| `handoff` | `adlc handoff <key> -m "…" [--to machine]` | Release the claim; `--to` takes and spawns remotely | 0,3,5,7 |
+| `take` | `adlc take <key> [--steal]` | Take a released session, or resume own; `--steal` **human-only** | 0,3,5,7,8 |
+| `wait` | `adlc wait <key> --reason <enum> -q "…" [-q "…"]…` | Raise a human stop (agent enum subset) | 4,2 |
+| `approve` | `adlc approve <key> [-m "…"]… [--no]` | **Human-only.** Clear the current stop (§4 table) | 0,2,3,5,7,8 |
+| `split` | `adlc split <key> --into "<title>"… [--kind evidence]` | Child tickets; parent blocked (derived) | 0,3,5,7 |
+| `drop` | `adlc drop <key> --reason "…" [--defer]` | **Human-only.** Abandon (`dropped`, terminal) or defer (`blocked: deferred`); branch kept | 0,5,7,8 |
+| `env` | `adlc env up\|down <key> [--rm [--force]]` | Environment lifecycle (§8); `--force` **human-only** | 0,3,7,8 |
+| `land` | `adlc land <key> [--input -] [--watch]` | Integrate, verify, PR, CI, merge or human stop; evidence: `## Result`, done | 0,3,4,5,7,8 |
+| `hook` | `adlc hook <event>` | Entry point for agent-host hooks (stdin JSON) | 0,2 |
+
+Nineteen commands; `--help` text is generated from this table. Human-only commands and fields refuse with exit 8 when
+`ADLC_AGENT=1`, which `init` sets in the top-level `env` of `.claude/settings.json` so it reaches every agent shell; the
+deny hook also blocks them (R15). This is a fence, not identity (§15). Folded on purpose: `brief` → `next --card`,
+`verify` → `proof`, `resolve` → reviewer resubmission, `answer` → `approve -m`, `inbox`/`triage`/`ticket ls|show`/`env
+ls` → `status`, `sync` → `doctor --fix`, `resume` → `take`, `checkpoint` → plain git (gates re-check everything).
+
+## 6. `adlc.yaml`
+
+```yaml
+# yaml-language-server: $schema=https://cdn.jsdelivr.net/npm/adlc@1.0.0/schema.json
+requires: 1.0.0                  # exact adlc version; read from origin/<default>; every command and hook refuses others
+
+tracker:
+  kind: markdown                 # markdown | github
+  branch: adlc/tickets           # markdown: tickets live on this branch, never on protected main
+  # repo: owner/name             # github: uses `gh`; labels kind:evidence size:s p0..p3
+
+# Skill name per judgement step, or `builtin` (the card is the method); init writes builtin where a skill is missing.
+slots:
+  triage: builtin
+  office-hours: builtin
+  gather: builtin                # suggested: research
+  grill: builtin                 # suggested: grilling
+  plan: openspec-propose
+  build: builtin                 # suggested: tdd
+  debug: builtin                 # suggested: diagnosing-bugs; the build card invokes it when a check is red twice
+  review: builtin                # suggested: code-review
+
+plan:
+  tasks: "openspec/changes/{key}/tasks.md"         # where the plan slot writes tasks (R21)
+  validate: [openspec, validate, "{key}", --strict] # argv; exit 0 required at the plan gate. [] = none
+
+# models = allowlist; models[0] at `effort` is rung 0, `escalate` lists later rungs (baked into subagents/cards).
+roles:
+  explorer: { models: [haiku, sonnet], effort: low, escalate: [{ model: sonnet, effort: medium }] }
+  builder:  { models: [sonnet, opus], effort: medium,
+              escalate: [{ model: sonnet, effort: high }, { model: opus, effort: high }] }
+  reviewer: { models: [opus, gpt-6.1-sol], effort: high, attest: hook }  # hook: verify refuses self-attested reviews
+
+human: [merge]                   # default human gates ⊆ {plan, verify, merge}; approve-brief is always on (R15)
+risk:                            # path tags on the real diff; a touched tag adds its gates at verify
+  auth:   { paths: ["src/auth/**"], human: [verify] }
+  schema: { paths: ["migrations/**", "**/*.sql"], human: [verify] }   # human ⊆ {verify, merge}
+
+rounds: { cap: 2 }               # repair and cold-read cap before stuck (R14)
+concurrency: { max_live_sessions: 6 }   # live sessions across clones; best-effort (§15)
+
+env:
+  root: "../{repo}.wt/{key}"     # worktrees outside the repo so tools do not recurse
+  include: .worktreeinclude      # gitignored files to copy (Claude-compatible format)
+  disposable: ["node_modules/**", "dist/**", ".adlc.env"]  # untracked/ignored files `env down --rm` may delete
+  hooks:                         # argv, run in the worktree with ADLC_* env; non-zero exit = refusal
+    create: [npm, ci]
+    ready: []                    # must exit 0 before checks with `env: ready` run
+    stop: []                     # stop owned compute only; never delete volumes
+
+machines:                        # `git config adlc.machine <name>` names this clone's machine
+  laptop: { labels: [windows] }
+  box:
+    ssh: box                     # ssh alias from ~/.ssh/config; no secrets here
+    path: ~/src/adlc
+    labels: [linux, docker]
+    agent: [claude, -p, --permission-mode, acceptEdits, "Run `adlc next {key}` and follow it until it exits 4 or the session is done."]
+
+verify:
+  checks:                        # the only commands `adlc proof` will run (R13)
+    lint:    { run: [vp, check] }
+    unit:    { run: [vp, test, run], timeout: 600 }
+    e2e:     { run: [npm, run, e2e], env: ready, machines: [linux] }   # rows count only from a machine with these labels
+    docs:    { run: [node, scripts/check-docs.mjs] }
+    secrets: { run: [gitleaks, git, --log-opts, "{base}..HEAD"] }     # drafted by init when gitleaks is found
+  profiles:
+    docs: [docs, secrets]
+    code: [lint, unit, secrets]
+    full: [lint, unit, e2e, docs, secrets]
+  rules:                         # each changed path takes the first rule that matches; profiles are unioned
+    - { paths: ["**/*.md", "docs/**"], profile: docs }
+    - { paths: ["src/**", "test/**"], profile: code }
+  fallback: full                 # any path no rule matches (R13)
+
+land:
+  method: squash                 # squash | merge | rebase (gh). Without gh: ff-push (§9)
+  ci: required                   # required = the branch protection's required checks; or a list of check names
+  archive: [openspec, archive, "{key}", -y]   # argv run by `land` before the PR; [] = none
+
+features:
+  codex_hooks: false             # generate .codex hooks/agents; off until a conformance run passes (R19)
+```
+
+Beyond types, zod checks: profiles name real checks; `fallback` exists; `human` ⊆ `{plan, verify, merge}`; risk
+`human` ⊆ `{verify, merge}`; only `{key}`/`{repo}`/`{base}` templates; `requires` is an exact semver. Ports are always
+allocated (span 10); env hooks run only when non-empty; remote handoff needs a machine with `ssh`.
+
+## 7. Agent surface
+
+| Artifact | Lines | Content |
+|---|---|---|
+| `skills/adlc/SKILL.md` (installed to `.claude/skills/adlc/` and `.agents/skills/adlc/`) | ≤100 | The loop: `adlc next` → `adlc next <key> --card` → dispatch the named role/slot → submit → `adlc advance`. One chat per session, launched in its worktree. Never edit `.adlc/sessions/**` or `adlc.yaml`. Exit 4 = stop; exit 5 = run `next.cmd`, never force. Human-only commands are not yours. Answer factual questions with cites; batch intent questions into one `adlc wait --reason reserved` |
+| `cards/<stage>.md` ×8 (7 stages + triage) | ≤40 each | Printed by `next --card`, never installed |
+| `templates/agent.md` → `.claude/agents/adlc-{explorer,builder,reviewer}.md` | ≤20 each | Generated per role (below) |
+| `AGENTS.md` managed block | ≤15 | Points at the skill and `adlc next` |
+
+**Every card states, in this order:** (1) the stage goal in one line; (2) inputs: which session sections and paths to
+read; (3) the slot skill to invoke and the role/rung to dispatch it to; (4) depth by size; (5) the exact output
+contract with a 3–6 line example (exit 2 shows the full shape); (6) the submit command; (7) this stage's human-only
+questions; (8) stop rules. The grill card also says: record domain terms in the project glossary and lasting decisions
+as ADRs. The build card also says: place each test at the lowest level that proves its AC (unit → integration → e2e),
+and per-task proofs before a commit are diagnostic. `next --card` appends the packet: key, stage, size, rung
+model/effort, open findings, `tasks` path, scope, `H<n>` answers. Packet ≤40 lines; paths only.
+
+**Generated subagents** (Claude Code, from `roles`): frontmatter `name: adlc-<role>`, `description`, `model:
+<models[0]>`, `effort`, `tools` (reviewer and explorer: Read, Grep, Glob, Bash; builder: all). Body: "First run
+`adlc next <key> --card --role <role>` and follow it; submit only through `adlc`; never run approve, drop or take
+--steal."
+
+**Hooks** (`.claude/settings.json`, owned keys). Top-level `env: {ADLC_AGENT: "1"}`. Each hook command is
+`adlc hook <event> || exit 2`, calling `adlc` from PATH: a missing binary, a crash or a version mismatch exits 2, which
+Claude Code treats as a block, so the guards fail closed.
+
+| Event | Does |
+|---|---|
+| `SessionStart` (startup, resume, compact) | Prints `adlc next` for the cwd's session (≤15 lines) as context |
+| `PreToolUse` (Bash, PowerShell, Edit, Write, MultiEdit, NotebookEdit) | Deny, fail-closed on unparsable payload, by regexes over the raw command string (a quoted false positive is acceptable): force pushes (`--force`, `-f`, `+ref`), `--no-verify`, pushes to the default branch, `gh pr merge`, `adlc approve\|drop`, `take --steal`, `--force` on `env`, `--attest`, any edit of `ADLC_AGENT` (`ADLC_AGENT=`, `unset`, `env -u`, `Remove-Item Env:`), `git config adlc.`, `git worktree add\|remove`, and writes to `.adlc/sessions/**`, `adlc.yaml`, generated files. **Review attestation:** for `adlc review …` it rewrites the command (`updatedInput`) to append `--attest <agent_type>` |
+
+**Codex** (R19): `AGENTS.md` block + `.agents/skills/adlc/SKILL.md` (copies, not symlinks). `.codex/hooks.json` (same
+events, `command_windows` variant) and `.codex/agents/adlc-*.toml` (`name`, `description`, `developer_instructions`,
+`model`, `model_reasoning_effort`) are generated only with `features.codex_hooks: true`, after a conformance run.
+
+**Plugging a third-party skill into a slot:** install it with its own installer (`npx skills add …`), set
+`slots.<stage>: <name>`, run `adlc doctor`. Doctor resolves the name per agent host (Claude: `.claude/skills`,
+`~/.claude/skills`, plugins; Codex: `.agents/skills`, `~/.agents/skills`), warns on `disable-model-invocation: true`
+(the card then routes the step to the human), and fails only when a named skill is missing; `builtin` always resolves.
+The card bridges method to contract; the dependency is never edited. Swapping OpenSpec for another planner = change
+`slots.plan`, `plan.tasks`, `plan.validate`, `land.archive`. Output contracts:
+
+| Slot | The CLI checks |
+|---|---|
+| triage | Nothing (advisory; it may run `adlc ticket edit`) |
+| office-hours | `## Brief` sections, AC syntax, size, disposition, `H<n>` for m/l |
+| gather | Evidence table shape; every cite resolves |
+| grill | Decision lines; fact → cite, intent → `H<n>` |
+| plan | `plan.tasks` exists; `plan.validate` exit 0; AC and check coverage; `Scope:` globs with literal segments |
+| build / debug | Tasks ticked, only box flips since plan; fresh green proof per named check; scope; size; non-empty product diff |
+| review | Findings YAML: `{findings: [{id?, sev, axis?, title, cite, impact?, ac?}], closed: [R<n>], withdrawn: [{id, why}], ac_confirmed: [{ac, cite}]}`; `axis` ∈ spec/standards/simplicity/security; blocker/major need `impact`; every prior open ID must appear in `closed`, `withdrawn` or be repeated; new IDs assigned by the CLI |
+
+## 8. Environments and remote machines
+
+`start` and `take` create the worktree at `env.root` on `adlc/<key>`. `adlc env up <key>` adds the rest:
+1. Copy files listed in `.worktreeinclude` that exist and are gitignored.
+2. Port base: `20000 + (fnv1a(repo + key) % 1000) * 10`; bind-test every port in the span on `127.0.0.1`; on a
+   collision try the next block, up to 20 tries, else exit 7 (R20).
+3. Write `<worktree>/.adlc.env`: `ADLC_KEY`, `ADLC_EPOCH`, `ADLC_WORKTREE`, `ADLC_PORT_BASE`, `ADLC_PORT_SPAN=10`,
+   `ADLC_MACHINE`, `COMPOSE_PROJECT_NAME=<repo>-<key>-<first 6 hex of sha1(<common>)>` (unique per clone).
+4. Run `hooks.create` argv (cross-spawn, cwd = worktree, env above). Non-zero → exit 3 with stderr tail; the worktree
+   and `.adlc.env` are kept for diagnosis.
+5. Checks with `env: ready` run `hooks.ready` first; non-zero → that proof fails.
+
+`adlc env down <key>` runs `hooks.stop` and nothing else. `--rm` also removes the worktree, only if the tree is clean,
+the local branch equals the remote branch, and every untracked or ignored file (`git status --porcelain --ignored`)
+matches `env.disposable`; it deletes those files, then runs `git worktree remove` without `--force`. Anything else →
+exit 3 listing the files. A human may add `--force`. Volumes, databases and the `adlc/<key>` branch are never deleted.
+
+**Remote** ("implement on A, final test on B", R4/R5): `adlc handoff <key> -m "…" --to box`:
+1. Handoff (§3); the note names `box`.
+2. `ssh box -- 'cd <path> && git fetch origin && adlc take <key> && adlc env up <key>'` (key validated `[a-z0-9-]+`;
+   path from config; remote shell must be POSIX). Exit code propagated.
+3. If `machines.box.agent` is set: `ssh box -- 'cd <worktree> && nohup <agent argv, shell-quoted> >
+   "$(git rev-parse --path-format=absolute --git-common-dir)/adlc/logs/<key>/agent.log" 2>&1 &'` (outside the
+   worktree, so B's tree stays clean for proofs).
+The remote clone runs `git config adlc.machine box` once (doctor `--fix` prompts). Its proof rows carry `machine: box`
+and `platform`, so a check with `machines: [linux]` is satisfied only there: "final test on B" is a gate. Coming back is
+the same command in reverse. No provisioning, no file sync, no daemon: git is the transport.
+
+## 9. Verification and land
+
+**Selection** (R13), deterministic: changed paths = `git diff --name-only <base.sha>...HEAD` minus `.adlc/**`; each
+path takes the profile of the first matching rule, or `fallback`; selected checks = union of those profiles ∪ every
+check named in tasks. Empty selection with no `fallback` → exit 3 (`proof.none`), never a pass.
+
+**Recording:** `adlc proof <key> [check…]` refuses names not in `verify.checks` (exit 2). The config comes from
+`origin/<default>`; the argv runs in the session worktree at HEAD via cross-spawn (Windows `.cmd` shims work), with
+output streamed, log tail to stdout, full log to `<common>/adlc/logs`. Before the run it records HEAD and requires a
+clean tree (`git status --porcelain`, untracked included); after the run it requires the same HEAD and a clean tree
+again. Only then does it write `{exit, sha: <that HEAD>, ms, machine, platform, epoch, at}`; listed checks run in one
+process and record in one commit. Otherwise the run is **diagnostic**: printed, `NEXT: git commit …` then proof, never
+a row, never counted as a red.
+
+**Freshness:** a row is fresh iff no product path changed between `row.sha` and HEAD, its machine has the check's
+`machines` labels, and `platform` agrees with any platform label (`linux`, `darwin`/`macos`, `windows`/`win32`). Any
+product change invalidates every row; no per-path heuristics. Review freshness uses the same rule on `review.sha`.
+`openspec/**` is exempt because it is spec text the land archive rewrites; CI reruns every check on the PR head.
+
+**AC coverage:** each `AC<n>` needs a task tagged `[AC<n>]` whose named check has a fresh exit-0 row, or a reviewer
+`ac_confirmed` entry with a resolving cite (for ACs no command shows).
+
+**Review bar** (R14): the reviewer submits YAML; the CLI assigns IDs, stamps each new finding with `sha: HEAD`, keeps
+prior open findings open unless listed in `closed` or `withdrawn`, and blocks on any open `blocker` or `major`. A
+`closed` ID is accepted only if its cited path changed since the finding's `sha` (exit 2 otherwise); `withdrawn` entries
+need a `why`; both they and `minor` findings (never blocking) are listed in the PR body. With `roles.reviewer.attest:
+hook`, a review counts only if the hook supplied `--attest` and the attested agent type is `adlc-reviewer` (`attested:
+hook`); `attested: self` is accepted only when `attest: self` (Codex-only repos). Doctor checks the reviewer's and
+builder's rung-0 models differ.
+
+**Land, change ticket, with `gh`** (R16). Steps 1–3 run only while no PR is open:
+1. Verify gate holds at HEAD; brief/ticket hashes intact; tree clean.
+2. Integrate: run `land.archive` unless `openspec/changes/<key>` is already archived; commit (the diff must touch only
+   `openspec/**`, else exit 3). `git fetch origin <default>`; if the base moved, `git merge --no-edit origin/<default>`
+   (never rebase published history); conflict → `git merge --abort`, regress narrow to build, exit 3. Set `base.sha`.
+3. If the merge changed product paths, the verify gate is re-evaluated at the new HEAD and fails (rows and review are
+   stale): set `stage: verify`, clear the verify gate, publish, exit 3, `NEXT: adlc next <key>`. Otherwise publish and
+   `gh pr create --base <default> --head adlc/<key>` with body: Brief, AC → evidence table, minor and withdrawn
+   findings, `Closes #n` (github tracker). **From here the CLI writes nothing to `adlc/<key>`.**
+4. Read the PR live: `gh pr view adlc/<key> --json number,headRefOid,state`. Its head must equal the published tip and
+   satisfy the verify gate; otherwise exit 3, `NEXT: adlc regress <key> build --kind narrow` (closes the PR).
+5. Required checks on that head: `gh pr checks <n> --required`; `--watch` adds `--watch`, bounded to 30 min, then
+   exits 3 with the same NEXT. Pending → exit 3, `NEXT: adlc land <key> --watch`. Failed → exit 3, NEXT regress narrow.
+6. `merge` ∈ `human` → `awaiting-human(merge)` (derived), exit 4; the human runs `adlc approve <key>` (or merges in
+   the UI). Otherwise (agent merge) `doctor` must have confirmed branch protection with required checks and either
+   strict up-to-date or a merge queue; else exit 8.
+7. `gh pr merge <n> --<method> --match-head-commit <headRefOid>` (enters the merge queue where configured; the host
+   covers later base movement; no merge lock, R16). Done is derived once merged; the branch is kept.
+   `NEXT: adlc env down <key> --rm`.
+
+**Land without `gh`** (ff-push): steps 1–3 as above; then scratch worktree at `origin/<default>` → `git merge --no-ff
+adlc/<key>` → run the `full` profile there (printed, not recorded) → if `merge` ∈ `human`, exit 4 and `approve` reruns
+this procedure → `git push origin <merge>:refs/heads/<default>` (fast-forward only). Rejected → base moved → repeat.
+
+**CI is the final witness.** `templates/ci.yml` reads `requires` from the base `adlc.yaml`, runs `npx -y adlc@<v>
+doctor --ci` and the project checks on the PR head with the base's config: session schema valid, `brief_hash` equals
+the Brief's hash, the approval commit carries `Adlc-By: human`, gates office-hours…verify recorded, no open
+blocker/major, `adlc.yaml` unchanged unless the PR is labelled `adlc-config`. No base config yet → pass with a notice.
+
+## 10. Onboarding
+
+`npm i -g adlc && adlc init` (≤3 questions; `--yes` takes defaults): detect git, remote, default branch, `gh` auth,
+`openspec`, `gitleaks`, agent hosts present, package scripts → ask tracker, merge (human/agent) → write `adlc.yaml`
+(`requires` = this version; checks drafted from `package.json` scripts `lint`, `test`, `typecheck`, `e2e` and a
+`secrets` check when gitleaks is found; none found → a commented example and doctor fails until filled; unresolved
+slots → `builtin`) → create and push `adlc/tickets` (markdown) → set `adlc.id` → generate skill copies, subagents,
+hooks, `AGENTS.md` block, `.gitignore` line → `doctor` → `NEXT: adlc ticket new "<first thing>"`. It never installs
+third-party skills; it prints the `npx skills add …` line for each suggested slot.
+
+`adlc doctor` checks, each with a `fix` line (`--fix` applies the safe ones):
+
+| # | Check | Severity |
+|---|---|---|
+| 1 | Node ≥ 24; git ≥ 2.40; git repo, `origin` reachable, default branch resolvable | error |
+| 2 | `adlc.yaml` valid; present on `origin/<default>` and equal to the working copy (else warn: gates use the base copy) | error/warn |
+| 3 | Installed adlc equals `requires` | error |
+| 4 | `adlc.id` set; `adlc.machine` set if `machines` used | fix |
+| 5 | Tracker: `adlc/tickets` exists on remote / `gh auth status` + repo access | error |
+| 6 | Every named slot resolves per detected agent host; `disable-model-invocation` warns | error/warn |
+| 7 | `plan.validate`, `land.archive`, every check and hook argv[0] resolve on PATH | error |
+| 8 | ≥1 check, `fallback` set, profiles reference real checks; no `secrets`-like check → warn | error/warn |
+| 9 | Role models within allowlists; reviewer and builder rung-0 models differ | error |
+| 10 | OpenSpec version in pinned range when used (`>=1.17 <2`) | error |
+| 11 | Generated files equal a fresh in-memory generation | fix |
+| 12 | Claude hooks registered with `\|\| exit 2`; top-level `ADLC_AGENT=1`; `.gitignore` has `.adlc.env`; Codex hook files only if enabled | fix |
+| 13 | `env.root` resolves outside the repo and is writable; Windows: `core.longpaths` true or root ≤ 60 chars | error/warn |
+| 14 | Each machine with `ssh`: `ssh -o BatchMode=yes <alias> adlc --version` equals `requires`; `agent` argv has a permission-mode flag | error/warn |
+| 15 | `gh` present for land; agent merge → protection has required checks + (strict or merge queue); auto-delete of merged branches off | error/warn |
+| 16 | No local `adlc/*` ahead of remote (prints `adlc take <key>` to publish) | warn |
+| `--ci` | Runs 2, 3, 8, 11 without network, then the session checks in §9 | — |
+
+## 11. Repository tree and module budgets
+
+```
+adlc/
+├─ package.json            # bin adlc → dist/cli.js; engines node>=24; deps bundled; zero install deps
+├─ vite.config.ts          # vp: lint, fmt, test, pack (fallback tsdown+vitest+oxlint+oxfmt, decided in M0)
+├─ tsconfig.json           # erasableSyntaxOnly, verbatimModuleSyntax
+├─ adlc.yaml  AGENTS.md  CLAUDE.md  README.md  CONTRIBUTING.md  CHANGELOG.md  LICENSE
+├─ src/  src/tracker/      # runtime source (budget below)
+├─ skills/adlc/SKILL.md    # the one skill
+├─ cards/                  # triage office-hours gather grill plan build verify land (.md)
+├─ templates/              # agent.md, settings.json, agents-block.md, adlc.yaml, ci.yml
+├─ test/                   # unit/, e2e/, helpers/repo.ts (bare origin + clones), stubs/{gh,openspec,ssh,claude}.mjs
+├─ .github/workflows/      # ci.yml, release.yml, cards-nightly.yml (opt-in)
+└─ docs/                   # wiki/ research/ council/ design/ wayfinder/ adr/
+```
+
+| Module | Purpose | Lines |
+|---|---|---|
+| `proc.ts` | cross-spawn wrapper: argv, cwd, env, timeout, tail capture | 70 |
+| `contracts.ts` | Pure parsers/validators: Brief, Evidence, Decisions, tasks + box-flip diff, findings, cites, scope globs, size table | 290 |
+| `git.ts` | git exec, plumbing write, fetch/push classification, worktrees, diff, ls-tree, cat-file batch | 240 |
+| `config.ts` | zod schema, load from `origin/<default>`, version check, JSON Schema emit, templating | 190 |
+| `session.ts` | Frontmatter/body read-write, lock, holder and push-first writes | 210 |
+| `claim.ts` | sync-in, publish, start, take, handoff, live count | 220 |
+| `proof.ts` | Check runner with before/after guard, selection, freshness, platform, AC coverage | 190 |
+| `review.ts` | Findings merge, closure rule, bar, attestation | 110 |
+| `tracker/{index,markdown,github}.ts` | Adapter interface + two adapters, idempotent split, zod `gh` parsing | 300 |
+| `stages.ts` | Stage table, gate predicates, advance, regress, split, rounds, human stops, `next` | 520 |
+| `env.ts` | Ports, `.adlc.env`, env hooks, disposable-file removal, ssh handoff | 180 |
+| `land.ts` | Archive, base merge, verify re-entry, PR, bounded CI watch, merge, no-gh path | 240 |
+| `status.ts` | Ticket/session ranking, preflight warnings, `--human`, metrics, worktrees/ports | 170 |
+| `host.ts` | Hook handlers, regex deny list, attestation rewrite, generated files | 240 |
+| `setup.ts` | init, 16 doctor checks | 340 |
+| `cli.ts` | Dispatcher, envelope, exit codes, refusal printing, help from the command table | 190 |
+| **Total** | Hard cap 4,000 (R24); above R24's 3,500 target, accepted for the round-3 fixes | **3,700** |
+
+Shipped agent prose: skill 100 + cards 8 × 40 = 320 + agent template 20 + AGENTS block 15 = 455; hard cap 900 (R24).
+Both caps are tests (`budget.test.ts` counts non-blank lines). Estimates are re-measured at the end of M1.
+
+**Dependency direction** (a module imports only lower layers; enforced by `layers.test.ts` reading imports):
+
+```
+L0  proc, contracts                 (contracts is pure: no I/O)
+L1  git → proc;  config → git
+L2  session → git, config, contracts;  tracker/* → git, proc, config
+L3  claim → session, git;  proof → session, config, proc, git;  review → session, contracts;  env → config, git, proc
+L4  stages → claim, proof, review, tracker, contracts
+L5  land → stages, claim, proof, tracker;  status → session, tracker, stages;  host → config, contracts;  setup → config, git, host, tracker
+L6  cli → anything (runs commands hooks ask for)
+```
+
+## 12. Build plan
+
+Each milestone is releasable to npm and usable alone. Tests run the packed CLI against temp repos with a local bare
+`origin`; `gh`, `openspec`, `ssh`, `claude` are PATH stubs that record argv. No network in normal CI.
+
+| M | Ships | Acceptance tests |
+|---|---|---|
+| **M0** Toolchain spike (≤1 day, written decision in `docs/adr/0001-toolchain.md`) | `vp` scaffold, `adlc --version`, CI matrix, release workflow, budget tests | `spike.packed-bin` (npm pack → install tarball → run, win/linux/mac; shebang bin with zod/yaml bundled); `spike.cmd-spawn`; `spike.expect-absent-push` (bare repo; GitHub run recorded manually in the ADR); `spike.gh-flags` (`--match-head-commit`, `gh pr checks --required`, `gh pr view --json headRefOid`); `spike.openspec-json`; `spike.hook-agent-type` (PreToolUse carries `agent_type` in subagents); `spike.hook-missing-binary-blocks` (`\|\| exit 2` blocks on win/linux); `spike.powershell-tool-payload`. Checklist: `npm view adlc` name free (else rename now), release job has `id-token: write`, Node 26 available. Any failure → fallback recorded once |
+| **M1** Local loop, one clone | config, markdown tracker, session file, plumbing writes, `ticket/start/next/advance/regress/proof/wait/approve/status`, gates office-hours→build, cards, skill, README quickstart | `loop.xs-to-build`; `gate.refusal-prints-next`; `json.every-nonzero-exit-has-next-cmd` (table-driven); `brief-hash.edit-stops-session`; `ticket-rev.drift-stops-session`; `ticket-rev.kind-flip`; `version.mismatch-refused`; `proof.only-named-checks`; `proof.dirty-is-diagnostic`; `proof.head-moved-is-diagnostic`; `proof.freshness`; `state-write.ignores-staged-files`; `approve.refused-under-agent-env`; `ticket.agent-cannot-remove-blocker`; `start.unsized-refused`; `gather.cite-out-of-range-refused`; `grill.intent-without-H-refused`; `brief.ml-needs-H`; `plan.ac-uncovered-refused`; `scope.root-glob-refused`; `tasks.only-box-flips-after-plan`; `build.out-of-scope-refused`; `build.size-budget-regresses`; `gate.change-empty-diff-refused`; `rounds.monotonic-across-regress`; `regress.material-clears-later-gates`; `regress.office-hours-clears-brief-hash`; unit tests per `contracts.ts` parser; `budget.src`; `budget.prose`; `layers.imports` |
+| **M2** Many sessions, many machines | `take/handoff/split/drop`, sync-in/publish everywhere, ticket retry, `status` ranking | `race.two-clones-start-same-ticket`; `race.two-takers`; `race.stale-holder-push-parked`; `crash.commit-then-kill-before-push`; `lost-ack.push-accepted-then-error`; `handoff.push-failed-keeps-claim`; `offline.proof-local-then-sync`; `approve.from-clone-without-worktree`; `tickets.concurrent-new-renumbers`; `tickets.edit-conflict-refused`; `split.retry-idempotent`; `split.children-unblock-parent`; `lock.live-pid-not-evicted`; `cap.max-live-sessions`; `live.merged-session-not-counted`; `next.key-from-cwd`; `perf.status-100-branches` (< 5 s; one fetch + one `cat-file --batch`) |
+| **M3** Agents and review | `init`/`doctor --fix` generation, Claude hooks, `review`, verify gate, repair rounds, stuck, escalation | `hook.deny.force-push`; `hook.deny.powershell-force-push`; `hook.deny.session-edit`; `hook.deny.agent-env-unset`; `hook.fail-closed.bad-json`; `hook.missing-binary-blocks`; `hook.attest-rewrite`; `review.self-attested-refused`; `review.close-needs-change`; `review.major-needs-impact`; `review.repair-two-rounds-then-stuck`; `escalate.red-twice-bumps-rung`; `verify.profile-union`; `verify.unknown-path-fallback`; `verify.machine-labels`; `proof.platform-label-mismatch`; `windows.hook-shell-form`. Dogfooding starts (PRs opened by hand) |
+| **M4** Land and GitHub | `land` (gh and ff-push), github tracker, evidence tickets, `doctor --ci`, CI template, branch-protection check | `land.pinned-live-head`; `land.no-writes-after-pr`; `land.base-merge-reenters-verify`; `land.archive-idempotent`; `land.conflict-regresses-build`; `land.ci-pending-exit-3`; `land.watch-bounded`; `land.branch-kept`; `land.no-gh.ff-rejected-on-base-move`; `evidence.done-without-pr`; `tracker.github.stubbed`; `split.github-retry-idempotent`; `ci.doctor-detects-forged-brief`; `ci.version-from-base`; opt-in `live.github-land` |
+| **M5** Environments and remote | `env up/down`, ports, hooks, `handoff --to`, agent spawn | `env.port-bind-collision-next-block`; `env.down-runs-stop-only`; `env.rm-refuses-unlisted-ignored-file`; `env.rm-refuses-unpushed`; `env.compose-name-per-clone`; `env.windows-path-with-spaces`; `env.windows-long-root`; `env.hooks-argv-no-shell`; `remote.ssh-stub-take-and-spawn`; `remote.agent-log-outside-worktree`; `handoff.implement-A-final-test-B` (two clones, `machines: [linux]` check passes only on B) |
+| **M6** Onboarding and 1.0 | `init` detection, all doctor checks, `status --metrics`, Codex files | `init.fresh-repo-yes` (doctor green with all slots `builtin`); `init.idempotent`; `doctor.each-check-has-fix`; `status.metrics-from-gates`; `codex.files-generated`; `smoke.packed-bin` (install tarball, `init --yes`, `ticket new`, `start`, `next`) on 3 OSes |
+
+## 13. Self-development
+
+- **Tests:** Vitest via `vp test`. E2E tests spawn the built CLI; unit tests only for pure modules. Git races use real
+  bare repos and two clones. Card regression: 5–10 fixture scenarios (`npm run test:cards`) when `cards/` or `skills/`
+  change, and nightly in the opt-in `cards-nightly.yml` (needs a live agent host and a secret).
+- **Lint/format/types:** `vp check` (oxlint, oxfmt, tsc) with warnings as errors.
+- **CI** (`ci.yml`): ubuntu, windows, macos × Node 24, 26: `vp check && vp test && vp pack`, then `smoke.packed-bin`.
+  Budget and layer tests run in `vp test`. `adlc doctor --ci` runs on this repo's own PRs from M4.
+- **Release** (`release.yml`): tag `v*` on main → `vp pack` → `npm publish --provenance`; version only in
+  `package.json`; one `adlc.yaml` migration note per breaking release. **CONTRIBUTING.md** (≤60 lines): setup, dogfood
+  loop, budgets and how to raise one (an ADR naming the feature it buys), tests, release.
+- **Dogfooding:** from M3 this repo's work runs through its own loop with `human: [merge]`, using the last released
+  `adlc` pinned by `requires`, never `dist/`, so a candidate never runs its own guards. Tracker: markdown in M3, then
+  `tracker: github` from M4 (outside contributors file issues; the github adapter gets real use). `status --metrics`
+  reports the share of sessions labelled `factory-repair`; CONTRIBUTING says a share above 25% over a release
+  triggers a simplification ticket (a rule, not code).
+
+## 14. Requirements traceability
+
+| # | Brief requirement | Satisfied by |
+|---|---|---|
+| 1 | Objective guards, gates, workflows | §4 D/J/H gates, §5 refusal-with-next, §7 fail-closed deny hook, §9 proof and CI witness |
+| 2 | Mandatory office hours, grilling, gathering | §4 fixed stages; depth scales, nothing skipped (R10); size budget stops under-sizing |
+| 3 | Session = ticket lifecycle; many at once | §1, §3 one branch per session, one chat per worktree; `status` ranking; concurrency cap |
+| 4 | Checkpoints, recording, remote sync, split across machines | Plain commits + §3 publish; git history; §8 `handoff --to` + machine labels |
+| 5 | Parallel envs, also remote starting a subagent | §8 worktree/ports/hooks; ssh take + `agent` spawn |
+| 6 | Extensible, no reinvention | §7 slots, OpenSpec CLI, gitleaks as a check, host merge queue, `gh`, existing skills |
+| 7 | Triage, in-session progress, subloops | §4 triage card + preflight; `status` columns; §4 task, repair, cold-read loops, regress, split |
+| 8 | Context-appropriate testing | §9 path-rule profiles ∪ plan checks, fallback, AC coverage, machine labels |
+| 9 | Best of both references, no stack opinions | `next` + refusals + bounded rounds (Forge); merge gate + exit codes + "no checks = no pass" (super-board); review axes, impact rule, bounded CI wait, test-placement ladder; no starters |
+| 10 | Lean | 19 commands, ≤4,000 src (est. 3,700), ≤900 prose, tested (§11) |
+| 11 | Markdown first; no JSON state; no TOON | §2 (R4) |
+| 12 | Structured tool calling | §5 envelope, exit table, `--json`, every refusal's `next.cmd`, help from one table |
+| 13 | Swappable skills via one config | §6 `slots`, `roles`, `human`, `features` |
+| 14 | Onboarding | §10 `init` (all-`builtin` first run), `doctor` |
+| 15 | Repo develops itself | §12, §13 |
+| 16 | TypeScript, Node, Vite+ | §11, M0 (R2) |
+
+## 15. Known limits and honest non-guarantees
+
+| Limit | What still catches it |
+|---|---|
+| An agent with a raw shell can edit and `git commit` the session file through a path the regexes miss, or unset `ADLC_AGENT` and run a human-only command: the fence is `ADLC_AGENT=1` + deny hook, not identity, and on Codex v1 (no hooks) the env alone. No git hooks, no signature (cut) | Every state change is a visible commit; `doctor --ci` re-checks consistency from the base config; required CI reruns real checks on the exact head; human merge is the default |
+| Reviewer independence on Codex (`attest: self`) is self-reported; on Claude it rests on the hook. Allowed models are advisory: the agent host chooses | `attested` shown in status and the PR body; subagents pin rung 0; doctor checks reviewer ≠ builder model; human merge |
+| A test can be weakened to pass; a scope can list every directory | Reviewer reads the diff; size budget; CI runs the base branch's config |
+| Secrets in commits reach the remote session branch on push, before verify | The `secrets` check at verify and in CI; host push protection (e.g. GitHub secret scanning) |
+| A proof's before/after guard misses files changed and restored during the run; `openspec/**` edits never stale proofs | CI reruns every check on the PR head; reviewer reads the PR |
+| A busy base can send land back to verify repeatedly; base movement after the PR opens is integrated by the host (merge queue, strict up-to-date, `gh pr update-branch`) without re-review | Required CI on the exact merged head; `doctor` refuses agent merge without that protection |
+| `concurrency.max_live_sessions` can be exceeded by one under a start race; overlap only warns; two chats in one worktree can drive one session | `status` shows overlaps and the count; the skill says one chat per worktree; the lock serialises writes |
+| No TTL: a crashed clone holding a claim strands the session | `status` shows holder age; human `take --steal` |
+| Lock staleness is "pid not alive" (a reused pid keeps a dead lock); the port bind check is check-then-use | The exit-5 refusal names the lock file; projects bind `ADLC_PORT_BASE` early, so collisions surface as hook failures |
+| A host that auto-deletes merged branches loses the attempt log behind a squash merge | Doctor #15 warns; the final session file stays on the default branch |
+| GitHub split is not atomic across issue creations | Rerunning `split` reuses existing children |
+| AC "checkable", cite "resolves" and fact-vs-intent are syntactic or agent-chosen | Independent reviewer; brief approval by a human |
+| Git as database: one fetch per command; many live branches slow `status` | Measured in M2 (`perf.status-100-branches`) |
+| Long Windows paths may still fail in child tools even with `core.longpaths`; remote machines must be POSIX and preprovisioned | Doctor #13 (short `env.root`), #14 |
