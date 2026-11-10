@@ -1,0 +1,40 @@
+{
+  "name": "adlc-loop",
+  "version": "0.0.0",
+  "description": "A gated agent development lifecycle CLI",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/jayanthponnada-caw/adlc.git"
+  },
+  "bin": {
+    "adlc": "dist/cli.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "type": "module",
+  "scripts": {
+    "check": "vp check --deny-warnings",
+    "lint": "vp lint --deny-warnings",
+    "fmt": "vp fmt",
+    "typecheck": "tsc --noEmit",
+    "test": "vp test run",
+    "build": "vp pack",
+    "pack": "npm pack",
+    "prepack": "npm run build",
+    "smoke:packed-bin": "node scripts/packed-bin.mjs"
+  },
+  "devDependencies": {
+    "@types/cross-spawn": "6.0.6",
+    "@types/node": "24.19.2",
+    "cross-spawn": "7.0.6",
+    "typescript": "6.0.3",
+    "vite-plus": "1.5.1",
+    "yaml": "2.9.1",
+    "zod": "4.6.7"
+  },
+  "engines": {
+    "node": ">=24"
+  }
+}
