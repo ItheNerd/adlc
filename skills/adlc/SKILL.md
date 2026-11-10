@@ -1,0 +1,28 @@
+---
+name: adlc
+description: Drive an ADLC ticket or resume an ADLC session through its gated development loop.
+---
+
+Run `adlc next --json`. Choose a ready ticket if outside a session.
+Run `adlc next <key> --card --json` in its worktree.
+Keep one chat per session. Read the card and its context paths.
+Dispatch the packet's role, model, effort and slot in the agent host.
+Use `builtin` instructions when the slot has no external skill.
+Submit the card's YAML contract through `adlc advance <key> --input <file|->`.
+Run only configured named checks through `adlc proof <key> [check…]`.
+Follow `next.cmd` after every result until exit 4 or terminal state.
+
+Use citations for factual answers. Batch intent questions into one
+`adlc wait <key> --reason reserved -q "…" [-q "…"]`.
+Commit each task group with plain git, then run proof on the clean tree.
+Treat pre-commit checks as diagnostic; tick a task only after observing its proof.
+Keep session writes in the CLI. Never edit `.adlc/sessions/**` or `adlc.yaml`.
+Leave `approve`, `drop`, `take --steal` and destructive environment actions to humans.
+
+On exit 2, use `problems[].fix` to correct the full input shape.
+On exit 3, follow the exact repair command and retry the gate.
+On exit 4, stop session work for the human.
+On exit 5, follow `next.cmd`; never force a push or overwrite a claim.
+On exit 7, preserve local commits and retry the unavailable dependency.
+On exit 8, follow the allowed route printed by the CLI.
+M1 ends at verify entry. Ask the human to continue verification outside M1.

@@ -7,11 +7,13 @@ export function proc(
     env,
     timeoutMs = 600_000,
     tailChars = 65_536,
+    onOutput,
   }: {
     cwd?: string;
     env?: NodeJS.ProcessEnv;
     timeoutMs?: number;
     tailChars?: number;
+    onOutput?: (chunk: string) => void;
   } = {},
 ): Promise<{
   code: number | null;
@@ -32,9 +34,11 @@ export function proc(
     let stderr = '';
     let timedOut = false;
     child.stdout!.setEncoding('utf8').on('data', (chunk: string) => {
+      onOutput?.(chunk);
       stdout = (stdout + chunk).slice(-tailChars);
     });
     child.stderr!.setEncoding('utf8').on('data', (chunk: string) => {
+      onOutput?.(chunk);
       stderr = (stderr + chunk).slice(-tailChars);
     });
     const timer = setTimeout(() => {

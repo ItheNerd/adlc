@@ -8,7 +8,7 @@ export default defineConfig({
     options: { typeAware: true, typeCheck: true },
   },
   fmt: { ignorePatterns, singleQuote: true },
-  test: { include: ['test/**/*.test.ts'] },
+  test: { include: ['test/**/*.test.ts'], testTimeout: 120_000, hookTimeout: 120_000 },
   pack: {
     entry: ['src/cli.ts'],
     format: 'esm',

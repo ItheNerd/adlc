@@ -11,7 +11,9 @@
     "adlc": "dist/cli.js"
   },
   "files": [
-    "dist"
+    "dist",
+    "cards",
+    "skills"
   ],
   "type": "module",
   "scripts": {

@@ -1,0 +1,39 @@
+requires: 0.0.0
+tracker: { kind: markdown, branch: adlc/tickets }
+slots:
+  triage: builtin
+  office-hours: builtin
+  gather: builtin
+  grill: builtin
+  plan: builtin
+  build: builtin
+  debug: builtin
+  review: builtin
+plan:
+  tasks: openspec/changes/{key}/tasks.md
+  validate: []
+roles:
+  explorer: { models: [gpt-6.1-sol], effort: low }
+  builder: { models: [gpt-6.1-sol], effort: medium }
+  reviewer: { models: [opus], effort: high, attest: hook }
+human: [merge]
+risk: {}
+rounds: { cap: 2 }
+concurrency: { max_live_sessions: 6 }
+env:
+  root: ../{repo}.wt/{key}
+  include: .worktreeinclude
+  disposable: [node_modules/**, dist/**, .adlc.env]
+  hooks: { create: [], ready: [], stop: [] }
+machines:
+  laptop: { labels: [windows] }
+verify:
+  checks:
+    check: { run: [npm, run, check] }
+    unit: { run: [npm, test] }
+  profiles:
+    code: [check, unit]
+  rules: []
+  fallback: code
+land: { method: squash, ci: required, archive: [] }
+features: { codex_hooks: false }

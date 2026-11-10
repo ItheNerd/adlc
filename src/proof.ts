@@ -1,0 +1,144 @@
+import { mkdir } from 'node:fs/promises';
+import { createWriteStream } from 'node:fs';
+import { finished } from 'node:stream/promises';
+import { join } from 'node:path';
+import { inScope, product, requireThat } from './contracts.js';
+import { template, type Config } from './config.js';
+import type { Git } from './git.js';
+import { proc } from './proc.js';
+import { now, writeSession, type Document, type Session } from './session.js';
+
+export async function selected(git: Git, config: Config, doc: Document) {
+  const paths = (await git.diff(doc.meta.base.sha)).filter((p) => !p.startsWith('.adlc/'));
+  const profiles = new Set(
+    paths
+      .map(
+        (p) =>
+          config.verify.rules.find((r) => inScope(p, r.paths))?.profile ?? config.verify.fallback,
+      )
+      .filter((p): p is string => !!p),
+  );
+  const names = new Set([...profiles].flatMap((p) => config.verify.profiles[p]!));
+  const file = template(config.plan.tasks, doc.meta.key, git.root);
+  const text = (await git.show('HEAD', file)) ?? '';
+  for (const m of text.matchAll(/\(check:\s*([^)]+)\)/g))
+    m[1]!
+      .split(/[ ,]+/)
+      .filter(Boolean)
+      .forEach((n) => names.add(n));
+  return [...names];
+}
+export async function fresh(
+  git: Git,
+  config: Config,
+  row: Session['proof'][string] | undefined,
+  check: string,
+) {
+  if (
+    !row ||
+    row.exit !== 0 ||
+    !(await git.tip(row.sha)) ||
+    product(await git.diff(row.sha)).length
+  )
+    return false;
+  const labels = config.machines[row.machine]?.labels ?? [];
+  const aliases: Record<string, string> = {
+    windows: 'win32',
+    win32: 'win32',
+    macos: 'darwin',
+    darwin: 'darwin',
+    linux: 'linux',
+  };
+  return config.verify.checks[check]!.machines.every(
+    (l) => labels.includes(l) && (!aliases[l] || aliases[l] === row.platform),
+  );
+}
+export async function runProof(git: Git, config: Config, doc: Document, requested: string[]) {
+  const s = doc.meta,
+    key = s.key,
+    names = requested.length ? [...new Set(requested)] : await selected(git, config, doc);
+  requireThat(
+    names.length,
+    'proof.none',
+    'No check selected',
+    `adlc proof ${key} ${Object.keys(config.verify.checks)[0] ?? '--help'}`,
+  );
+  requireThat(
+    names.every((n) => Object.hasOwn(config.verify.checks, n)),
+    'proof.unknown',
+    'Only configured named checks may run',
+    `adlc proof ${key}`,
+    2,
+  );
+  const cwd = await git.worktree(`adlc/${key}`);
+  requireThat(
+    cwd === git.root,
+    'proof.cwd',
+    'Run proof from the session worktree',
+    `adlc next ${key}`,
+  );
+  const head = (await git.tip('HEAD'))!,
+    clean = await git.clean(),
+    rows: Session['proof'] = {};
+  const machine = (await git.run(['config', '--get', 'adlc.machine'])).stdout.trim() || 'local';
+  for (const name of names) {
+    const check = config.verify.checks[name]!,
+      began = Date.now();
+    let ready = true;
+    if (check.env === 'ready' && config.env.hooks.ready.length)
+      ready = (await proc(config.env.hooks.ready as [string, ...string[]], { cwd })).code === 0;
+    const argv = check.run.map((a) => template(a, key, git.root, s.base.sha)) as [
+      string,
+      ...string[],
+    ];
+    const dir = join(git.common, 'adlc', 'logs', key);
+    await mkdir(dir, { recursive: true });
+    const log = createWriteStream(join(dir, `${name}.log`));
+    log.on('error', () => {}); // finished() propagates disk errors before a row is written.
+    const onOutput = (chunk: string) => {
+      log.write(chunk);
+      process.stderr.write(chunk);
+    };
+    let exit = 1;
+    try {
+      if (ready) {
+        const r = await proc(argv, { cwd, timeoutMs: check.timeout * 1000, onOutput });
+        exit = r.timedOut ? 1 : (r.code ?? 1);
+      } else onOutput('env ready failed\n');
+    } finally {
+      log.end();
+      await finished(log);
+    }
+    rows[name] = {
+      exit,
+      sha: head,
+      ms: Date.now() - began,
+      machine,
+      platform: process.platform,
+      epoch: s.claim.epoch,
+      at: now(),
+    };
+  }
+  const cleanAfter = await git.clean();
+  const diagnostic = !clean || head !== (await git.tip('HEAD')) || !cleanAfter;
+  if (!diagnostic) {
+    Object.assign(s.proof, rows);
+    await writeSession(git, doc);
+  }
+  const failed = Object.values(rows).some((r) => r.exit !== 0);
+  const rerun = `adlc proof ${key} ${names.join(' ')}`;
+  const next = {
+    cmd:
+      diagnostic && !cleanAfter
+        ? `git add -A && git commit -m "Finish changes" && ${rerun}`
+        : diagnostic || failed
+          ? rerun
+          : `adlc advance ${key}`,
+    why: diagnostic
+      ? 'Diagnostic run; use a clean, stable HEAD'
+      : failed
+        ? 'Fix the failing checks and rerun proof'
+        : 'Evaluate build gate',
+  };
+  return { rows, diagnostic, failed, next };
+}

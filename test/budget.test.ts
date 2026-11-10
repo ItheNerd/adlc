@@ -25,3 +25,25 @@ test('budget.prose: at most 900 non-blank shipped agent prose lines', () => {
   ].filter(existsSync);
   expect(lines(paths)).toBeLessThanOrEqual(900);
 });
+
+test.each(
+  Object.entries({
+    proc: 70,
+    contracts: 290,
+    git: 240,
+    config: 190,
+    session: 210,
+    claim: 220,
+    proof: 190,
+    stages: 520,
+    status: 170,
+    cli: 190,
+    'tracker/markdown': 300,
+  }),
+)('budget.module: %s', (name, cap) => {
+  expect(lines([`src/${name}.ts`])).toBeLessThanOrEqual(cap);
+});
+test('budget.cards-and-skill', () => {
+  expect(lines(['skills/adlc/SKILL.md'])).toBeLessThanOrEqual(100);
+  for (const path of globSync('cards/*.md')) expect(lines([path])).toBeLessThanOrEqual(40);
+});
