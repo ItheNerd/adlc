@@ -3,6 +3,7 @@ import { join, resolve } from 'node:path';
 import { expect, test } from 'vite-plus/test';
 import { readSession } from '../src/session.js';
 import { world, type Machine } from './helpers/machine.js';
+import { repo, toStage } from './helpers/repo.js';
 
 const body = '## Verification\n- `src/app.ts` prints `hello`';
 async function ticket(a: Machine, files = 'src/a/**', extra: string[] = []) {
@@ -134,41 +135,48 @@ test.concurrent('admission.files-overlap-refused: disjoint and segment boundarie
 });
 
 test.concurrent('admission.files-overlap-refused: planned scope replaces ticket files', async () => {
-  const w = await world(),
-    a = w.machines[0]!;
-  const at = await start(a, await ticket(a));
-  const submit = async (input: unknown) =>
-    a.run(['advance', 't-1', '--input', '-'], {
-      at,
-      input: JSON.stringify(input),
-    });
-  expect(
-    (
-      await submit({
-        brief:
-          'Problem: Greeting\nOutcome: Hello\nNon-goals: Network\nAC1: `hello` prints\nSize: xs\nDisposition: proceed',
-      })
-    ).code,
-  ).toBe(4);
-  expect((await a.run(['approve', 't-1'])).code).toBe(0);
-  expect((await submit({ evidence: 'E1 | source | src/app.ts:1 | verified' })).code).toBe(0);
-  expect((await submit({ decisions: 'D1 (fact) Q: Entry? A: app by: agent cite: E1' })).code).toBe(
-    0,
-  );
+  // Ticket t-1 at `plan` (Brief approved, evidence, decisions) is the run's snapshot, reached
+  // through the same CLI steps; its files and its planned scope are this test's own.
+  const r = await repo(),
+    at = await toStage(r, 'plan');
+  expect((await r.run(['ticket', 'edit', 't-1', '--files', 'src/a/**'])).code).toBe(0);
   const dir = join(at, 'openspec/changes/t-1');
   await mkdir(dir, { recursive: true });
   await writeFile(join(dir, 'tasks.md'), '- [ ] T1 Implement [AC1] (check: unit)\n');
-  await a.commit('plan', at);
-  expect((await submit({ scope: ['src/planned/**'] })).code).toBe(0);
-  const key = await ticket(a, 'src/planned/deep/**');
-  await refused(a, key, 'start.admission');
-  expect((await a.run(['status', key])).json.data.rows[0].warnings).toContain(
+  await r.commit(at, 'plan');
+  expect((await r.submit('t-1', { scope: ['src/planned/**'] }, at)).code).toBe(0);
+  const add = async (files: string) => {
+    const made = await r.run([
+      'ticket',
+      'new',
+      'work',
+      '--size',
+      'xs',
+      '--files',
+      files,
+      '--body',
+      body,
+    ]);
+    expect(made.code, JSON.stringify(made)).toBe(0);
+    return made.data.key as string;
+  };
+  const begin = async (key: string) => {
+    const result = await r.run(['start', key]);
+    expect(result.code, JSON.stringify(result)).toBe(0);
+  };
+  const key = await add('src/planned/deep/**');
+  const denied = await r.run(['start', key]);
+  expect(denied.code, JSON.stringify(denied)).toBe(3);
+  expect(denied.problems[0].id).toBe('start.admission');
+  expect(await r.git(['ls-remote', '--heads', 'origin', `adlc/${key}`])).toBe('');
+  expect(await r.git(['branch', '--list', `adlc/${key}`])).toBe('');
+  expect((await r.run(['status', key])).data.rows[0].warnings).toContain(
     `${key}: admission conflicts with t-1`,
   );
-  expect((await a.run(['status', '--ready'])).json.data.rows).toEqual([]);
-  await start(a, await ticket(a, 'src/a/**'));
-  expect((await a.run(['handoff', 't-1', '-m', 'released'])).code).toBe(0);
-  await start(a, key);
+  expect((await r.run(['status', '--ready'])).data.rows).toEqual([]);
+  await begin(await add('src/a/**'));
+  expect((await r.run(['handoff', 't-1', '-m', 'released'])).code).toBe(0);
+  await begin(key);
 });
 
 test.concurrent('admission.allow-overlap-human-only', async () => {

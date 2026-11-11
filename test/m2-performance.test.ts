@@ -63,5 +63,6 @@ test('perf.status-100-branches', async () => {
     JSON.stringify({ ms: elapsed, git: calls.length, rows: r.json.data.rows.length }),
   );
   expect(elapsed, `status took ${elapsed.toFixed(0)} ms`).toBeLessThan(5_000);
-  console.log(`status100: ${elapsed.toFixed(0)}ms; ${calls.length} git invocations`);
+  process.stdout.write(`status100: ${elapsed.toFixed(0)}ms; ${calls.length} git invocations
+`);
 });

@@ -1,6 +1,8 @@
 import { availableParallelism } from 'node:os';
 import { defineConfig } from 'vite-plus';
 
+const all = 'test/**/*.test.ts';
+const timed = 'test/**/*performance.test.ts';
 const ignorePatterns = ['dist/**', '.agents/**', '.claude/**', 'assets/**', 'docs/**'];
 
 export default defineConfig({
@@ -13,7 +15,6 @@ export default defineConfig({
   },
   fmt: { ignorePatterns, singleQuote: true },
   test: {
-    include: ['test/**/*.test.ts'],
     // A committed `.only` fails the run instead of silently skipping the rest of the suite.
     allowOnly: false,
     // A global core.fsmonitor=true would leave one daemon per temp repo.
@@ -33,6 +34,12 @@ export default defineConfig({
     // eleven. Anything still going after 90 s is hung.
     testTimeout: 90_000,
     hookTimeout: 30_000,
+    // A `perf.*` test asserts wall time (DESIGN §12: status over 100 branches in under 5 s), so
+    // its files run after the parallel ones, with nothing else competing for processes.
+    projects: [
+      { extends: true, test: { name: 'parallel', include: [all], exclude: [timed] } },
+      { extends: true, test: { name: 'timed', include: [timed], sequence: { groupOrder: 1 } } },
+    ],
   },
   pack: {
     entry: ['src/cli.ts'],

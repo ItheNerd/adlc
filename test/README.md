@@ -28,6 +28,8 @@ a run shares; `helpers/global.ts` owns the run's scratch directory.
   snapshot repo has `origin/HEAD` set, as after `git clone`; a custom-`checks` repo and every
   `world()` do not, so both ways of finding the default branch stay covered.
 - `once(name, build)` in `cli.ts` is the primitive: one build per run across workers.
+- A test that asserts wall time goes in a `*performance.test.ts` file: those run alone, after the
+  parallel files (`timed` project in `vite.config.ts`).
 - The run fails at teardown if any temp repo started a `git fsmonitor--daemon`: spawn git with
   the inherited env (`test.env` in `vite.config.ts` turns fsmonitor off), never a stripped one.
 
