@@ -209,12 +209,12 @@ test.concurrent('land.ci-on-exact-head: checks that passed on an older head do n
   expect(await merges(s)).toEqual([]);
 });
 
-test.concurrent('land.take-points-to-approve (F16): the refusal names a command its reader can run', async () => {
+test.concurrent('land.take-points-to-close (F16): the refusal names a command its reader can run', async () => {
   const s = await ready();
   await s.github(green);
   expect(id(await land(s))).toBe('land.merge');
   const steal = await s.run(['take', 't-1', '--steal']);
-  expect([steal.code, id(steal), steal.next.cmd]).toEqual([3, 'land.pr-open', 'adlc approve t-1']);
+  expect([steal.code, id(steal), steal.next.cmd]).toEqual([3, 'land.pr-open', 'gh pr close 1']);
 });
 
 test.concurrent('land.agent-merge-needs-witness (F8, F11): unattended merge only on a safe repository', async () => {

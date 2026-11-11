@@ -42,6 +42,7 @@ const text = z.string(),
     number: z.number(),
     baseRefName: text,
     headRefOid: text,
+    body: text,
     isCrossRepository: z.boolean(),
   };
 /** Every open PR whose head branch is `adlc/<key>`, read live. */

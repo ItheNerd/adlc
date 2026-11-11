@@ -35,7 +35,7 @@ import {
   type Session,
 } from './session.js';
 import { proc } from './proc.js';
-import { agent, remote } from './env.js';
+import { agent, quote, remote } from './env.js';
 import { ranked, revision, type Ticket } from './tracker/markdown.js';
 
 export async function sync(git: Git, key: string, stale: boolean, human = false) {
@@ -318,8 +318,8 @@ export const commands: Command<Git, Config, Document>[] = [
       const data = view(await handoff(git, doc, to ? `${note}\nTo: ${to}` : note));
       const next = { cmd: `adlc status ${key}`, why: to ? `Taken on ${to}` : 'Claim released' };
       if (!go) return { data, next };
-      const first = note.split(/\r?\n/)[0]!.replaceAll('"', "'");
-      const retry = `adlc handoff ${key} -m "${first}" --to ${to}`;
+      const first = note.split(/\r?\n/)[0]!;
+      const retry = `adlc handoff ${key} -m ${quote(first)} --to ${quote(to!)}`;
       try {
         return { data: { ...data, remote: await go(retry) }, next };
       } catch (error) {
@@ -329,6 +329,7 @@ export const commands: Command<Git, Config, Document>[] = [
         const now = view(await loadSession(git, key, `origin/adlc/${key}`)),
           e = error as Refusal;
         if (!now.claim.holder) e.cmd = e.fix = `adlc take ${key}`;
+        else if (!back && e.cmd === retry) e.cmd = e.fix = go.recover;
         e.message += `; claim ${back ? 'is back on' : 'held by'} ${now.claim.holder}`;
         throw Object.assign(e, { data: now });
       }

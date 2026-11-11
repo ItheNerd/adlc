@@ -333,7 +333,7 @@ against `requires` in the base `adlc.yaml` (mismatch: exit 7, `NEXT: npm i -g ad
 | `handoff` | `adlc handoff <key> -m "…" [--to machine]` | Release the claim; `--to` takes and spawns remotely | 0,3,5,7 |
 | `take` | `adlc take <key> [--steal]` | Take a released session, or resume own; `--steal` **human-only** | 0,3,5,7,8 |
 | `wait` | `adlc wait <key> --reason <enum> -q "…" [-q "…"]…` | Raise a human stop (agent enum subset) | 4,2 |
-| `approve` | `adlc approve <key> [-m "…"]… [--no] [--waive R<n>]` | **Human-only.** Clear the current stop or waive a finding (§4 table) | 0,2,3,5,7,8 |
+| `approve` | `adlc approve <key> [-m "…"]… [--no] [--waive R<n>]` | **Human-only.** Clear the current stop or waive a finding (§4 table) | 0,2,3,4,5,7,8 |
 | `split` | `adlc split <key> --into "<title>"… [--kind evidence]` | Child tickets; parent blocked (derived) | 0,3,5,7 |
 | `drop` | `adlc drop <key> --reason "…" [--defer]` | **Human-only.** Abandon (`dropped`, terminal) or defer (`blocked: deferred`); branch kept | 0,5,7,8 |
 | `env` | `adlc env up\|down <key> [--rm [--force]]` | Environment lifecycle (§8); `--force` **human-only** | 0,3,7,8 |
@@ -453,8 +453,8 @@ size, rung model/effort, open findings, `tasks` path, scope, `H<n>` answers.
 | Event | Does |
 |---|---|
 | `SessionStart` (startup, resume, compact) | Prints `adlc next` for the cwd's session (≤15 lines) as context |
-| `PreToolUse` (Bash, PowerShell, Edit, Write, MultiEdit, NotebookEdit) | Deny, fail-closed on unparsable payload, by deny patterns over normalized command text (quotes, escapes, git global options, Windows executables, path separators and dot segments; a false positive is acceptable): force pushes (`--force`, `-f`, `+ref`), `--no-verify`, pushes to the default branch, `gh pr merge`, `adlc approve\|drop`, `take --steal`, `start --allow-overlap`, `--force` on `env`, `--attest`, any edit of `ADLC_AGENT` (`ADLC_AGENT=`, `unset`, `env -u`, `Remove-Item Env:`), `git config adlc.`, `git worktree add\|remove`, and writes to `.adlc/sessions/**`, `adlc.yaml`, generated files. For Edit/Write/MultiEdit/NotebookEdit it resolves the target path and denies **`protect.paths`** ("protected: ask a human", R45) and, with `protect.main_checkout`, any target in the primary checkout rather than a linked `adlc/<key>` worktree ("edit in a session worktree", R42). **Review attestation:** only a whole anchored `adlc review <key> --stage plan\|code --input <path\|->`, optionally fed by `cat <simple-path>` or literal single-line `printf`/`echo`, is rewritten. It returns `permissionDecision: ask`, preserving permission review, and appends a random single-use receipt. Review consumes it atomically, bound to the worktree, key, stage and exact HEAD (which includes the claim epoch); supplied role names, expired receipts and replay refuse. The host identity is still not an OS identity boundary (§15). PreToolUse enforces an internal eight-second deadline |
-| `PostToolUse` (Edit, Write, MultiEdit, NotebookEdit) | For each edited path matching a `verify.on_edit` entry, run its argv with `{file}` (60 s, 40-line tail); any failure exits 2 so the output returns to the agent in the same turn (R45). Payload validation and raw command denials precede configuration reads. No match reads hash-verified loose commit/tree/blob objects in process, then parses the authoritative base configuration; packed objects use git. No writable YAML cache is trusted. Never writes proof rows |
+| `PreToolUse` (Bash, PowerShell, Edit, Write, MultiEdit, NotebookEdit) | Deny, fail-closed on unparsable payload, by a data table matching the program and arguments of each normalized shell segment (quotes, escapes, git global options, Windows executables, path separators and dot segments; ordinary commands and protected-file reads pass): force pushes (`--force`, `-f`, `+ref`), `--no-verify`, pushes to the default branch, `gh pr merge`, `adlc approve\|drop`, `take --steal`, `start --allow-overlap`, `--force` on `env`, `--attest`, any edit of `ADLC_AGENT` (`ADLC_AGENT=`, `unset`, `env -u`, `Remove-Item Env:`), `git config adlc.`, `git worktree add\|remove`, and writes to `.adlc/sessions/**`, `adlc.yaml`, generated files. Literal shell write targets and Edit/Write/MultiEdit/NotebookEdit paths deny **`protect.paths`** ("protected: ask a human", R45) and, with `protect.main_checkout`, any target in the primary checkout rather than a linked `adlc/<key>` worktree ("edit in a session worktree", R42). **Review attestation:** only a whole anchored `adlc review <key> --stage plan\|code --input <path\|->`, optionally fed by `cat <simple-path>` or literal single-line `printf`/`echo`, is rewritten. It returns `permissionDecision: ask`, preserving permission review, and appends a random single-use receipt. Review consumes it atomically, bound to the worktree, key, stage and exact HEAD (which includes the claim epoch); supplied role names, expired receipts and replay refuse. The host identity is still not an OS identity boundary (§15). PreToolUse enforces an internal eight-second deadline |
+| `PostToolUse` (Edit, Write, MultiEdit, NotebookEdit) | For each edited path matching a `verify.on_edit` entry, run its argv with `{file}` (60 s, 40-line tail); any failure exits 2 so the output returns to the agent in the same turn (R45). Payload validation precedes configuration reads; command rules use the authoritative base configuration. No match reads hash-verified loose commit/tree/blob objects in process, then parses the authoritative base configuration; packed objects use git. No writable YAML cache is trusted. Never writes proof rows |
 
 **Git fallback** (R40): `init` writes `<common>/hooks/pre-commit` only when no hook exists and `core.hooksPath` is
 unset (else it prints why it skipped). Before the first base config exists, or with a mismatched installed CLI, the fallback warns on stderr and permits the bootstrap commit; every other malformed configuration still refuses. `adlc hook pre-commit` runs the `on_edit` argv on staged paths and refuses
@@ -486,7 +486,7 @@ planner = change `slots.plan`, `plan.tasks`, `plan.validate`, `land.archive`. Ou
 ## 8. Environments and remote machines
 
 `start` and `take` create the worktree at `env.root` on `adlc/<key>`. `adlc env up <key>`, run by the claim holder only
-(checked read-only on the published session, so `env` never pushes), adds the rest:
+(online only, checked read-only on the published session, so `env` never pushes), adds the rest:
 1. Copy files listed in `.worktreeinclude` that exist and are gitignored.
 2. Port base: `20000 + (fnv1a(repo + key) % 1000) * 10`; bind-test every port in the span on `127.0.0.1`; on a
    collision try the next block, up to 20 tries, else exit 7 (R20).
@@ -498,23 +498,26 @@ planner = change `slots.plan`, `plan.tasks`, `plan.validate`, `land.archive`. Ou
    and `.adlc.env` are kept for diagnosis.
 5. Checks with `env: ready` run `hooks.ready` first; non-zero → that proof fails. A configured ready hook requires a regular `.adlc.env` (missing: exit 3, NEXT `adlc env up <key>`); a missing hook binary is exit 7. Proof and environment commands share the same link-refusing dotenv reader (ADR 0018).
 
-`adlc env down <key>` runs `hooks.stop` and nothing else. `--rm` also removes the worktree, only if the tree is clean,
-the local branch equals the remote branch, and every untracked or ignored file (`git status --porcelain --ignored`)
-matches `env.disposable`; it deletes those files, then runs `git worktree remove` without `--force`. Anything else →
-exit 3 listing the files. A human's `--force` may discard tracked edits and unpushed commits, never an unlisted file.
-Links (symlinks, junctions) are never followed: a listed link is unlinked, an unlisted one or one with tracked files
-behind it is refused. `--rm` inside the worktree it removes is refused before anything changes (ADR 0016). Volumes,
-databases and the `adlc/<key>` branch are never deleted.
+`adlc env down <key>` runs `hooks.stop` and nothing else; it remains available offline. `--rm` also removes
+an outside-context worktree whose tracked state is clean and pushed (being behind origin is allowed). A human's
+`--force` may discard tracked edits and unpushed commits, never unlisted data. Preflight approves only whole top-level
+untracked/ignored entries, each listed directly or as `<entry>/**` in `env.disposable`; partial subtree globs are
+refused with the exact inspection command. Tracked files behind a link are refused. Node `fs.rm` removes each approved
+whole entry: junctions and symlinks are unlinked, including a directory substituted after preflight; no remembered leaf
+paths are deleted. Then `git worktree remove` removes the tracked tree. Stop variables survive partial failure under
+`<common>/adlc/env/<key>` until removal succeeds. If Git unregisters the worktree before failing, NEXT removes the owned
+residual directory with the same native primitive. `up` removes stale regular ADLC sibling temp files after a crash.
+Inside-worktree `--rm` refuses before changes. Volumes and the `adlc/<key>` branch are kept (ADR 0020).
 
 **Remote** ("implement on A, final test on B", R4/R5): `adlc handoff <key> -m "…" --to box`:
 1. Handoff (§3); the note names `box`.
-2. `ssh box -- 'cd <path> && git fetch origin && adlc take <key> && adlc env up <key>'` (key validated `[a-z0-9-]+`;
+2. `ssh -- box 'cd <path> && git fetch origin && adlc take <key> && adlc env up <key>'` (key validated `[a-z0-9-]+`;
    path from config; remote shell must be POSIX). Exit code propagated.
-3. If `machines.box.agent` is set, `ssh box -- 'cd <worktree> && nohup <agent argv> >
+3. If `machines.box.agent` is set, check its executable with `command -v`, then `ssh -- box 'cd <worktree> && nohup <agent argv> >
    "$(git rev-parse --path-format=absolute --git-common-dir)/adlc/logs/<key>/agent.log" 2>&1 &'` (log outside the tree);
-   ssh is awaited, so its exit acknowledges the launch.
+   ssh is awaited; its acknowledgement checks the child pid (or its immediate exit status). This is a start check, not a service-health promise. Destination and complete remote command are separately POSIX-quoted, without rewriting embedded quotes.
 A failure after step 1 never strands the claim (ADR 0016): the remote's own refusal (problem and next command, run via
-ssh) is reported; unless `box` holds the claim, this clone takes it back, and the envelope shows the current holder.
+ssh) is reported; unless `box` holds the claim, this clone takes it back, and the envelope shows the current holder. After lost acknowledgements, including missing stdout, NEXT recovers on the published holder rather than retrying a local handoff without a claim.
 The remote clone runs `git config adlc.machine box` once (doctor `--fix` prompts). Proof records the machine part of the fenced claim holder and refuses a disagreeing `adlc.machine` with exit 5 before running checks (ADR 0018). Its proof rows carry `machine: box`
 and `platform`, so a check with `machines: [linux]` is satisfied only there: "final test on B" is a gate. Coming back is
 the same command in reverse. No provisioning, no file sync, no daemon: git is the transport.
@@ -558,7 +561,7 @@ without a write (exit 4, `NEXT: adlc regress <key> grill --kind material`); `reg
 every open PR of the branch before they write (the PR is read strictly: `gh` down → exit 7, nothing written); `proof`,
 `review`, `wait`, `handoff`, `take` and `advance` refuse (exit 3) while it is open. Steps 1–3 run only while no PR is
 open; an open PR whose head still holds `.adlc/evidence/<key>` or an unarchived plan was not opened by these steps and
-is closed and redone:
+is closed and redone. The same applies if the current base is not an ancestor of its head or its body differs from the reconstructed Brief/evidence body. A matching open PR still rechecks required branch protection. While a PR is open, `take` points to `gh pr close <n>` so a force-push cannot create an approve/take NEXT loop:
 1. Verify gate holds at HEAD; brief/ticket hashes intact; tree clean.
 2. Integrate: run `land.archive` unless `openspec/changes/<key>` is already archived, and `git rm -r -q --ignore-unmatch
    .adlc/evidence/<key>` so binaries never reach the default branch; commit (the diff must touch only `openspec/**` and
@@ -572,11 +575,10 @@ is closed and redone:
    a reviewer cite, waived findings, or `none`), minor and withdrawn findings, `Closes #n` (github). A Brief `Measure:`
    files `ticket new "check: <metric>" --kind evidence --source adlc:<key>#measure --blocked-by <key>` (idempotent).
    **From here the CLI writes nothing to `adlc/<key>`.**
-4. Read the PR live: `gh pr list --head adlc/<key> --state open --json number,baseRefName,headRefOid,isCrossRepository`.
+4. Read the PR live: `gh pr list --head adlc/<key> --state open --json number,baseRefName,headRefOid,isCrossRepository,body`.
    There must be exactly one, into `<default>`, from this repository; any other is refused (exit 5, `NEXT: gh pr close
-   <n>`). Its head must equal the published tip and hold the verify gate: no product change since `gates.verify.sha`
-   or `review.sha`, no open blocker or major; otherwise exit 3, `NEXT: adlc regress <key> build --kind narrow` (closes
-   the PR).
+   <n>`). Its head must equal the published tip and hold the verify gate: no product change since the first-parent commits that introduced the verify gate and the current review round, no open blocker or major; otherwise exit 3, `NEXT: adlc regress <key> build --kind narrow` (closes
+   the PR). These commits are derived with history pickaxe queries on the session path, not from mutable recorded SHAs; re-pointing both SHA fields cannot move the binding (ADR 0020).
 5. Required checks on that head: `gh pr checks <n> --required`, read once. Pending → exit 3, `NEXT: gh pr checks <n>
    --required --watch && adlc land <key>` (the wait is `gh`'s, R43); nothing reported yet → exit 3, `NEXT: adlc land
    <key>`; cancelled → exit 3, `NEXT: gh run rerun <id> && adlc land <key>`. Failed → exit 3, NEXT regress narrow.
@@ -806,9 +808,12 @@ Each milestone is releasable to npm and usable alone. Tests run the packed CLI a
 | A busy base can send land back to verify repeatedly; base movement after the PR opens is integrated by the host (merge queue, strict up-to-date, `gh pr update-branch`) without re-review | Required CI on the exact merged head; `doctor` refuses agent merge without that protection |
 | Admission, the cap and the usage gate are check-then-push: two clones starting at the same moment can both pass; two chats in one worktree can drive one session | Each start re-reads live branches first; `status` shows overlaps and the count; the skill says one chat per worktree; the lock serialises writes |
 | `protect` and main-checkout denies cover the edit tools; shell writes meet only the regex list. The usage gate is only as good as the project's command | CI fails a PR touching `protect.paths` without `adlc-protected`; doctor warns when no gate is set |
-| Scripts and pre-existing aliases evade force/default/tickets push matching; shell writes to git internals can bypass any local guard. Hooks cannot provide host branch protection | Protected default and tickets branches on the host; required CI and human merge for PRs. A direct push without host protection has no guaranteed later gate |
+| Scripts, shell variables, command substitution, PowerShell splatting and short executable aliases can evade force/default/tickets push matching (literal `git -c alias.*` is denied); shell writes to git internals can bypass any local guard. Hooks cannot provide host branch protection | Protected default and tickets branches on the host; required CI and human merge for PRs. A direct push without host protection has no guaranteed later gate |
 | Non-OS machine labels come from clone config and are self-asserted; only OS labels are bound to the recorded process platform. Binding the row to the claim holder prevents renaming the configured machine mid-claim, but physical-host guarantees require independent CI provenance | CI reruns real checks on its own head; claims about physical non-OS hardware still need independent inspection |
 | A missing bash/binary or a host timeout can prevent a hook from running or make the host fail open. The internal PreToolUse deadline covers a hung handler, not a host that never starts it | Doctor checks shell/binary registration; proof gates and required CI rerun checks; protect labels and human merge remain necessary |
+| A local process with write access to the worktree can always delete files itself. Native whole-entry removal unlinks links; this is not OS isolation against another writer | Preflight approves whole entries, native removal does not deliberately traverse links, and retained data stays outside disposable entries |
+| The PR body is agent-writable through `gh pr edit`, including after a CLI read | Land and approve compare it with the reconstructed body; the human reviews the live PR. A later rewrite remains a same-principal race |
+| Remote executable lookup and child-start acknowledgement cannot guarantee that the agent remains alive or its service is healthy | Agent log, ready hooks and fresh proof checks; human recovery on the actual holder |
 | A screenshot proves the step was captured, not that it shows what the AC says | Independent reviewer cites it; the PR links it; human merge |
 | No TTL: a crashed clone holding a claim strands the session | `status` shows holder age; human `take --steal` |
 | Lock staleness is "pid not alive" (a reused pid keeps a dead lock); the port bind check is check-then-use | The exit-5 refusal names the lock file; projects bind `ADLC_PORT_BASE` early, so collisions surface as hook failures |

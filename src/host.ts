@@ -1,10 +1,10 @@
 import { z } from 'zod';
+import { createHash } from 'node:crypto';
+import { inflateSync } from 'node:zlib';
 import policy from '../templates/host.json' with { type: 'json' };
 import { existsSync, statSync, readFileSync, realpathSync } from 'node:fs';
 import { realpath } from 'node:fs/promises';
 import { dirname, join, relative, resolve, posix } from 'node:path';
-import { createHash } from 'node:crypto';
-import { inflateSync } from 'node:zlib';
 import { parse } from 'yaml';
 import { command, configSchema, type Config } from './config.js';
 import { repository, Git } from './git.js';
@@ -15,12 +15,6 @@ import { proc } from './proc.js';
 
 export const owned = policy.owned;
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-const managed = new RegExp(
-  Object.values(owned)
-    .map((p) => escape(p).replaceAll('\\*', '[^\\s]*'))
-    .join('|'),
-  'i',
-);
 const fold = (s: string) => (['win32', 'darwin'].includes(process.platform) ? s.toLowerCase() : s);
 const hookPayload = z.looseObject({
   tool_name: z.enum(['Bash', 'PowerShell', 'Edit', 'Write', 'MultiEdit', 'NotebookEdit']),
@@ -70,32 +64,26 @@ async function baseConfig(git: Git) {
   const ref = `origin/${git.branch}`,
     tip = git.refs.get(ref);
   try {
-    if (!tip) return await git.show(ref, owned.config);
+    if (!tip) return git.show(ref, owned.config);
     const object = (id: string) => {
       const raw = inflateSync(
         readFileSync(join(git.common, 'objects', id.slice(0, 2), id.slice(2))),
       );
-      if (
-        createHash(id.length === 40 ? 'sha1' : 'sha256')
-          .update(raw)
-          .digest('hex') !== id
-      )
-        return null;
+      const algorithm = id.length === 40 ? 'sha1' : 'sha256';
+      const digest = createHash(algorithm).update(raw).digest('hex');
+      if (digest !== id) return Buffer.alloc(0);
       return raw.subarray(raw.indexOf(0) + 1);
     };
-    const tree = object(tip)
-      ?.toString()
-      .match(/^tree ([a-f0-9]+)\n/)?.[1];
-    const entries = tree && object(tree);
-    if (!entries) return await git.show(tip, owned.config);
-    for (let i = 0; i < entries.length;) {
-      const end = entries.indexOf(0, i),
+    const treeId = object(tip)
+      .toString()
+      .match(/^tree ([a-f0-9]+)\n/)![1]!;
+    const tree = object(treeId);
+    for (let i = 0; i < tree.length;) {
+      const end = tree.indexOf(0, i),
         size = tip.length / 2;
-      if (end < 0) break;
-      const name = entries.subarray(i, end).toString().split(' ')[1];
-      const id = entries.subarray(end + 1, end + 1 + size).toString('hex');
-      if (name === owned.config)
-        return object(id)?.toString('utf8') ?? (await git.show(tip, owned.config));
+      const name = tree.subarray(i, end).toString().split(' ')[1];
+      const id = tree.subarray(end + 1, end + 1 + size).toString('hex');
+      if (name === owned.config) return object(id).toString('utf8');
       i = end + 1 + size;
     }
     return null;
@@ -106,13 +94,12 @@ async function baseConfig(git: Git) {
 async function paths(input: Record<string, unknown>, cwd: string) {
   const value = input.file_path ?? input.notebook_path;
   guard(typeof value === 'string' && value.trim() && !value.includes('\0'), 'hook.path');
-  const path = resolve(cwd, value),
-    canonical = await realpath(path).catch(async () => {
-      let parent = dirname(path);
-      while (!existsSync(parent)) parent = dirname(parent);
-      return resolve(await realpath(parent), relative(parent, path));
-    });
-  guard(fold(canonical) === fold(path), 'hook.symlink');
+  const path = resolve(cwd, value);
+  let parent = path;
+  while (!existsSync(parent)) parent = dirname(parent);
+  const canonical = resolve(await realpath(parent), relative(parent, path));
+  guard(!existsSync(path) || statSync(path).nlink === 1, 'hook.symlink');
+  guard(!/:(?![\\/])/.test(path.slice(2)) && fold(canonical) === fold(path), 'hook.symlink');
   return canonical;
 }
 async function feedback(git: Git, config: Config, files: string[]) {
@@ -133,26 +120,20 @@ async function feedback(git: Git, config: Config, files: string[]) {
           );
       }
 }
-const denies = policy.denies.map(([pattern, why]) => [new RegExp(pattern!, 'i'), why!] as const);
+const denies = policy.denies.map(
+  ([program, args, why]) => [new RegExp(program!, 'i'), new RegExp(args!, 'i'), why!] as const,
+);
 function normalize(text: string) {
-  return text
-    .replace(/["'`^]/g, '')
-    .replace(/\\(?=[\w-])/g, '/')
-    .replace(/\\(?=\s)/g, '')
-    .replace(/(?:[^\s;&|]*\/)?git(?:\.exe|\.cmd)?\b/gi, 'git')
-    .replace(
-      /\bStart-Process\s+git\s+-ArgumentList\s+([^\r\n;&|]+)/gi,
-      (_, args: string) => 'git ' + args.replaceAll(',', ' '),
+  return policy.normalize
+    .reduce(
+      (s, [pattern, flags, replacement]) => s.replace(new RegExp(pattern!, flags), replacement!),
+      text,
     )
-    .replace(/\bgit\s+((?:-(?:c|C)\s+\S+\s+)+)/g, 'git ')
     .replace(/[^\s;&|,]+\/[^\s;&|,]*/g, (p) => posix.normalize(p))
-    .replace(/[^\S\r\n]+/g, ' ')
     .trim();
 }
 function unavailable() {
-  process.stderr.write(
-    'ADLC feedback unavailable until config is published and the required CLI installed; gates and CI still apply.\n',
-  );
+  process.stderr.write(policy.unavailable);
   return passed;
 }
 export const commands: Command<Git, Config>[] = [
@@ -192,20 +173,12 @@ export const commands: Command<Git, Config>[] = [
                 !input.command.includes('\0'),
               'hook.command',
             );
-            text = normalize(input.command);
+            text = normalize(input.command.replace(/["'`]/g, ''));
             const unescaped = normalize(input.command.replaceAll('\\', ''));
             guard(
               !/\badlc\s+review\b/i.test(unescaped) || /\badlc\s+review\b/i.test(text),
               'hook.review-command',
             );
-            for (const [pattern, why] of denies)
-              refuse(
-                ![text, unescaped, input.command].some((s) => pattern.test(s)),
-                'hook.deny',
-                'adlc next',
-                why,
-              );
-            guard(!managed.test(text), 'hook.managed');
           } else path = await paths(input, cwd);
         }
         const git = await hookGit(cwd),
@@ -213,15 +186,13 @@ export const commands: Command<Git, Config>[] = [
         if (event === 'pre-commit' && !raw) return unavailable();
         guard(raw, 'hook.config');
         const config = configSchema.parse(parse(raw));
-        const pkg = JSON.parse(
-          readFileSync(new URL('../package.json', import.meta.url), 'utf8'),
-        ) as { version: string };
-        if (event === 'pre-commit' && config.requires !== pkg.version) return unavailable();
-        guard(
-          config.requires === pkg.version,
-          'hook.version',
-          `npm i -g adlc-loop@${config.requires}`,
-        );
+        const metadata = new URL('../package.json', import.meta.url);
+        const version = JSON.parse(readFileSync(metadata, 'utf8')).version as string;
+        if (event === 'pre-commit' && config.requires !== version) return unavailable();
+        guard(config.requires === version, 'hook.version', `npm i -g adlc-loop@${config.requires}`);
+        const editable =
+          !config.protect.main_checkout ||
+          (/^adlc\/t-[1-9]\d*$/.test(head(git)) && resolve(git.root, '.git') !== git.common);
         if (event === 'SessionStart') {
           const r = await proc([process.execPath, process.argv[1]!, 'next'], { cwd });
           return { ...passed, output: r.stdout.split('\n').slice(0, 15).join('\n') };
@@ -240,6 +211,35 @@ export const commands: Command<Git, Config>[] = [
           guard(within(git.root, path), 'hook.outside');
           await feedback(git, config, [relative(git.root, path).replaceAll('\\', '/')]);
         } else if (shellTools.includes(tool)) {
+          const segments =
+            normalize(input.command as string).match(/(?:[^;&|\r\n"']|"[^"]*"|'[^']*')+/g) ?? [];
+          for (const segment of segments) {
+            const words = (segment.match(/(?:[^\s"']+|"[^"]*"|'[^']*')+/g) ?? []).map((s) =>
+              s.replace(/["'`]/g, '').replace(/\s/g, '\u0001'),
+            );
+            const program = words.shift() ?? '',
+              args = words.join(' ');
+            for (const [p, a, why] of denies)
+              refuse(
+                !p.test(program) || (!a.test(args.replaceAll('/', '')) && !a.test(args)),
+                'hook.deny',
+                'adlc next',
+                why,
+              );
+            const writes = [...segment.matchAll(new RegExp(policy.writes, 'gi'))].map((m) =>
+              (m[1] ?? m[2]!).replace(/["']/g, ''),
+            );
+            for (const target of writes) {
+              const name = fold(relative(git.root, resolve(cwd, target)).replaceAll('\\', '/'));
+              guard(
+                !inScope(name, Object.values(owned).map(fold)) &&
+                  !new RegExp(policy.managedShell, 'i').test(target),
+                'hook.managed',
+              );
+              guard(!inScope(name, config.protect.paths.map(fold)), 'hook.protected');
+              guard(editable, 'hook.main-checkout');
+            }
+          }
           for (const push of text.matchAll(/\bgit push\b([^\r\n;&|]*)/gi))
             guard(
               !/--all|--mirror/i.test(push[1]!) &&
@@ -277,12 +277,7 @@ export const commands: Command<Git, Config>[] = [
           guard(within(git.root, path), 'hook.outside');
           guard(!inScope(name, Object.values(owned).map(fold)), 'hook.managed');
           guard(!inScope(name, config.protect.paths.map(fold)), 'hook.protected');
-          guard(
-            !config.protect.main_checkout ||
-              (/^adlc\/t-[1-9]\d*$/.test(head(git)) && resolve(git.root, '.git') !== git.common),
-            'hook.main-checkout',
-            'adlc status --ready',
-          );
+          guard(editable, 'hook.main-checkout', 'adlc status --ready');
         }
         return passed;
       } catch (error) {

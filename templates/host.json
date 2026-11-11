@@ -12,24 +12,55 @@
   },
   "denies": [
     [
-      "--force(?:\\b|-)|(?:^|[\\s;|&])-[a-z]*f[a-z]*(?=[\\s;|&]|$)|\\bgit push\\b[^\\r\\n]*\\s\\+\\S+",
+      "^git$",
+      "^push\\b.*(?:--force(?:\\b|-)|(?:^| )-[a-z]*f[a-z]*(?: |$)|(?:^| )\\+\\S+)",
       "Force pushes and force overrides are human-only"
     ],
     [
-      "--no-verify|\\bcommit\\b[^\\r\\n]*\\s-[a-z]*n[a-z]*(?=[\\s;|&]|$)|core\\.hookspath",
+      "^git$",
+      "^commit\\b.*(?:--no-ve(?:r(?:i(?:f(?:y)?)?)?)?(?: |$)|(?:^| )-[a-z]*n[a-z]*(?: |$))|(?:^| )-c (?:core\\.hookspath|alias\\.)|^config (?!.*--(?:get|list))[^;]*core\\.hookspath",
       "Keep commit feedback enabled"
     ],
     [
-      "\\bgh\\s+pr\\s+merge\\b|\\badlc\\s+(?:approve|drop|hook)\\b|\\btake\\b[^\\r\\n]*--steal\\b|--allow-overlap\\b|--attest\\b",
+      "^(?:gh|adlc)$",
+      "^(?:pr merge|approve|drop|hook)(?: |$)|(?:^| )--(?:steal|allow-overlap|attest|force)(?: |$)",
       "Human-only command or supplied attestation"
     ],
+    [".*", "(?:^| )--attest(?: |$)|(?:^| )GIT_(?:DIR|CONFIG_[^ =]*)=", "Preserve agent identity"],
     [
-      "ADLC_|\\benv\\b[^\\r\\n]*\\s-[a-z]*i\\b|\\benv:[^\\s;]*[*?]|\\bgit config\\b[^\\r\\n]*adlc\\.",
-      "Preserve the agent environment and clone identity"
+      "^(?:env|unset|export|set|Remove-Item|Set-Item|Set-Variable)$",
+      "(?:^| )(?:--ignore-env\\S*|-[a-z]*i)(?: |$)|ADLC_|Env:[^ ]*[*?]",
+      "Preserve the agent environment"
+    ],
+    ["^(?:ADLC_[^=]*|\\$?\\{?env:ADLC_[^=]*)=", ".*", "Preserve the agent environment"],
+    [
+      "^git$",
+      "^config (?!.*--(?:get|list))[^;]*adlc\\.|^worktree (?:add|remove)(?: |$)|^(?:update-ref|symbolic-ref)(?: |$)|^branch .*-[a-z]*f",
+      "Use CLI session commands"
     ],
     [
-      "\\bgit worktree (?:add|remove)\\b|\\bgit (?:update-ref|symbolic-ref)\\b|\\b(?:cli\\.[cm]?js|adlc\\.(?:exe|cmd))\\s+review\\b",
-      "Use CLI session and reviewer commands"
-    ]
-  ]
+      "^(?:node|.*cli\\.[cm]?js|adlc\\.(?:exe|cmd))$",
+      "(?:^| )review(?: |$)",
+      "Use reviewer commands"
+    ],
+    ["^\\$?\\{?env:ADLC_AGENT\\}?$", "^=", "Preserve the agent environment"]
+  ],
+  "normalize": [
+    ["[\\\\`^](?=\\r?\\n)", "g", ""],
+    ["\\^", "g", ""],
+    ["\\\\(?=[\\w-])", "g", "/"],
+    ["\\\\(?=\\s)", "g", ""],
+    ["(?:[^\\s;&|]*/)?git(?:\\.exe|\\.cmd)?\\b", "gi", "git"],
+    ["\\bStart-Process\\s+git\\s+-ArgumentList\\s+", "gi", "git "],
+    [",", "g", " "],
+    [
+      "\\bgit\\s+(?:(?:-[cC]\\s+(?!(?:alias\\.|core\\.hooksPath))\\S+|--(?:git-dir|work-tree)\\s+\\S+|--[\\w-]+(?:=\\S+)?)\\s+)*",
+      "gi",
+      "git "
+    ],
+    ["[^\\S\\r\\n]+", "g", " "]
+  ],
+  "writes": "(?:>{1,2}\\s*|\\b(?:tee|Set-Content|Add-Content|Out-File|Remove-Item)\\s+(?:-\\w+\\s+)*)(\\S+)|\\b(?:cp|mv|copy|move|Copy-Item|Move-Item)\\s+(?:-[\\w-]+\\s+)*\\S+\\s+(?:-[\\w-]+\\s+)*(\\S+)",
+  "managedShell": "\\.git/|(?:^|/)\\.claude/(?:$|settings[^/]*\\.json)",
+  "unavailable": "ADLC feedback unavailable until config is published and the required CLI installed; gates and CI still apply.\n"
 }

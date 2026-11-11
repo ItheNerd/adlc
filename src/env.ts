@@ -1,10 +1,6 @@
-// Invariant (DESIGN §8, ADR 0016): ADLC never deletes, truncates or overwrites anything outside the
-// session's own worktree, and inside it removes only what is tracked-and-pushed or listed in
-// env.disposable. Links and reparse points (symlinks, junctions) are never followed for deletion or
-// writes: a link is unlinked as an entry of its own, or refused. Anything else is refused with the
-// exact next command; only a human can --force, and --force never deletes an unlisted file.
+// DESIGN §8: remove approved whole entries; unlink links, keep unlisted data, human-only force.
 import { createHash } from 'node:crypto';
-import { cp, lstat, readFile, realpath, rm } from 'node:fs/promises';
+import { cp, lstat, readdir, readFile, realpath, rm } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { basename, dirname, join, posix } from 'node:path';
 import { parseEnv } from 'node:util';
@@ -17,7 +13,6 @@ import { holds, loadSession, machine, type Document } from './session.js';
 const free = async (base: number) => {
   const servers = Array.from({ length: 10 }, () => createServer());
   try {
-    // Hold the whole block while probing: concurrent partial probes otherwise collide forever.
     for (const [i, server] of servers.entries())
       await new Promise<void>((done, fail) => {
         server
@@ -32,7 +27,6 @@ const free = async (base: number) => {
     await Promise.all(open.map((s) => new Promise((done) => s.close(done))));
   }
 };
-/** §8 step 2: the fnv1a block for repo + key, or the next free one. */
 async function portBase(repo: string, key: string) {
   let hash = 0x811c9dc5;
   for (const byte of Buffer.from(repo + key)) hash = Math.imul(hash ^ byte, 0x01000193) >>> 0;
@@ -48,22 +42,16 @@ async function worktree(git: Git, key: string) {
   refuse(cwd, 'env.no-worktree', next);
   return cwd;
 }
-type Seen = Map<string, Promise<boolean>>;
-const isLink = (path: string) =>
-  lstat(path).then(
-    (s) => s.isSymbolicLink(),
-    () => false,
-  );
-/** The first link (symlink or junction) at or above `rel` in `root`; lstat never follows one. */
-async function linkAt(root: string, rel: string, seen: Seen = new Map()) {
+const isLink = async (path: string) =>
+  (await lstat(path).catch(() => null))?.isSymbolicLink() ?? false;
+async function linkAt(root: string, rel: string) {
   const parts = rel.split('/').filter((p) => p && p !== '.');
-  for (let i = 1; i <= parts.length; i++) {
-    const p = parts.slice(0, i).join('/');
-    if (!seen.has(p)) seen.set(p, isLink(join(root, p)));
-    if (await seen.get(p)) return p;
-  }
+  const links = await Promise.all(
+    parts.map((_, i) => isLink(join(root, ...parts.slice(0, i + 1)))),
+  );
+  const found = links.indexOf(true);
+  return found < 0 ? undefined : parts.slice(0, found + 1).join('/');
 }
-/** `<cwd>/.adlc.env`, ADLC-owned (hooks must not append); a link or directory there is refused. */
 export async function dotenv(cwd: string) {
   const path = join(cwd, '.adlc.env'),
     found = await lstat(path).catch(() => null);
@@ -71,7 +59,6 @@ export async function dotenv(cwd: string) {
   const text = found ? await readFile(path, 'utf8') : '';
   return { path, text, exists: !!found, vars: parseEnv(text) };
 }
-// Single quotes are literal in dotenv, sh and Compose; parseEnv also reads a backtick-quoted `'`.
 const serialize = (vars: Record<string, string>) =>
   Object.entries(vars).map(([name, value]) => {
     const q = value.includes("'") ? '`' : "'";
@@ -91,19 +78,21 @@ async function hook(name: 'create' | 'stop', { git, config, key, cwd }: At, env:
   refuse(!r.code, `env.${name}-failed`, retry, r.stderr.slice(-2000));
 }
 async function up(git: Git, config: Config, key: string) {
-  // Fenced read-only on the published session: env never syncs, so it never pushes the branch.
+  refuse(!git.stale, 'publish.offline', `adlc env up ${key}`, 'Origin unavailable');
+  const cwd = await worktree(git, key),
+    main = dirname(git.common);
   const published = (await git.tip(`origin/adlc/${key}`)) ? `origin/adlc/${key}` : undefined;
   const doc = await loadSession(git, key, published);
   const next = doc.meta.claim.holder ? `adlc status ${key}` : `adlc take ${key}`;
   refuse(await holds(git, doc.meta.claim), 'claim.held', next, 'Not the holder');
-  const cwd = await worktree(git, key),
-    main = dirname(git.common);
   const ignored = (await git.run(['check-ignore', '-q', '.adlc.env'], { cwd })).code === 0;
   const exclude = join(git.common, 'info', 'exclude').replaceAll('\\', '/');
   const fix = `node -e "fs.appendFileSync('${exclude}', '\\n.adlc.env\\n')"`;
   refuse(ignored, 'env.unignored', fix);
   const file = await dotenv(cwd);
-  // §8 step 1: files the include list names (gitignore syntax) that are also gitignored.
+  for (const name of await readdir(cwd))
+    if (/^\.adlc\.env\.[a-f0-9]{12}\.tmp$/.test(name) && (await lstat(join(cwd, name))).isFile())
+      await rm(join(cwd, name));
   const include = `--exclude-from=${join(main, config.env.include)}`;
   const listed = await git.run(['ls-files', '-z', '--others', '--ignored', include], { cwd: main });
   const check = ['check-ignore', '-z', '--stdin'];
@@ -115,7 +104,6 @@ async function up(git: Git, config: Config, key: string) {
   }
   const repo = basename(main),
     clone = createHash('sha1').update(git.common).digest('hex').slice(0, 6);
-  // A rerun keeps a valid block that came up (its own services hold it) or that is still free.
   const saved = Number(file.vars.ADLC_PORT_BASE);
   const valid = Number.isInteger(saved) && saved >= 20000 && saved < 30000 && saved % 10 === 0;
   const keep = valid && (file.text.startsWith('# up\n') || (await free(saved)));
@@ -134,14 +122,17 @@ async function up(git: Git, config: Config, key: string) {
   await writeAtomic(file.path, `# up\n${text}`); // only a block that came up is owned; down drops this
   return { key, ...vars };
 }
-/** --rm's entries: untracked/ignored files (a link standing for all git listed behind it). */
 async function entries(git: Git, cwd: string, disposable: string[], force: boolean) {
   const status = ['status', '--porcelain', '-z', '--ignored', '--untracked-files=all'];
   const fields = (await git.exec(status, { cwd })).split('\0'),
-    seen: Seen = new Map(),
-    files = new Set<string>(),
-    links = new Set<string>(),
+    files = new Set(await readdir(cwd)),
     kept: string[] = [];
+  const tracked = (await git.exec(['ls-files', '-z'], { cwd })).split('\0').filter(Boolean);
+  files.delete('.git');
+  for (const path of tracked) {
+    files.delete(path.split('/')[0]!);
+    if (await linkAt(cwd, posix.dirname(path))) kept.push(path);
+  }
   for (let i = 0; i < fields.length; i++) {
     const [xy, path] = [fields[i]!.slice(0, 2), fields[i]!.slice(3)];
     if (/^[RC]/.test(xy)) i++; // a rename's source path follows as a field of its own
@@ -150,18 +141,15 @@ async function entries(git: Git, cwd: string, disposable: string[], force: boole
       if (!force) kept.push(path); // tracked dirt: only a human may discard it
       continue;
     }
-    const link = await linkAt(cwd, path, seen); // git lists files behind a junction as inside
-    if (link) links.add(link);
-    files.add(link ?? path.replace(/\/$/, ''));
+    files.add(path.split('/')[0]!);
   }
-  // Tracked files behind a link live outside the worktree: never removable, even with --force.
-  for (const t of (await git.exec(['ls-files', '-z'], { cwd })).split('\0').filter(Boolean)) {
-    const link = await linkAt(cwd, posix.dirname(t), seen);
-    if (link) kept.push(link);
-  }
-  const listed = (f: string) =>
-    inScope(f, disposable) || (links.has(f) && inScope(`${f}/x`, disposable));
-  kept.push(...[...files].filter((f) => !listed(f)));
+  kept.push(
+    ...[...files].filter(
+      (f) =>
+        tracked.some((t) => t === f || t.startsWith(`${f}/`)) ||
+        !(inScope(f, disposable) || disposable.includes(`${f}/**`)),
+    ),
+  );
   return { files, kept: [...new Set(kept)] };
 }
 async function down(git: Git, config: Config, key: string, remove: boolean, force: boolean) {
@@ -170,10 +158,11 @@ async function down(git: Git, config: Config, key: string, remove: boolean, forc
   const cwd = await worktree(git, key),
     main = dirname(git.common),
     retry = `cd "${main}" && adlc env down ${key} --rm${force ? ' --force' : ''}`;
-  // Windows cannot delete a process's own working directory: refuse before anything changes.
   const inside = remove && within(await realpath(cwd), await realpath(process.cwd()));
   refuse(!inside, 'env.rm-inside', retry);
-  const file = await dotenv(cwd);
+  const file = await dotenv(cwd),
+    recovery = join(git.common, 'adlc', 'env', key);
+  if (!file.exists) file.vars = parseEnv(await readFile(recovery, 'utf8').catch(() => ''));
   await hook('stop', { git, config, key, cwd }, file.vars);
   if (file.text.startsWith('# up\n')) await writeAtomic(file.path, file.text.slice(5));
   if (!remove) return { key, worktree: cwd, removed: false };
@@ -188,18 +177,24 @@ async function down(git: Git, config: Config, key: string, remove: boolean, forc
     `git -C "${cwd}" push origin adlc/${key}`,
     key,
   );
-  // rm unlinks a link entry and never descends through one (Node's recursive rm uses lstat).
+  await writeAtomic(recovery, serialize(file.vars as Record<string, string>).join(''));
   for (const f of files)
     await rm(join(cwd, f), { recursive: true, force: true }).catch((e: Error) => {
       throw refusal('env.rm-failed', retry, `${f}: ${e.message}`);
     });
   const removal = ['worktree', 'remove', ...(force ? ['--force'] : []), cwd];
   const r = await git.run(removal, { cwd: main });
-  refuse(!r.code, 'env.rm-failed', retry, `git worktree remove: ${r.stderr.slice(-2000)}`);
+  const registered =
+    !r.code ||
+    (await git.exec(['worktree', 'list', '--porcelain'])).includes(
+      `worktree ${cwd.replaceAll('\\', '/')}`,
+    );
+  const repair = `node -e "fs.rmSync(process.argv[1],{recursive:true,force:true})" "${cwd}"`;
+  refuse(!r.code, 'env.rm-failed', registered ? retry : repair, r.stderr.slice(-2000));
+  await rm(recovery, { force: true });
   return { key, worktree: cwd, removed: true };
 }
 
-/** `start --spawn`: this machine's agent, checked before anything is published. */
 export async function agent(git: Git, config: Config, key: string) {
   const argv = config.machines[await machine(git)]?.agent ?? [];
   refuse(argv.length, 'start.agent', `adlc start ${key}`);
@@ -209,10 +204,9 @@ export async function agent(git: Git, config: Config, key: string) {
   const log = join(git.common, 'adlc', 'logs', key, 'agent.log');
   return (cwd: string) => proc.spawnDetached(cmd, cwd, log);
 }
-const quote = (s: string) => `'${s.replaceAll("'", `'\\''`)}'`;
+export const quote = (s: string) => `'${s.replaceAll("'", `'\\''`)}'`;
 type Envelope = { ok: boolean; code: number; data?: { worktree?: unknown } } & Refused;
 type Refused = { next?: { cmd?: string }; problems?: { id?: string; msg?: string }[] };
-/** ADLC envelopes in remote stdout; any other line (a login banner) is not protocol. */
 const envelopes = (stdout: string) =>
   stdout.split(/\r?\n/).flatMap((line): Envelope[] => {
     try {
@@ -222,7 +216,6 @@ const envelopes = (stdout: string) =>
       return [];
     }
   });
-/** `handoff --to`, checked before the release; the step it returns takes, env-ups and spawns. */
 export async function remote(git: Git, config: Config, key: string, name: string) {
   const { ssh: alias = '', path = '', agent = [] } = config.machines[name] ?? {};
   const control = (v: string) => !v || Array.from(v).some((c) => c < ' '); // NUL, newline, escapes
@@ -233,10 +226,10 @@ export async function remote(git: Git, config: Config, key: string, name: string
   refuse(found, 'handoff.ssh', `adlc status ${key}`);
   const ssh = ['ssh', '-o', 'BatchMode=yes', '--', alias] as const;
   const at = path.startsWith('~/') ? `~/${quote(path.slice(2))}` : quote(path);
-  const there = (cmd: string) => `ssh ${alias} -- "cd ${at} && ${cmd.replaceAll('"', "'")}"`;
+  const destination = /^[\w.-]+$/.test(alias) ? alias : quote(alias);
+  const there = (cmd: string) => `ssh -- ${destination} ${quote(`cd ${at} && ${cmd}`)}`;
   const take = `cd ${at} && git fetch origin && adlc take ${key} --json && adlc env up ${key} --json`;
-  /** `retry` recovers when the remote sent no fix of its own (ssh, shell or git failed). */
-  return async (retry: string) => {
+  const go = async (retry: string) => {
     const r = await proc([...ssh, take]);
     const [taken, ready] = envelopes(r.stdout),
       failed = [taken, ready].find((e) => e && !e.ok);
@@ -244,9 +237,12 @@ export async function remote(git: Git, config: Config, key: string, name: string
       const step = !taken ? 'ssh, cd or git fetch' : !taken.ok ? 'take' : 'env up';
       const p = failed?.problems?.[0],
         tail = (r.stderr || r.stdout).slice(-2000);
-      // adlc's own exit codes cross ssh unchanged; ssh (255), shell, git or bugs (1) are exit 7.
       const code = failed && [2, 3, 4, 5, 7, 8].includes(failed.code) ? failed.code : 7;
-      const fix = failed?.next?.cmd ? there(failed.next.cmd) : retry;
+      const fix = failed?.next?.cmd
+        ? there(failed.next.cmd)
+        : taken?.ok
+          ? there(`adlc env up ${key}`)
+          : retry;
       const why = `${name} ${step}: ${p ? `${p.id}: ${p.msg}` : tail}`;
       throw new Refusal(code, 'handoff.remote', why, fix);
     }
@@ -256,15 +252,15 @@ export async function remote(git: Git, config: Config, key: string, name: string
     if (agent.length) {
       const log = `"$(git rev-parse --path-format=absolute --git-common-dir)/adlc/logs/${key}"`;
       const argv = command(agent, key, git.root).map(quote).join(' ');
-      const run = `ADLC_AGENT=1 nohup ${argv} > ${log}/agent.log 2>&1 < /dev/null &`;
-      const line = `cd ${quote(cwd)} && mkdir -p ${log} && ${run}`;
-      // Awaited: ssh returns once the agent is in the background, so exit 0 acknowledges the launch.
+      const run = `ADLC_AGENT=1 nohup ${argv} > ${log}/agent.log 2>&1 < /dev/null & pid=$!; kill -0 "$pid" 2>/dev/null || wait "$pid"`;
+      const line = `cd ${quote(cwd)} || exit; command -v ${quote(command(agent, key, git.root)[0])} >/dev/null || exit; mkdir -p ${log} || exit; ${run}`;
       const s = await proc([...ssh, line], { timeoutMs: 60_000 });
       const failure = `${name} holds ${key}; agent launch: ${(s.stderr || s.stdout).slice(-2000)}`;
-      refuse(!s.code, 'handoff.spawn', `ssh ${alias} -- ${quote(line)}`, failure);
+      refuse(!s.code, 'handoff.spawn', `ssh -- ${destination} ${quote(line)}`, failure);
     }
     return { machine: name, worktree: cwd, spawned: agent.length > 0 };
   };
+  return Object.assign(go, { recover: there(`adlc env up ${key}`) });
 }
 
 export const commands: Command<Git, Config, Document>[] = [

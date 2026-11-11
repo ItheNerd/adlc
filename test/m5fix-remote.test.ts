@@ -36,7 +36,7 @@ test.concurrent('handoff.ssh-fails-after-release-claim-returns', async () => {
   expect(r.json.problems[0].msg).toContain('connect to host box');
   // The envelope reports the claim as it now is: back on the laptop, not stranded.
   expect(r.json.data.claim.holder).toBe(laptop.id);
-  expect(r.json.next.cmd).toBe('adlc handoff t-1 -m "final test on box" --to box');
+  expect(r.json.next.cmd).toBe("adlc handoff t-1 -m 'final test on box' --to 'box'");
   // NEXT recovers once ssh works again.
   await ssh();
   const again = await handoff(laptop);
@@ -57,7 +57,7 @@ test.concurrent('handoff.remote-take-refused-stale-dirty-worktree', async () => 
   expect(r.json.problems[0].msg).toContain('take.dirty');
   expect(r.json.data.claim.holder).toBe(laptop.id);
   // NEXT runs the remote's own fix on box.
-  expect(r.json.next.cmd).toMatch(/^ssh box -- "cd '.+' && git -C '.+' diff HEAD"$/);
+  expect(r.json.next.cmd).toMatch(/^ssh -- box 'cd .+ && git -C ".+" diff HEAD'$/);
   expect(await holder(laptop)).toBe(laptop.id);
 });
 
@@ -73,7 +73,7 @@ test.concurrent('handoff.remote-version-mismatch-keeps-install-next', async () =
   expect(r.code).toBe(7);
   expect(r.json.problems[0].msg).toContain('version.mismatch: Requires adlc 9.0.0');
   expect(r.json.next.cmd).toContain(install);
-  expect(r.json.next.cmd).toMatch(/^ssh box -- "cd /);
+  expect(r.json.next.cmd).toMatch(/^ssh -- box 'cd /);
   expect(r.json.data.claim.holder).toBe(laptop.id);
 });
 
@@ -105,7 +105,7 @@ test.concurrent('handoff.env-up-fails-on-box-box-holds-next-retries-there', asyn
   expect([r.code, r.json.problems[0].id]).toEqual([3, 'handoff.remote']);
   expect(r.json.problems[0].msg).toContain('env up: env.create-failed');
   expect(r.json.data.claim.holder).toBe(box.id);
-  expect(r.json.next.cmd).toMatch(/^ssh box -- "cd '.+' && adlc env up t-1"$/);
+  expect(r.json.next.cmd).toMatch(/^ssh -- box 'cd .+ && adlc env up t-1'$/);
 });
 
 test.concurrent('handoff.spawn-failure-reported-box-holds (S11)', async () => {
@@ -122,7 +122,7 @@ test.concurrent('handoff.spawn-failure-reported-box-holds (S11)', async () => {
   expect([r.code, r.json.problems[0].id]).toEqual([7, 'handoff.spawn']);
   expect(r.json.problems[0].msg).toContain('spawn transport failed');
   expect(r.json.data.claim.holder).toBe(box.id);
-  expect(r.json.next.cmd).toMatch(/^ssh box -- 'cd .+nohup .+&'$/);
+  expect(r.json.next.cmd).toMatch(/^ssh -- box 'cd .+command -v .+nohup .+kill -0 .+wait .+'$/);
 });
 
 test.concurrent('handoff.machine-alias-and-path-validated-before-release (S13, N1)', async () => {
