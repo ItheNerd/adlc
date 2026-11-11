@@ -1,16 +1,17 @@
-Integrate the verified change with CI as final witness.
+Integrate the verified change; CI on the pull request is the final witness.
 
-Read Brief, proof, review and base branch.
-Invoke the packet slot; dispatch reviewer at the packet model/effort rung.
-Apply the same final witness at every size.
-Inspect status until landing is available:
+Read Brief, proof rows, findings and the base branch. No slot: the CLI runs the sequence.
+Dispatch nothing; run the command from the session worktree. Same steps at every size.
+`adlc land <key>` archives the plan, removes `.adlc/evidence/<key>`, merges a moved base,
+publishes, opens the PR and reads the required checks once. Then it writes nothing more.
 
 ```text
-adlc status <key>
-# Land ships in M4.
-# Preserve the session branch as the attempt log.
+adlc land <key>                                      # change ticket
+gh pr checks <n> --required --watch && adlc land <key>   # exit 3, checks pending
+adlc next <key>                                      # exit 3, base changed product: verify again
+echo "Claim: src/app.ts:1" | adlc land <key> --input -   # evidence ticket: ## Result, no PR
 ```
 
-Follow status next.cmd. This build stops at verify entry.
-Leave merge approval to the human.
-Stop on exit 4; follow exit 5 next.cmd; preserve commits on exit 7.
+Follow next.cmd after every exit 3. A conflict or failed CI goes back to build.
+Merge is the human's: `adlc approve <key>` on the live PR head. Never run `gh pr merge`.
+Stop on exit 4; follow exit 5 next.cmd; retry exit 7 later; exit 8 means leave it to a human.

@@ -44,7 +44,7 @@ export function ranked(tickets: Ticket[]) {
   );
 }
 const encode = ({ body, ...meta }: Ticket) => `---\n${stringify(meta)}---\n${body}\n`;
-function decode(text: string): Ticket {
+export function decode(text: string): Ticket {
   const { header, body } = splitDoc(text);
   return { ...ticketSchema.parse(parse(header)), body: ticketBody(body).trim() };
 }
@@ -77,7 +77,7 @@ export class MarkdownTracker {
       (tickets) => new Map(tickets.map((t) => [t.key, t])),
     ));
   }
-  private async readTickets() {
+  protected async readTickets() {
     const ref = `origin/${this.config.tracker.branch}`;
     if (!(await this.git.tip(ref))) return [];
     const files = await this.git.files(ref, 'tickets/');
@@ -225,7 +225,7 @@ export class MarkdownTracker {
     const keys = [...tickets.map((t) => t.key), ...this.invalid.keys()];
     return Math.max(0, ...keys.map((k) => Number(k.slice(2))));
   }
-  private async mutate<T>(
+  protected async mutate<T>(
     apply: (tickets: Ticket[]) => { key: string; files: Record<string, string>; result: T },
   ) {
     return lock(this.git, 'tickets', async () => {

@@ -5,6 +5,7 @@ import { expect, test } from 'vite-plus/test';
 import { putSection } from '../src/contracts.js';
 import { hash } from '../src/session.js';
 import { briefText, repo, started, toStage, type Repo } from './helpers/repo.js';
+import { pathKey, pathWithout } from './helpers/stubs.js';
 
 // Gate refusals that survived mutation (docs/reviews/m1-fable-mutation.md), asserted through
 // the built CLI by problem id. A refusal writes nothing, so one repo serves several of them.
@@ -325,6 +326,7 @@ test.concurrent('start.records-configured-human-gates-and-repair-cap', async () 
   await configure(r, (c) => {
     c.tracker.kind = 'github';
   });
-  const github = await r.run(['status']);
-  expect([github.code, id(github)]).toEqual([3, 'tracker.unsupported']);
+  // M4 built the adapter: with no gh on PATH the tracker is unavailable (7), not unsupported.
+  const github = await r.run(['status'], r.cwd, { [pathKey]: await pathWithout(r.dir, ['gh']) });
+  expect([github.code, id(github)]).toEqual([7, 'gh.missing']);
 });

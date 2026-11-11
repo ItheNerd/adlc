@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import { fail, mutate, realEnv, run, stdin } from './core.mjs';
 
 const BOOL = new Set(
-  'required watch squash merge rebase auto delete-branch admin draft fill yes paginate web'.split(
+  'required watch squash merge rebase auto delete-branch admin draft fill yes paginate web force'.split(
     ' ',
   ),
 );
@@ -125,6 +125,7 @@ function github(s, argv) {
       owner: { login: owner },
       url: web,
       defaultBranchRef: { name: s.defaultBranch },
+      deleteBranchOnMerge: Boolean(s.deleteBranchOnMerge),
     };
     return p.one('json') ? project(repo, p.one('json')) : ok(s.repo);
   }
@@ -246,6 +247,7 @@ function github(s, argv) {
       body: text(p),
       labels: labels(p, 'label').map((name) => ({ name })),
       url: `${web}/issues/${n}`,
+      createdAt: new Date().toISOString(),
     });
     return ok(`${web}/issues/${n}`);
   }
@@ -289,6 +291,8 @@ function github(s, argv) {
     issue.state = verb === 'close' ? 'CLOSED' : 'OPEN';
     return ok(`${verb === 'close' ? 'Closed' : 'Reopened'} issue ${s.repo}#${issue.number}`);
   }
+
+  if (group === 'label' && verb === 'create') return ok();
 
   if (group === 'api') {
     const q = parse([verb, ...rest]);

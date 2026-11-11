@@ -89,7 +89,8 @@ for a call from a detached process. `read(tool)` returns the tool's current stat
 
 State lives in `gh.json`: `repo`, `defaultBranch`, `origin` (the bare repo; `world` sets it),
 `protection`, `checks`, `prs`, `issues`, `api`. Built-ins: `pr create|view|list|checks|merge|close`,
-`issue create|list|view|edit|close|reopen`, `api <path>` (GET), `repo view`, `auth status`.
+`issue create|list|view|edit|close|reopen`, `label create`, `api <path>` (GET), `repo view`
+(`deleteBranchOnMerge` from the state), `auth status`.
 
 ```ts
 await w.stubs.script('gh', {
