@@ -293,10 +293,15 @@ export function readiness(t: {
   ];
 }
 
-export type CommandResult = { data: unknown; next: { cmd: string; why: string }; code?: number };
+export type CommandResult = {
+  data: unknown;
+  next: { cmd: string; why: string };
+  code?: number;
+  output?: string;
+};
 export type Flags = Record<string, string | boolean | (string | boolean)[] | undefined>;
 type CommandInput = { cwd: string; key: string; arg?: string; rest: string[]; values: Flags };
-export type DoctorCheck<G, C> = (git: G, config: C) => Promise<unknown>;
+export type DoctorCheck<G, C> = (git: G, config: C, options?: { ci: boolean }) => Promise<unknown>;
 export type Command<G, C, D = unknown> = {
   name: string;
   synopsis: string;

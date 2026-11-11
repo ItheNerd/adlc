@@ -130,6 +130,17 @@ async function runProof(git: Git, config: Config, doc: Document, requested: stri
   const diagnostic = !clean || head !== (await git.tip('HEAD')) || !cleanAfter;
   if (!diagnostic) {
     Object.assign(s.proof, rows);
+    for (const [name, row] of Object.entries(rows)) {
+      s.rounds.red[name] = row.exit === 0 ? 0 : (s.rounds.red[name] ?? 0) + 1;
+      if (s.rounds.red[name] < 2) continue;
+      if (s.rounds.rung < config.roles.builder.escalate.length) {
+        s.rounds.rung++;
+        s.rounds.red = {};
+      } else {
+        s.state = 'awaiting-human';
+        s.wait = { reason: 'stuck', q: ['Escalation exhausted; provide guidance'], at: now() };
+      }
+    }
     await writeSession(git, doc, true);
   }
   const failed = Object.values(rows).some((r) => r.exit !== 0);
@@ -159,8 +170,36 @@ export const commands: Command<Git, Config, Document>[] = [
     session: 'holder',
     positionals: 'many',
     async run({ git, config, doc, rest }) {
+      requireThat(
+        !doc.meta.wait,
+        'proof.wait',
+        'Resolve the human stop',
+        `adlc approve ${doc.meta.key} -m "Guidance"`,
+        4,
+      );
       const result = await runProof(git, config, doc, rest);
-      return { data: result, next: result.next, code: result.diagnostic || result.failed ? 3 : 0 };
+      if (doc.meta.wait)
+        result.next = {
+          cmd: `adlc approve ${doc.meta.key} -m "Guidance"`,
+          why: 'Escalation exhausted',
+        };
+      return {
+        data: result,
+        next: result.next,
+        code: doc.meta.wait ? 4 : result.diagnostic || result.failed ? 3 : 0,
+      };
     },
   },
 ];
+export async function verifyProofs(git: Git, config: Config, doc: Document) {
+  const s = doc.meta,
+    names = await selected(git, config, doc);
+  requireThat(names.length, 'proof.none', 'No checks selected', `adlc next ${s.key} --card`);
+  for (const name of names)
+    requireThat(
+      await fresh(git, config, s.proof[name], name),
+      'proof.stale',
+      `${name} needs fresh passing proof on a permitted machine`,
+      `adlc proof ${s.key} ${name}`,
+    );
+}

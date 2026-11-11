@@ -263,13 +263,15 @@ test.concurrent('approve.invalid-brief-includes-stage-example', async () => {
   expect(result.problems[0].fix).toContain('Disposition: proceed');
 });
 
-test.concurrent('next.verify-gives-executable-m1-action', async () => {
+test.concurrent('next.verify-gives-executable-m3-action', async () => {
   const r = await repo(),
     at = await toStage(r, 'build');
   await built(r, at);
   await r.run(['advance', 't-1'], at);
   const result = await r.run(['next', 't-1'], at);
-  expect(result.next.cmd).toBe('adlc status t-1');
+  expect(result.next.cmd).toBe('adlc advance t-1');
+  const gate = await r.run(['advance', 't-1'], at);
+  expect(gate.problems[0].id).toBe('review.stale');
   expect((await r.run(['status', 't-1'])).ok).toBe(true);
 });
 

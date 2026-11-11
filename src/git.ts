@@ -49,7 +49,9 @@ export class Git {
   async files(ref: string, path = '') {
     const key = `${ref}:${path}`;
     if (this.trees.has(key)) return this.trees.get(key)!;
-    const files = (await this.exec(['ls-tree', '-r', '--name-only', ref, '--', path]))
+    const files = (
+      await this.exec(['ls-tree', '-r', '--name-only', ref, ...(path ? ['--', path] : [])])
+    )
       .split('\n')
       .filter(Boolean);
     this.trees.set(key, files);
@@ -96,11 +98,14 @@ export class Git {
     key: string,
     epoch: number,
     human = false,
+    blobs: Record<string, string> = {},
   ) {
     const temp = await fs.mkdtemp(join(this.common, 'adlc-index-'));
     const env = { GIT_INDEX_FILE: join(temp, 'index') };
     try {
       await this.exec(tip ? ['read-tree', tip] : ['read-tree', '--empty'], { env });
+      for (const [path, blob] of Object.entries(blobs))
+        await this.exec(['update-index', '--add', '--cacheinfo', '100644', blob, path], { env });
       for (const [path, input] of Object.entries(files)) {
         const blob = await this.exec(['hash-object', '-w', '--stdin'], { input });
         await this.exec(['update-index', '--add', '--cacheinfo', '100644', blob, path], { env });

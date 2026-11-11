@@ -2,7 +2,7 @@ Plan the smallest implementation covering every AC.
 
 Read Brief, Evidence, Decisions, configured checks and the packet tasks path.
 Invoke the packet slot; dispatch builder at the packet model/effort rung.
-xs/s: at most five tasks. m/l: independent cold read required (M3).
+xs/s: at most five tasks. m/l: dispatch adlc-reviewer for a cold read and `adlc review <key> --stage plan --input -`.
 Commit tasks at the configured path; submit scope as YAML:
 
 ```yaml
