@@ -53,6 +53,29 @@ only; the agent loads one on demand. `init` proposes guides for installed design
 acceptance criterion or a `ui` label routes to the `verify-ui` slot and its guide (B42, B43). `doctor`
 reports parallel-safe areas (B46). Recorded as brief requirement 18. Built with M6 and R56.
 
+## R58: guides spec after grilling, and the final cap (2026-11-11)
+
+Sol and Spark grilled the guides spec ([round6-sol](../../council/round6-sol.md),
+[round6-spark](../../council/round6-spark.md)): 2 blockers and 31 major findings between them, verdict
+"build after fixes". The director ruled, Opus revised
+[ADR 0013](../../adr/0013-guides-and-round5-features.md), and each of the 46 findings has a row in
+[round6-dispositions](../../council/round6-dispositions.md). What changed from R57:
+
+- `adlc next` always prints every guide as `name: summary`, matches flagged first. No top-5 cap or ranking.
+- `when` keys combine with AND; a segment-wise glob matcher replaces the prefix test and is shared with admission.
+- One skill may be offered as several per-stage guides with a `use:` hint; reviewers get theirs from `--card --role reviewer`.
+- A `file:` guide prints in a labelled block, capped at 16,384 bytes; a `skill:` guide resolves for the current host only.
+- `protect.commands` takes substrings and `*` globs, not regular expressions.
+- Cut: the project card override (supersedes that row of R56). Ticket `x-*` keys: scalars, markdown adapter only.
+- Rejected: `required` guides, gates judging guide use, guide-load self-reports, negation selectors.
+
+**Final cap.** As of `adlc@b54f186` the merged source was 4,925 non-blank lines; the guides and round-5
+items are estimated at about 111 more, and M6 is still to come. Two leanness reviews
+([m2-spark](../../reviews/m2-spark.md), [m5-spark](../../reviews/m5-spark.md)) found almost nothing
+accidental in the protocol and environment code. Ruling: the hard cap for v1 is **5,200** lines. This
+supersedes R51 (4,600) and the temporary 4,950 in ADR 0012. Raising a per-module cap still needs an ADR
+line with a reason, and a whole-repo simplification pass runs before release.
+
 ## Environment facts learned
 
 - On 2026-11-11 the owner's global git config had `core.fsmonitor=true`; each temporary test repo left a
