@@ -3,6 +3,7 @@ import type { Git } from './git.js';
 import { template, slotFor, type Config } from './config.js';
 import { loadSession, type Document, type Gate } from './session.js';
 import { ranked, type Ticket } from './tracker/markdown.js';
+import { openPr, ciRead } from './tracker/github.js';
 import { next, integrity, cardText } from './stages.js';
 import {
   Refusal,
@@ -77,22 +78,42 @@ async function status(git: Git, config: Config, gates: Gates, filter: Filter) {
       terminal ||
       t.status !== 'open' ||
       (doc && !(released && !doc.meta.claim.holder));
-    if ((ready && unready) || (human && !doc?.meta.wait)) continue;
+    const pr =
+      !done &&
+      !terminal &&
+      !doc?.meta.wait &&
+      doc?.meta.stage === 'land' &&
+      doc.meta.ticket.kind === 'change' &&
+      doc.meta.human.includes('merge') &&
+      (await openPr(git, t.key).catch(() => null));
+    const merge = pr && (await ciRead(git, pr.number, config.land.ci).catch(() => null))?.passed;
+    const wait =
+      doc?.meta.wait ??
+      (merge
+        ? {
+            reason: 'merge',
+            q: [`Merge PR #${pr.number}?`],
+            at: doc!.meta.gates.verify?.at ?? doc!.meta.claim.at,
+          }
+        : null);
+    if ((ready && unready) || (human && !wait)) continue;
     rows.push({
       key: t.key,
       title: t.title,
       stage: doc?.meta.stage ?? 'triage',
-      state: done ? 'done' : (doc?.meta.state ?? t.status),
+      state: done ? 'done' : wait ? 'awaiting-human' : (doc?.meta.state ?? t.status),
       holder: doc?.meta.claim.holder ?? null,
       blocked_by: blocked,
       size: t.size,
       repair: doc ? `${doc.meta.rounds.repair}/${doc.meta.rounds.cap}` : null,
-      wait: doc?.meta.wait ?? null,
-      next: doc
-        ? terminal || doc.meta.claim.holder
-          ? next(doc, gates)
-          : { cmd: `adlc take ${t.key}`, why: 'Released session' }
-        : { cmd: `adlc start ${t.key}`, why: 'Ready ticket' },
+      wait,
+      next: merge
+        ? { cmd: `adlc approve ${t.key}`, why: 'merge' }
+        : doc
+          ? terminal || doc.meta.claim.holder
+            ? next(doc, gates)
+            : { cmd: `adlc take ${t.key}`, why: 'Released session' }
+          : { cmd: `adlc start ${t.key}`, why: 'Ready ticket' },
       warnings,
     });
   }

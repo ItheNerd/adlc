@@ -310,6 +310,7 @@ export type Command<G, C, D = unknown> = {
   args?: ParseArgsConfig['options'];
   positionals?: number | 'many';
   key?: 'required' | 'optional' | 'cwd';
+  keyPosition?: number;
   session?: 'holder' | 'human' | 'optional';
 } & (
   | { bootstrap: (c: CommandInput) => Promise<CommandResult>; run?: never }

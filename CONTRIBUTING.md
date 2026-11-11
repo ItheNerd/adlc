@@ -31,8 +31,8 @@ ADLC_TEST_KEEP=1 npx vp test run test/m1.test.ts  # keep the temp repos (path: A
 ADLC_GUARDRAILS_ALL=1 npx vp test run test/guardrails.test.ts  # show future-milestone diagnostics
 ```
 
-A test has 90 s (the longest takes about 45); one that needs more is hung or is
-repeating setup a snapshot should own. Do not commit `.only`: the run fails on it.
+A test has 240 s: a full-ticket flow drives over twenty CLI steps and takes about
+200 s under Windows suite load. Reuse snapshots for smaller cases. Do not commit `.only`.
 
 ## Guardrails
 

@@ -28,12 +28,11 @@ export default defineConfig({
     globalSetup: ['test/helpers/global.ts'],
     // Files run in parallel; each test owns a temp repo under the run's scratch directory.
     // Process creation is the bottleneck, so more parallel tests only stretch each one.
-    maxWorkers: Math.max(1, Math.min(4, Math.floor(availableParallelism() / 2))),
-    maxConcurrency: 3,
-    // A CLI step is 1.5 to 4 s on Windows (12 to 34 git processes); the longest test runs
-    // eleven. Anything still going after 90 s is hung.
-    testTimeout: 90_000,
-    hookTimeout: 30_000,
+    maxWorkers: Math.max(1, Math.min(3, Math.floor(availableParallelism() / 2))),
+    maxConcurrency: 2,
+    // Full-ticket flows drive over twenty CLI steps; under Windows suite load they take 200 s.
+    testTimeout: 240_000,
+    hookTimeout: 240_000,
     // A `perf.*` test asserts wall time (DESIGN §12: status over 100 branches in under 5 s), so
     // its files run after the parallel ones, with nothing else competing for processes.
     projects: [

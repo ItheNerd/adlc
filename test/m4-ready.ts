@@ -1,7 +1,8 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { parse, stringify } from 'yaml';
-import { readSession, serialize, type Document } from '../src/session.js';
+import { readSession, reviewInput, serialize, type Document } from '../src/session.js';
+import type { z } from 'zod';
 import { packedCli } from './helpers/cli.js';
 import { built, repo, toStage, type Repo } from './helpers/repo.js';
 import { exec, installStubs, pathKey } from './helpers/stubs.js';
@@ -17,7 +18,9 @@ type Options = {
   config?: (config: any) => void;
   /** Work committed in the session worktree before the proof. */
   before?: (r: Repo, at: string) => Promise<unknown>;
-  /** More session state for the commit that records the verify gate; `head` is the verified HEAD. */
+  brief?: string;
+  review?: z.input<typeof reviewInput>;
+  /** Intentional post-verify mutations for negative fixtures and PR rendering cases. */
   session?: (doc: Document, head: string) => void;
 };
 const slash = (path: string) => path.replaceAll('\\', '/');
@@ -34,9 +37,7 @@ export async function rewrite(r: Repo, at: string, message: string, change: (d: 
 
 /**
  * Ticket t-1 at the land stage with gh, openspec, ssh and claude stubbed on PATH. The CLI takes
- * it through the build gate. M3 owns the verify gate, so its record (and the move to land) is
- * committed here with plain git: after M3 merges, replace that commit with `adlc review` and
- * `adlc advance`.
+ * it through build, independent review and the real verify gate.
  */
 export async function ready(o: Options = {}) {
   const r = await repo(),
@@ -56,20 +57,41 @@ export async function ready(o: Options = {}) {
       doc.meta.base.sha = base;
     });
   }
+  if (o.brief) {
+    for (const [result, code] of [
+      [
+        await r.run(
+          ['regress', 't-1', 'office-hours', '--kind', 'material', '--reason', 'UI requirement'],
+          at,
+        ),
+        0,
+      ],
+      [await r.submit('t-1', { brief: o.brief }, at), 4],
+      [await r.run(['approve', 't-1'], at), 0],
+      [await r.submit('t-1', { evidence: 'E1 | App | src/app.ts:1 | verified' }, at), 0],
+      [
+        await r.submit('t-1', { decisions: 'D1 (fact) Q: Entry? A: App. by: agent cite: E1' }, at),
+        0,
+      ],
+      [await r.submit('t-1', { scope: ['src/**', 'test/**'] }, at), 0],
+    ] as const)
+      if (result.code !== code) throw new Error(JSON.stringify(result));
+  }
   await o.before?.(r, at);
   for (const result of [await built(r, at), await r.run(['advance', 't-1'], at)])
     if (!result.ok) throw new Error(JSON.stringify(result));
-  const head = await r.git(['rev-parse', 'HEAD'], at);
-  await rewrite(r, at, 'test: verify gate\n\nAdlc-By: human', (doc) => {
-    doc.meta.stage = 'land';
-    doc.meta.gates.verify = {
-      at: doc.meta.claim.at,
-      sha: head,
-      by: 'cli',
-      skill: 'builtin@00000000',
-    };
-    o.session?.(doc, head);
-  });
+  const input = join(r.dir, 'review.yaml');
+  await writeFile(input, stringify(o.review ?? { findings: [] }));
+  for (const result of [
+    await r.run(
+      ['review', 't-1', '--stage', 'code', '--attest', 'adlc-reviewer', '--input', input],
+      at,
+    ),
+    await r.run(['advance', 't-1'], at),
+  ])
+    if (!result.ok) throw new Error(JSON.stringify(result));
+  const head = (await r.session(at)).meta.review!.sha;
+  if (o.session) await rewrite(r, at, 'test: post-verify fixture', (doc) => o.session!(doc, head));
   type Run = { at?: string; env?: NodeJS.ProcessEnv; input?: string };
   return {
     r,

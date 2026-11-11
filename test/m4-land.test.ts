@@ -6,7 +6,7 @@ import { hash, type Document } from '../src/session.js';
 import { briefText, repo } from './helpers/repo.js';
 import { exec, installStubs, pathKey, pathWithout } from './helpers/stubs.js';
 import { packedCli } from './helpers/cli.js';
-import { green, ready, rewrite, type Ready } from './m4-ready.js';
+import { green, ready, type Ready } from './m4-ready.js';
 
 const pending = { ...green, checks: [{ name: 'ci', bucket: 'pending' }] };
 const land = (s: Ready) => s.run(['land', 't-1']);
@@ -102,7 +102,11 @@ test.concurrent('land.no-writes-after-pr: writers refuse, regress closes the PR 
 });
 
 test.concurrent('land.base-merge-reenters-verify: a product change on the base', async () => {
-  const s = await ready();
+  const s = await ready({
+    config: (c) => {
+      c.land.archive = ['openspec', 'archive', '{key}', '-y'];
+    },
+  });
   await s.github(green);
   const base = await moveBase(s, 'src/other.ts', 'export const other = 1;\n');
   const moved = await land(s);
@@ -113,6 +117,20 @@ test.concurrent('land.base-merge-reenters-verify: a product change on the base',
   expect(await s.origin('adlc/t-1')).toBe(await s.r.git(['rev-parse', 'HEAD'], s.at));
   expect(await s.r.git(['merge-base', '--is-ancestor', base, 'HEAD'], s.at)).toBe('');
   expect(await created(s)).toEqual([]);
+  expect((await s.run(['proof', 't-1'])).ok).toBe(true);
+  expect(
+    (
+      await s.run(
+        ['review', 't-1', '--stage', 'code', '--attest', 'adlc-reviewer', '--input', '-'],
+        { input: 'findings: []' },
+      )
+    ).ok,
+  ).toBe(true);
+  const verified = await s.run(['advance', 't-1']);
+  expect(verified, JSON.stringify(verified)).toMatchObject({ code: 0, data: { stage: 'land' } });
+  expect(id(await land(s))).toBe('land.merge');
+  expect((await pulls(s))[0]!.body).toContain('| AC1 | T1 Change greeting [AC1] (check: unit) |');
+  expect(await s.stubs.calls('openspec')).toHaveLength(1);
 });
 
 test.concurrent('land.base-merge-reenters-verify: a base change outside product paths lands', async () => {
@@ -193,20 +211,11 @@ test.concurrent('land.ci-pending-exit-3: no check reported yet is pending', asyn
 test.concurrent('land.evidence-removed-before-pr: linked at review.sha instead', async () => {
   const image = '.adlc/evidence/t-1/home.png';
   const s = await ready({
+    brief: briefText.replace('AC1: ', 'AC1: [ui] '),
+    review: { findings: [], ac_confirmed: [{ ac: 'AC1', cite: image }] },
     before: async (r, at) => {
       await mkdir(join(at, '.adlc/evidence/t-1'), { recursive: true });
       await writeFile(join(at, image), 'png');
-    },
-    session: (doc, head) => {
-      rebrief(doc, briefText.replace('AC1: ', 'AC1: [ui] '));
-      doc.body = putSection(doc.body, 'Plan', `AC1 confirmed by ${image}`);
-      doc.meta.review = {
-        round: 1,
-        sha: head,
-        attested: 'hook',
-        agent: 'adlc-reviewer',
-        at: doc.meta.claim.at,
-      };
     },
   });
   await s.github(green);
@@ -408,16 +417,15 @@ test.concurrent('evidence.done-without-pr: Result on stdin, state done, no PR', 
   await r.commit(at);
   ok(await r.run(['proof', 't-1', 'unit'], at));
   ok(await r.run(['advance', 't-1'], at));
-  const head = await r.git(['rev-parse', 'HEAD'], at);
-  await rewrite(r, at, 'test: verify gate', (doc) => {
-    doc.meta.stage = 'land';
-    doc.meta.gates.verify = {
-      at: doc.meta.claim.at,
-      sha: head,
-      by: 'cli',
-      skill: 'builtin@00000000',
-    };
-  });
+  const review = join(r.dir, 'review.yaml');
+  await writeFile(review, 'findings: []\n');
+  ok(
+    await r.run(
+      ['review', 't-1', '--stage', 'code', '--attest', 'adlc-reviewer', '--input', review],
+      at,
+    ),
+  );
+  ok(await r.run(['advance', 't-1'], at));
   const run = async (args: string[], input?: string) => {
     const env = { ADLC_AGENT: '0', [pathKey]: stubs.path() };
     return JSON.parse(

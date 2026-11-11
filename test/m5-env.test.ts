@@ -46,7 +46,8 @@ async function up(m: Machine, at?: string) {
 }
 
 test.concurrent('env.port-bind-collision-next-block', async () => {
-  const { a, at } = await session();
+  // Other fixtures probe a/t-1; this test must be the only writer of its port namespace.
+  const { a, at } = await session({ machines: ['port-collision'] });
   const first = (await up(a)).json.data;
   const base = Number(first.ADLC_PORT_BASE);
   expect(base % 10).toBe(0);

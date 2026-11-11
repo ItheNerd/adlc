@@ -28,10 +28,10 @@ import {
   tasks,
   type Stage,
 } from './contracts.js';
-import { command, template, slotFor, type Config } from './config.js';
+import { command, slotFor, type Config } from './config.js';
 import type { Git } from './git.js';
 import { proc } from './proc.js';
-import { fresh, verifyProofs } from './proof.js';
+import { fresh, taskFile, verifyProofs } from './proof.js';
 import {
   hash,
   validCite,
@@ -227,8 +227,7 @@ async function grillGate({ git, doc, input }: GateContext) {
 async function planTasks(git: Git, config: Config, doc: Document) {
   const key = doc.meta.key,
     b = briefOf(doc),
-    path = template(config.plan.tasks, key, git.root),
-    text = await git.show('HEAD', path);
+    { path, text } = await taskFile(git, config, doc);
   requireThat(text, 'plan.tasks', `Commit tasks at ${path}`, 'git commit -am "Add plan tasks"');
   const t = parsed('plan', key, () => tasks(text, b.ac, Object.keys(config.verify.checks), b.size));
   return { path, text, t, b };
@@ -497,10 +496,11 @@ export function commands(
         else await gate(context);
         s.gates[s.stage] = await gateStamp(git, config, s.stage, (await git.tip('HEAD'))!, 'cli');
         if ((s.stage === 'plan' || s.stage === 'verify') && s.human.includes(s.stage))
-          stop(doc, 'policy', ['Approve plan?']);
+          stop(doc, 'policy', [`Approve ${s.stage}?`]);
         else s.stage = stages[stages.indexOf(s.stage) + 1]!;
         await writeSession(git, doc);
-        if (s.wait) throw new Refusal(4, 'policy.gate', 'Human plan gate', `adlc approve ${key}`);
+        if (s.wait)
+          throw new Refusal(4, 'policy.gate', `Human ${s.stage} gate`, `adlc approve ${key}`);
         return output(doc);
       },
     },

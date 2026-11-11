@@ -177,10 +177,10 @@ export function commands(checks: DoctorCheck<Git, Config>[]): Command<Git, Confi
         'git diff -- adlc.yaml',
       );
       if (fix && !values.ci) await identity(git);
-      const drift = await generate(git, config, fix);
+      const drift = await generate(git, config, fix && !values.ci);
       row(
         'hooks',
-        fix || !drift.length,
+        (fix && !values.ci) || !drift.length,
         drift.join(', ') || 'generated files match',
         'adlc doctor --fix',
       );
@@ -203,17 +203,35 @@ export function commands(checks: DoctorCheck<Git, Config>[]): Command<Git, Confi
             `adlc doctor --fix`,
           );
       }
-      for (const check of checks) {
-        const extra = await check(git, config, { ci: !!values.ci });
-        rows.push(...((Array.isArray(extra) ? extra : [extra]) as typeof rows));
+      for (const [index, check] of checks.entries()) {
+        if (index === 2 && !values.ci) continue;
+        const area = index === 2 ? 'tests' : 'codebase';
+        try {
+          const warning = await check(git, config, { ci: !!values.ci });
+          rows.push({
+            area,
+            state: warning ? 'warning' : 'ok',
+            detail: typeof warning === 'string' ? warning : 'Land check passed',
+            fix: 'adlc doctor',
+          });
+        } catch (error) {
+          if (!(error instanceof Refusal)) throw error;
+          rows.push({
+            area,
+            state: error.code === 7 ? 'unknown' : 'gap',
+            detail: error.message,
+            fix: error.cmd,
+          });
+        }
       }
-      const gap = rows.find((r) => r.state === 'gap');
+      const gap = rows.find((r) => r.state === 'gap'),
+        unknown = rows.find((r) => r.state === 'unknown');
       return {
         data: { rows },
-        code: gap ? 3 : 0,
+        code: gap ? 3 : unknown ? 7 : 0,
         next: {
-          cmd: gap?.fix ?? 'adlc ticket new "First change"',
-          why: gap?.detail ?? 'Repository ready',
+          cmd: (gap ?? unknown)?.fix ?? 'adlc ticket new "First change"',
+          why: (gap ?? unknown)?.detail ?? 'Repository ready',
         },
       };
     },

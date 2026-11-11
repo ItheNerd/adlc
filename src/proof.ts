@@ -9,6 +9,22 @@ import type { Git } from './git.js';
 import { proc } from './proc.js';
 import { machine, now, writeSession, type Document, type Session } from './session.js';
 
+export async function taskFile(git: Git, config: Config, doc: Document) {
+  const s = doc.meta,
+    path = template(config.plan.tasks, s.key, git.root),
+    ref = s.stage === 'land' ? (s.gates.verify?.sha ?? 'HEAD') : 'HEAD',
+    prefix = `openspec/changes/${s.key}/`;
+  let text = await git.show(ref, path);
+  // Land can archive before sending a base merge or conflict back through build/verify.
+  if (text === null && path.startsWith(prefix) && ['build', 'verify', 'land'].includes(s.stage)) {
+    const archived = (await git.files(ref, 'openspec/changes/archive/'))
+      .filter((p) => p.endsWith(`-${s.key}/${path.slice(prefix.length)}`))
+      .at(-1);
+    if (archived) text = await git.show(ref, archived);
+  }
+  return { path, text };
+}
+
 async function selected(git: Git, config: Config, doc: Document) {
   const paths = (await git.diff(doc.meta.base.sha)).filter((p) => !p.startsWith('.adlc/'));
   const profiles = new Set(
@@ -20,9 +36,8 @@ async function selected(git: Git, config: Config, doc: Document) {
       .filter((p): p is string => !!p),
   );
   const names = new Set([...profiles].flatMap((p) => config.verify.profiles[p]!));
-  const file = template(config.plan.tasks, doc.meta.key, git.root);
-  const text = (await git.show('HEAD', file)) ?? '';
-  for (const m of text.matchAll(/\(check:\s*([^)]+)\)/g))
+  const { text } = await taskFile(git, config, doc);
+  for (const m of (text ?? '').matchAll(/\(check:\s*([^)]+)\)/g))
     m[1]!
       .split(/[ ,]+/)
       .filter(Boolean)

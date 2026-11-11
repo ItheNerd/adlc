@@ -8,9 +8,19 @@ import { repository } from '../src/git.js';
 import { configSchema } from '../src/config.js';
 import { verifyGate } from '../src/stages.js';
 import { gates } from '../src/review.js';
+import { green } from './m4-ready.js';
+
+async function doctorWorld() {
+  const w = await world();
+  await w.stubs.script('gh', { ...(await w.stubs.read('gh')), ...green });
+  const dir = join(w.machines[0]!.cwd, '.github/workflows');
+  await mkdir(dir, { recursive: true });
+  await writeFile(join(dir, 'adlc.yml'), await readFile('templates/ci.yml', 'utf8'));
+  return w;
+}
 
 async function setup(existing = '') {
-  const w = await world(),
+  const w = await doctorWorld(),
     a = w.machines[0]!;
   if (existing) await writeFile(join(a.cwd, '.git/hooks/pre-commit'), existing);
   const r = await a.run(['init', '--yes']);
@@ -36,7 +46,7 @@ test.concurrent('precommit.skipped-when-existing', async () => {
   expect(result.json.data.precommit).toContain('core.hooksPath');
 });
 test.concurrent('agents-block.lists-checks', async () => {
-  const w = await world(),
+  const w = await doctorWorld(),
     a = w.machines[0]!;
   await writeFile(join(a.cwd, 'AGENTS.md'), 'Human instructions\n');
   await mkdir(join(a.cwd, '.claude'), { recursive: true });

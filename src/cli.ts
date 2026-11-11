@@ -116,7 +116,7 @@ async function main() {
   const git = await repository(cwd);
   const { config, stale } = await loadConfig(git, pkg.version, pkg.name);
   await snapshot(git, config.tracker.branch);
-  let key = arg ?? '';
+  let key = [arg, ...rest][command.keyPosition ?? 0] ?? '';
   if (!key && command.key === 'cwd')
     key = (await git.exec(['branch', '--show-current'])).match(/^adlc\/(t-[1-9]\d*)$/)?.[1] ?? '';
   if (command.key === 'required' || (key && command.key)) key = parseKey(key);

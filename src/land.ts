@@ -15,7 +15,7 @@ import {
   type CommandGuard,
   type DoctorCheck,
 } from './contracts.js';
-import { command, template, type Config } from './config.js';
+import { command, type Config } from './config.js';
 import type { Git } from './git.js';
 import { proc } from './proc.js';
 import {
@@ -30,7 +30,9 @@ import {
   type Document,
   type Gate,
 } from './session.js';
-import { integrity, next } from './stages.js';
+import { integrity, next, verifyGate } from './stages.js';
+import { gates as reviewGates } from './review.js';
+import { taskFile } from './proof.js';
 import { createTracker } from './tracker/index.js';
 import { ciRead, gh, openPr, protection, repoView, sent } from './tracker/github.js';
 
@@ -131,6 +133,7 @@ async function land(git: Git, config: Config, doc: Document, input: unknown) {
     'Land needs a clean tree and a verify gate that holds at HEAD',
     clean ? narrow(key, 'Verify again before land') : 'git status',
   );
+  await verifyGate({ git, config, doc, input: null }, reviewGates.verify!);
   if (!change) {
     const text = input === '-' ? (await proc.stdin()).trim() : '';
     if (!/\S:\d+|https?:\/\//.test(text) || /^#{1,6}(?:\s|$)/m.test(text))
@@ -146,7 +149,7 @@ async function land(git: Git, config: Config, doc: Document, input: unknown) {
     await writeSession(git, doc);
     return landed(doc);
   }
-  const tasks = await git.show(s.gates.verify!.sha, template(config.plan.tasks, key, git.root));
+  const { text: tasks } = await taskFile(git, config, doc);
   if (config.land.archive.length && (await git.files('HEAD', `openspec/changes/${key}/`)).length) {
     const r = await proc(command(config.land.archive, key, git.root), { cwd: git.root });
     requireThat(r.code === 0, 'land.archive', r.stderr.trim() || 'Archive failed', 'git status');

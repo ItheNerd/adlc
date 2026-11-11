@@ -1,7 +1,6 @@
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect, test } from 'vite-plus/test';
-import { readSession, serialize } from '../src/session.js';
 import { world, type World } from './helpers/machine.js';
 import { green } from './m4-ready.js';
 
@@ -147,14 +146,13 @@ test.concurrent('tracker.github.stubbed: a session lands on the GitHub tracker a
   await a.commit('greeting', at);
   ok(await a.run(['proof', 't-1', 'unit'], { at }));
   ok(await a.run(['advance', 't-1'], { at }));
-  // M3 owns the verify gate: its record is committed with plain git (see test/m4-ready.ts).
-  const path = join(at, '.adlc/sessions/t-1.md'),
-    doc = readSession(await readFile(path, 'utf8')),
-    sha = await a.git(['rev-parse', 'HEAD'], at);
-  doc.meta.stage = 'land';
-  doc.meta.gates.verify = { at: doc.meta.claim.at, sha, by: 'cli', skill: 'builtin@00000000' };
-  await writeFile(path, serialize(doc.meta, doc.body));
-  await a.commit('verify gate', at);
+  ok(
+    await a.run(['review', 't-1', '--stage', 'code', '--attest', 'adlc-reviewer', '--input', '-'], {
+      at,
+      input: 'findings: []',
+    }),
+  );
+  ok(await a.run(['advance', 't-1'], { at }));
   await w.stubs.script('gh', { ...(await w.stubs.read('gh')), ...green });
   const stop = await a.run(['land', 't-1'], { at });
   expect(stop.json.problems[0].id).toBe('land.merge');

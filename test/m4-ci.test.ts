@@ -1,4 +1,4 @@
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { parse } from 'yaml';
 import { expect, test } from 'vite-plus/test';
@@ -113,26 +113,20 @@ test('ci.protected-path-needs-label: adlc-protected, and adlc-config for adlc.ya
 test('ci.ui-cite-resolves: a [ui] AC needs an evidence file present at review.sha', async () => {
   const image = '.adlc/evidence/t-1/home.png';
   const s = await ready({
+    brief: briefText.replace('AC1: ', 'AC1: [ui] '),
+    review: { findings: [], ac_confirmed: [{ ac: 'AC1', cite: image }] },
     before: async (_r, at) => {
       await mkdir(join(at, '.adlc/evidence/t-1'), { recursive: true });
       await writeFile(join(at, image), 'png');
-    },
-    session: (doc, sha) => {
-      doc.body = putSection(doc.body, 'Brief', briefText.replace('AC1: ', 'AC1: [ui] '));
-      doc.meta.brief_hash = hash(section(doc.body, 'Brief'));
-      doc.meta.review = {
-        round: 1,
-        sha,
-        attested: 'hook',
-        agent: 'adlc-reviewer',
-        at: doc.meta.claim.at,
-      };
     },
   });
   const cite = (path: string) =>
     rewrite(s.r, s.at, 'review', (doc) => {
       doc.body = putSection(doc.body, 'Plan', `AC1 confirmed by ${path}`);
+      doc.meta.review!.ac_confirmed = path ? [{ ac: 'AC1', cite: path }] : [];
     });
+  await expect(doctor(session, s.at)).resolves.toBeUndefined();
+  await cite('');
   // No cite at all: nothing was seen.
   await expect(doctor(session, s.at)).rejects.toMatchObject({ id: 'ci.ui-cite' });
   await cite('.adlc/evidence/t-1/never-taken.png');
@@ -226,6 +220,40 @@ test('doctor.branch-protection-check: required checks; agent merge needs strict 
     process.env[pathKey] = path;
   }
 });
+
+test('doctor.composes-land-checks: CI labels reach the session check; CI never regenerates files', async () => {
+  const s = await ready({
+    config: (c) => {
+      c.protect.paths = ['src/**'];
+    },
+  });
+  const flows = join(s.at, '.github/workflows');
+  await mkdir(flows, { recursive: true });
+  await writeFile(join(flows, 'adlc.yml'), await readFile('templates/ci.yml', 'utf8'));
+  await s.github(green);
+  // Normal doctor runs checks 15 and 17, but not the PR session check.
+  expect((await s.run(['doctor', '--fix'])).code).toBe(0);
+  const blocked = await s.run(['doctor', '--ci']);
+  expect(blocked.code).toBe(3);
+  expect(blocked.data.rows).toContainEqual(
+    expect.objectContaining({ state: 'gap', detail: 'The change needs the adlc-protected label' }),
+  );
+  expect(
+    (await s.run(['doctor', '--ci'], { env: { ADLC_PR_LABELS: 'bug,adlc-protected' } })).code,
+  ).toBe(0);
+  await rm(join(s.at, '.claude/settings.json'));
+  const before = await s.r.git(['status', '--porcelain', '--untracked-files=all'], s.at);
+  expect(
+    (await s.run(['doctor', '--ci', '--fix'], { env: { ADLC_PR_LABELS: 'adlc-protected' } })).code,
+  ).toBe(3);
+  expect(await s.r.git(['status', '--porcelain', '--untracked-files=all'], s.at)).toBe(before);
+  await s.github({ rules: [{ match: ['api'], code: 1, stderr: 'HTTP 502\n' }] });
+  const unknown = await s.run(['doctor', '--fix']);
+  expect(unknown.code).toBe(7);
+  expect(unknown.data.rows).toContainEqual(
+    expect.objectContaining({ state: 'unknown', detail: 'HTTP 502' }),
+  );
+}, 240_000);
 
 // Opt-in: ADLC_LIVE_GITHUB names a local clone of a GitHub repository `gh` can read. Read-only:
 // it proves the real replies parse; it opens, merges and writes nothing.

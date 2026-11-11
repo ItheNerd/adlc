@@ -3,27 +3,40 @@ import { cp, readFile, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { basename, dirname, join } from 'node:path';
 import { parseEnv } from 'node:util';
-import { inScope, parseKey, Refusal, requireThat, type Command } from './contracts.js';
+import { inScope, Refusal, requireThat, type Command } from './contracts.js';
 import { command, type Config } from './config.js';
 import type { Git } from './git.js';
 import { proc } from './proc.js';
 import { loadSession, machine } from './session.js';
 
-const free = (port: number) =>
-  new Promise<boolean>((done) => {
-    const server = createServer().once('error', () => done(false));
-    server.listen({ port, host: '127.0.0.1', exclusive: true }, () =>
-      server.close(() => done(true)),
+const free = async (base: number) => {
+  const servers = Array.from({ length: 10 }, () => createServer());
+  try {
+    // Hold the whole block while probing: concurrent partial probes otherwise collide forever.
+    for (const [i, server] of servers.entries())
+      await new Promise<void>((done, fail) => {
+        server
+          .once('error', fail)
+          .listen({ port: base + i, host: '127.0.0.1', exclusive: true }, done);
+      });
+    return true;
+  } catch {
+    return false;
+  } finally {
+    await Promise.all(
+      servers
+        .filter((s) => s.listening)
+        .map((s) => new Promise<void>((done) => s.close(() => done()))),
     );
-  });
+  }
+};
 /** §8 step 2: the fnv1a block for repo + key, or the next free one. */
 async function portBase(repo: string, key: string) {
   let hash = 0x811c9dc5;
   for (const byte of Buffer.from(repo + key)) hash = Math.imul(hash ^ byte, 0x01000193) >>> 0;
   for (let tries = 0; tries < 20; tries++) {
     const base = 20000 + ((hash + tries) % 1000) * 10;
-    const bound = await Promise.all(Array.from({ length: 10 }, (_, i) => free(base + i)));
-    if (bound.every(Boolean)) return String(base);
+    if (await free(base)) return String(base);
   }
   throw new Refusal(7, 'env.ports', 'No free port block in 20 tries', `adlc env up ${key}`);
 }
@@ -153,9 +166,10 @@ export const commands: Command<Git, Config>[] = [
     synopsis: 'up|down key [--rm [--force]]',
     purpose: 'Ports, .adlc.env and hooks; down stops, --rm removes a clean worktree',
     positionals: 1,
+    key: 'required',
+    keyPosition: 1,
     args: { rm: { type: 'boolean' }, force: { type: 'boolean' } },
-    async run({ git, config, arg, rest, values: v }) {
-      const key = parseKey(rest[0]);
+    async run({ git, config, arg, key, values: v }) {
       const valid = arg === 'up' || arg === 'down';
       requireThat(valid, 'env.command', 'Choose up or down', `adlc env up ${key}`, 2);
       if (arg === 'up') {

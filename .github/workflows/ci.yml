@@ -29,8 +29,8 @@ jobs:
         os: [ubuntu-latest, windows-latest, macos-latest]
         node: [24, 26]
     runs-on: ${{ matrix.os }}
-    # The suite takes a few minutes; a hang should not hold a runner for the 6 h default.
-    timeout-minutes: 20
+    # The integrated Windows suite takes 26 minutes locally; leave room for packing and smoke.
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6

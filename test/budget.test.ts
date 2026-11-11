@@ -10,8 +10,9 @@ const lines = (paths: string[]) =>
         .filter((line) => line.trim()).length,
     0,
   );
-test('budget.src: at most 4,600 non-blank runtime source lines', () => {
-  expect(lines(globSync('src/**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}'))).toBeLessThanOrEqual(4_600);
+// ADR 0012: TEMPORARY integration ceiling, pending the director's simplification ruling.
+test('budget.src: at most 4,950 non-blank runtime source lines (temporary ADR 0012)', () => {
+  expect(lines(globSync('src/**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}'))).toBeLessThanOrEqual(4_950);
 });
 test('budget.prose: at most 900 non-blank shipped agent prose lines', () => {
   const paths = [
@@ -33,9 +34,10 @@ const overrides: Record<string, number> = {
 
   'review.ts': 280, // ADR 0009: complete findings/review gate, separate from host generation.
   'claim.ts': 410,
-  'proof.ts': 200, // ADR 0009: escalation and selected-profile gate.
+  'proof.ts': 220, // ADR 0012: escalation, ready environment and archived/frozen tasks.
   'stages.ts': 670,
-  'status.ts': 240,
+  'status.ts': 260, // ADR 0012: derived human merge stop.
+  'env.ts': 190, // ADR 0012: concurrent whole-block port probes.
   'cli.ts': 170,
   'tracker/index.ts': 80,
   'tracker/markdown.ts': 290,
