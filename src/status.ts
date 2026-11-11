@@ -1,8 +1,12 @@
+import { flagOptions } from './contracts.js';
 import { createTracker } from './tracker/index.js';
 import type { Git } from './git.js';
-import { template, slotFor, type Config } from './config.js';
-import { loadSession, sessionPath, type Document } from './session.js';
-import { ranked, type Ticket } from './tracker/markdown.js';
+import type { Config } from './config.js';
+import { template, slotFor } from './config.js';
+import type { Document } from './session.js';
+import { loadSession, sessionPath } from './session.js';
+import type { Ticket } from './tracker/markdown.js';
+import { ranked } from './tracker/markdown.js';
 import { gh, openPr, ciRead } from './tracker/github.js';
 import { next, integrity, cardText, landing, hosts, skillFile, guideFile } from './stages.js';
 import {
@@ -31,7 +35,6 @@ const invalid = (key: string, title: string, error: Refusal) => ({
   next: { cmd: error.cmd, why: error.message },
   warnings: [error.message],
 });
-/** One row per ticket: `ready` keeps what can be started (or, with `released`, taken) now. */
 async function status(git: Git, config: Config, filter: Filter) {
   const { key, ready, human, released } = filter,
     tracker = createTracker(git, config),
@@ -144,7 +147,6 @@ async function status(git: Git, config: Config, filter: Filter) {
   );
 }
 
-/** A ticket-level card, for the roles that work outside any session. */
 async function roleCard(config: Config, role: string) {
   refuse(
     ['orchestrator', 'intake', 'triage'].includes(role),
@@ -155,7 +157,6 @@ async function roleCard(config: Config, role: string) {
   const text = await cardText(role === 'orchestrator' ? 'orchestrate' : role);
   return `${text}\nintake sources: ${config.intake.sources.join(', ')}`;
 }
-/** The card of a ticket that has no session yet. */
 async function triage(config: Config, ticket: Ticket) {
   const explorer = config.roles.explorer;
   const packet = [
@@ -198,7 +199,6 @@ async function card(git: Git, config: Config, doc: Document, ticket: Ticket, rol
   ];
   return `${await cardText(s.stage)}\n${packet.join('\n')}`;
 }
-/** `next --guide`: a file guide's text as labelled data, or the skill to invoke (ADR 0013 A4). */
 async function guide(git: Git, config: Config, key: string, name: string) {
   const cmd = `adlc next ${key ? `${key} ` : ''}--card`,
     g = Object.hasOwn(config.guides, name) && config.guides[name],
@@ -212,13 +212,11 @@ async function guide(git: Git, config: Config, key: string, name: string) {
     : await guideFile(git, g.file!);
   return { data: `guide ${name}: ${g.summary}\n${body}`, next: { cmd, why: 'Return to the card' } };
 }
-/** Texts by frequency, most frequent first. */
 function tally(texts: string[]) {
   const counts = new Map<string, number>();
   for (const text of texts) counts.set(text, (counts.get(text) ?? 0) + 1);
   return [...counts].sort((a, b) => b[1] - a[1]);
 }
-/** One session's raw facts (ADR 0013 B2): what a script needs to recompute any metric. */
 function fact(config: Config, t: Ticket, { meta: s, body }: Document, done: boolean, pr: unknown) {
   const regressions = section(body, 'Plan').matchAll(/^Regression \((\w+)\): (.+)$/gm);
   return {
@@ -240,7 +238,6 @@ function fact(config: Config, t: Ticket, { meta: s, body }: Document, done: bool
   };
 }
 type Fact = ReturnType<typeof fact>;
-/** `status --metrics`: the facts, and the text metrics computed from them (DESIGN §13). */
 async function metrics(git: Git, config: Config) {
   const tracker = createTracker(git, config),
     facts: (Fact | { key: string; invalid: true })[] = [],
@@ -264,28 +261,50 @@ async function metrics(git: Git, config: Config) {
       facts.push({ key: t.key, invalid: true });
     }
   }
-  const valid = facts.filter((f): f is Fact => !('invalid' in f)),
-    done = valid.filter((f) => f.done),
-    stamps = (of: Fact[]) =>
-      tally(of.flatMap((f) => Object.entries(f.gates).map(([stage, g]) => `${stage} ${g.skill}`))),
-    landed = new Map(stamps(done)),
-    touches = (f: Fact) => f.answers + f.human_gates + Number(f.merge_policy_human),
-    number = (f: Fact) => Number(f.key.slice(2)),
-    most = [...done].sort((a, b) => touches(b) - touches(a) || number(a) - number(b))[0],
-    mean = done.reduce((sum, f) => sum + touches(f), 0) / done.length,
-    repair = valid.filter((f) => f.labels.includes('factory-repair')).length,
-    reasons = tally(done.flatMap((f) => f.regress.map((r) => r.reason))).slice(0, 5),
-    titles = tally(done.flatMap((f) => f.findings.map((x) => `[${x.axis}] ${x.title}`))),
+  const stamps: string[] = [],
+    landed: string[] = [],
+    regress: string[] = [],
+    findings: string[] = [];
+  let valid = 0,
+    done = 0,
+    repair = 0,
+    sum = 0,
+    most: { key: string; touches: number } | undefined;
+  for (const f of facts) {
+    if ('invalid' in f) continue;
+    valid++;
+    repair += Number(f.labels.includes('factory-repair'));
+    for (const [stage, g] of Object.entries(f.gates)) {
+      const stamp = `${stage} ${g.skill}`;
+      stamps.push(stamp);
+      if (f.done) landed.push(stamp);
+    }
+    if (!f.done) continue;
+    done++;
+    const touches = f.answers + f.human_gates + Number(f.merge_policy_human);
+    sum += touches;
+    if (
+      !most ||
+      touches > most.touches ||
+      (touches === most.touches && Number(f.key.slice(2)) < Number(most.key.slice(2)))
+    )
+      most = { key: f.key, touches };
+    regress.push(...f.regress.map((r) => r.reason));
+    findings.push(...f.findings.map((x) => `[${x.axis}] ${x.title}`));
+  }
+  const reasons = tally(regress).slice(0, 5),
+    titles = tally(findings).slice(0, 5),
+    outcomes = new Map(tally(landed)),
     rule = (reasons[0] ?? titles[0])?.[0].replace(/["`$\\]/g, "'");
   return {
     data: {
       metrics: [
-        `sessions: ${valid.length}, done ${done.length}; factory-repair ${Math.round((100 * repair) / (valid.length || 1))}%`,
-        ...stamps(valid).map(([s, n]) => `gate ${s}: ${n} sessions, ${landed.get(s) ?? 0} done`),
+        `sessions: ${valid}, done ${done}; factory-repair ${Math.round((100 * repair) / (valid || 1))}%`,
+        ...tally(stamps).map(([s, n]) => `gate ${s}: ${n} sessions, ${outcomes.get(s) ?? 0} done`),
         ...reasons.map(([text, n]) => `regress ${n}x: ${text}`),
         ...titles.slice(0, 5).map(([text, n]) => `finding ${n}x: ${text}`),
         most
-          ? `human touches per done session: mean ${Math.round(mean * 10) / 10}, max ${touches(most)} (${most.key})`
+          ? `human touches per done session: mean ${Math.round((sum / done) * 10) / 10}, max ${most.touches} (${most.key})`
           : 'human touches: no done sessions',
       ],
       facts,
@@ -304,9 +323,7 @@ export function commands(): Command<Git, Config, Document>[] {
       purpose: 'List tickets and session state',
       key: 'optional',
       args: {
-        ready: { type: 'boolean' },
-        human: { type: 'boolean' },
-        metrics: { type: 'boolean' },
+        ...flagOptions('boolean', 'ready human metrics'),
       },
       async run({ git, config, key, stale, values: v }) {
         if (v.metrics) return metrics(git, config);
@@ -335,7 +352,6 @@ export function commands(): Command<Git, Config, Document>[] {
           work = stage === 'plan' || stage === 'build' ? 'builder' : 'explorer',
           own = !stage ? 'orchestrator' : reviews(stage) ? 'reviewer' : work,
           role = ticket && !stage ? 'triage' : (flag ?? own);
-        // A UI session (B42): the ticket says so, or its Brief has a `[ui]` AC.
         const ui =
           doc && (uiTicket(ticket!) || /^\s*AC\d+\W.*\[ui\]/m.test(section(doc.body, 'Brief')));
         const list = guideList(config.guides, {
@@ -344,7 +360,6 @@ export function commands(): Command<Git, Config, Document>[] {
           stages: stage ? [stage] : [],
           roles: [role],
         });
-        // Every surface ends with the whole guide list: text after the card, `guides` in data.
         const more = list.length ? { guides: list } : {},
           page = (text: string) => (list.length ? `${text}\n${guideBlock(list, key)}` : text);
         if (!ticket)

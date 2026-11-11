@@ -24,26 +24,26 @@ test('budget.prose: at most 900 non-blank shipped agent prose lines', () => {
   ].filter(existsSync);
   expect(lines(paths)).toBeLessThanOrEqual(900);
 });
-// R58 / ADR 0019: every built module is measured and rounded up to the next ten; ADR 0021
+// R58 / ADR 0022: every built module is measured and rounded up to the next ten; ADR 0021
 // raises config, contracts, host, setup, stages and status for guides, round 5 and M6.
 const overrides: Record<string, number> = {
   'claim.ts': 340,
   'cli.ts': 160,
-  'config.ts': 200,
-  'contracts.ts': 410,
+  'config.ts': 190,
+  'contracts.ts': 390,
   'env.ts': 290,
   'git.ts': 310,
   'host.ts': 310,
-  'land.ts': 330,
+  'land.ts': 340,
   'proc.ts': 120,
   'proof.ts': 210,
   'review.ts': 240,
-  'session.ts': 340,
-  'setup.ts': 380,
-  'stages.ts': 580,
-  'status.ts': 380,
-  'tracker/github.ts': 240,
-  'tracker/index.ts': 90,
+  'session.ts': 330,
+  'setup.ts': 520,
+  'stages.ts': 570,
+  'status.ts': 400,
+  'tracker/github.ts': 220,
+  'tracker/index.ts': 80,
   'tracker/markdown.ts': 250,
 };
 const caps = readFileSync('docs/design/DESIGN.md', 'utf8')

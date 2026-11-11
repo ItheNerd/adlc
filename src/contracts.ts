@@ -16,7 +16,6 @@ export const stages = [
 export type Stage = (typeof stages)[number];
 export const keySchema = z.string().regex(/^t-[1-9]\d*$/);
 export const kindSchema = z.enum(['change', 'evidence']);
-/** The stops an agent may raise with `wait`; these and `stuck` are cleared by a human answer. */
 export const agentReasons = ['reserved', 'irreversible', 'credentials', 'external'];
 export const answerReasons = [...agentReasons, 'stuck'];
 export const humanGates = z.enum(['plan', 'verify', 'merge']);
@@ -51,10 +50,6 @@ export class Refusal extends Error {
   }
 }
 export type ProblemId = keyof typeof problems;
-/**
- * A catalogued refusal: templates/problems.json is the one home of each problem's exit code and
- * message. `detail` fills the `{}` in that message, or is the whole message where it has none.
- */
 export function refusal(id: ProblemId, cmd: string, detail = '', fix = cmd) {
   const [code, msg = '{}'] = problems[id] as [number, string?];
   return new Refusal(
@@ -68,16 +63,12 @@ export function refusal(id: ProblemId, cmd: string, detail = '', fix = cmd) {
 export function refuse(ok: unknown, id: ProblemId, cmd: string, detail?: string): asserts ok {
   if (!ok) throw refusal(id, cmd, detail);
 }
-/** Agent text is data (T2): a heading in it would read as structure to a later parser. */
 export const hasHeading = (text: string) => /^#{1,6}(?:\s|$)/m.test(text);
-/** Whether `path` is `root` or lies under it; both resolved. */
 export function within(root: string, path: string) {
   const rest = relative(root, path);
   return !isAbsolute(rest) && !/^\.\.(?:[/\\]|$)/.test(rest);
 }
-/** The human-only fence (DESIGN §5): `init` sets ADLC_AGENT=1 in every agent shell. */
 export const isAgent = () => process.env.ADLC_AGENT === '1';
-/** Done or dropped: a session no command writes again. */
 export const terminal = (s: { state: string }) => s.state === 'done' || s.state === 'dropped';
 const sectionNames = ['Brief', 'Evidence', 'Decisions', 'Answers', 'Plan', 'Handoff', 'Result'];
 export function splitDoc(text: string) {
@@ -174,7 +165,6 @@ export function cite(value: string) {
     ? { path: m[1]!, line: Number(m[2]) }
     : null;
 }
-/** Repository-relative globs that each name a literal segment, so none covers the root; no `/` in braces. */
 export const literalGlobs = (globs: string[]) =>
   globs.every(
     (g) =>
@@ -197,10 +187,7 @@ export function ticketBody(text: string) {
   return body;
 }
 const wild = (segment: string) => /[?*[{]/.test(segment);
-/**
- * Whether globs A and B, split on `/`, can match one path (ADR 0013 A2). Two wild segments are
- * assumed to meet. `dir`: B is a context whose `**` may not absorb a segment A names literally.
- */
+// Wild segments conservatively meet; directional context ** cannot absorb a guide literal.
 function meet(a: string[], b: string[], dir: boolean): boolean {
   const [x, y] = [a[0], b[0]],
     rest = a.slice(1);
@@ -213,13 +200,11 @@ function meet(a: string[], b: string[], dir: boolean): boolean {
 }
 export const overlaps = (a: string[], b: string[], dir = false) =>
   a.some((x) => b.some((y) => meet(x.split('/'), y.split('/'), dir)));
-/** A UI ticket (B42): labelled `ui`, or its Verification names a GUI check. */
 export const uiTicket = (t: { labels: string[]; body: string }) =>
   t.labels.includes('ui') ||
   /^\W*GUI check:/im.test(section(t.body.replaceAll('\r\n', '\n'), 'Verification'));
 type When = { labels?: string[]; paths?: string[]; stages?: string[]; roles?: string[] };
 type GuideRow = { name: string; summary: string; match: boolean };
-/** Every guide, matches first, each group in config order; a match holds every `when` key. */
 export const guideList = (guides: Record<string, { summary: string; when: When }>, ctx: When) =>
   Object.entries(guides)
     .map(([name, { summary, when }]): GuideRow => {
@@ -230,12 +215,10 @@ export const guideList = (guides: Record<string, { summary: string; when: When }
       return { name, summary, match: Object.entries(when).every(holds) };
     })
     .sort((a, b) => Number(b.match) - Number(a.match));
-/** The block `next` ends with when guides are configured. */
 export const guideBlock = (list: GuideRow[], key: unknown) =>
   [`guides (> = this step; load: adlc next ${key ? `${key as string} ` : ''}--guide <name>):`]
     .concat(list.map((g) => `${g.match ? '>' : ' '} ${g.name}: ${g.summary}`))
     .join('\n');
-/** A `protect.commands` entry against command text: its `*`-separated pieces occur in order. */
 export const commandMatches = (text: string, entry: string, at = 0) =>
   entry
     .toLowerCase()
@@ -283,7 +266,6 @@ export const inputSchemas = {
   grill: z.strictObject({ decisions: sectionText }),
   plan: z.strictObject({ scope: z.array(z.string()).min(1) }),
 };
-/** A complete, valid input per stage and for `review`: the `fix` of an exit-2 input refusal. */
 export const examples: Record<string, string> = exampleInputs;
 export const reviewExample = exampleInputs.review;
 export const evidenceImage = (key: string, path: string) =>
@@ -328,7 +310,6 @@ export function admission(
   tickets: Map<string, { parent: string | null; files: string[]; labels: string[] }>,
   scope: string[] = [],
 ) {
-  // Once planned, a session's scope replaces its ticket's likely files (DESIGN §3 Admission).
   const mine = scope.length ? scope : ticket.files;
   const ancestors = new Set<string>();
   let parent = ticket.parent;
@@ -405,3 +386,6 @@ export type CommandGuard<G, C> = (c: {
   command: string;
   values: Flags;
 }) => Promise<void>;
+
+export const flagOptions = (type: 'string' | 'boolean', names: string) =>
+  Object.fromEntries(names.split(' ').map((name) => [name, { type }]));

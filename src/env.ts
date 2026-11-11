@@ -1,14 +1,17 @@
-// DESIGN §8: remove approved whole entries; unlink links, keep unlisted data, human-only force.
 import { createHash } from 'node:crypto';
 import { cp, lstat, readdir, readFile, realpath, rm } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { basename, dirname, join, posix } from 'node:path';
 import { parseEnv } from 'node:util';
-import { inScope, isAgent, refuse, refusal, Refusal, within, type Command } from './contracts.js';
-import { command, type Config } from './config.js';
-import { writeAtomic, type Git } from './git.js';
+import type { Command } from './contracts.js';
+import { inScope, isAgent, refuse, refusal, Refusal, within } from './contracts.js';
+import type { Config } from './config.js';
+import { command } from './config.js';
+import type { Git } from './git.js';
+import { writeAtomic } from './git.js';
 import { proc } from './proc.js';
-import { holds, loadSession, machine, type Document } from './session.js';
+import type { Document } from './session.js';
+import { holds, loadSession, machine } from './session.js';
 
 const free = async (base: number) => {
   const servers = Array.from({ length: 10 }, () => createServer());

@@ -63,7 +63,7 @@
   "guide.unknown": [2, "No guide {}"],
   "handoff.dirty": [3, "Commit worktree changes first"],
   "handoff.machine": [3],
-  "handoff.note": [2, "Use a note of 1–30 lines without headings"],
+  "handoff.note": [2, "Use a note of 1\u00e2\u20ac\u201c30 lines without headings"],
   "handoff.remote": [7, "No worktree in reply"],
   "handoff.spawn": [7],
   "handoff.ssh": [7, "ssh is missing from PATH"],
@@ -197,5 +197,8 @@
   "usage.command": [2, "Choose a supported command"],
   "version.mismatch": [7, "Requires adlc {}"],
   "wait.active": [4, "Resolve the existing stop first"],
-  "wait.input": [2, "Use an agent stop reason and at least one -q"]
+  "wait.input": [2, "Use an agent stop reason and at least one -q"],
+  "init.answers": [2, "Interactive init needs two answers; use --yes for defaults"],
+  "init.merge": [2, "Merge policy must be human or agent"],
+  "doctor.external": [7, "{}"]
 }

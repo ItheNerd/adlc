@@ -1,0 +1,178 @@
+import { readFile, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { parse, stringify } from 'yaml';
+import { expect, test } from 'vite-plus/test';
+import { fresh } from './helpers/fresh.js';
+import { world, type Machine } from './helpers/machine.js';
+import { posixShell } from './helpers/stubs.js';
+
+type Row = { area: string; state: string; detail: string; fix: string };
+const rows = async (a: Machine) => (await a.run(['doctor'])).json.data.rows as Row[];
+async function publish(a: Machine, change: (c: ReturnType<typeof parse>) => void) {
+  const path = join(a.cwd, 'adlc.yaml'),
+    c = parse(await readFile(path, 'utf8'));
+  change(c);
+  await writeFile(path, stringify(c));
+  await a.commit('doctor configuration');
+}
+const fix = async (a: Machine, row: Row) => {
+  const r = await a.exec([await posixShell(), '-c', row.fix]);
+  expect([0, 3, 7], row.fix + r.stdout + r.stderr).toContain(r.code);
+};
+
+test.concurrent('init.questions: tracker and merge answers are used; --yes takes defaults; invalid answers refuse', async () => {
+  const f = await fresh();
+  const r = await f.a.run(['init'], { at: f.cwd, env: f.env, input: 'github\nagent\n' });
+  expect(r.code, r.stdout).toBe(3);
+  const c = parse(await readFile(join(f.cwd, 'adlc.yaml'), 'utf8'));
+  expect(c.tracker.kind).toBe('github');
+  expect(c.human).toEqual([]);
+  expect(r.stderr).toContain('Tracker');
+  expect(r.stderr).toContain('Merge');
+  const bad = await fresh();
+  expect(
+    (await bad.a.run(['init'], { at: bad.cwd, env: bad.env, input: 'markdown\nrobot\n' })).json
+      .problems[0].id,
+  ).toBe('init.merge');
+  expect(
+    (await bad.a.run(['init'], { at: bad.cwd, env: bad.env, input: '' })).json.problems[0].id,
+  ).toBe('init.answers');
+});
+
+test.concurrent('doctor.identity-machine: detects absent identity and machine, and executes each printed fix', async () => {
+  const w = await world(),
+    a = w.machines[0]!;
+  await a.git(['config', '--unset', 'adlc.id']);
+  await a.git(['config', '--unset', 'adlc.machine']);
+  let r = await rows(a);
+  const id = r.find((r) => r.detail === 'clone identity set')!;
+  expect(id.state).toBe('gap');
+  await fix(a, id);
+  expect((await rows(a)).find((r) => r.detail === 'clone identity set')!.state).toBe('ok');
+  const machine = r.find((r) => r.detail.startsWith('machine name'))!;
+  expect(machine.state).toBe('gap');
+  await fix(a, machine);
+  expect((await rows(a)).find((r) => r.detail.startsWith('machine name'))!.state).toBe('ok');
+});
+
+test.concurrent('doctor.working-config: malformed or changed local YAML warns, and its printed restore works', async () => {
+  const w = await world(),
+    a = w.machines[0]!;
+  for (const local of [
+    '[invalid:',
+    (await readFile(join(a.cwd, 'adlc.yaml'), 'utf8')).replace(
+      'max_live_sessions: 6',
+      'max_live_sessions: 2',
+    ),
+  ]) {
+    await writeFile(join(a.cwd, 'adlc.yaml'), local);
+    const r = (await rows(a)).find((r) => r.detail.startsWith('Gates use'))!;
+    expect(r.state).toBe('warning');
+    await fix(a, r);
+    expect((await rows(a)).find((r) => r.detail.startsWith('Gates use'))!.state).toBe('ok');
+  }
+});
+
+test.concurrent('doctor.tracker-remote: missing tracker ref is detected and the printed push repairs it', async () => {
+  const w = await world(),
+    a = w.machines[0]!;
+  await a.git(['push', 'origin', 'HEAD:refs/heads/adlc/tickets']);
+  await a.git(['push', 'origin', '--delete', 'adlc/tickets']);
+  await a.git(['update-ref', '-d', 'refs/remotes/origin/adlc/tickets']);
+  const r = (await rows(a)).find((r) => r.area === 'tickets')!;
+  expect(r.state).toBe('gap');
+  await fix(a, r);
+  expect((await rows(a)).find((r) => r.area === 'tickets')!.state).toBe('ok');
+});
+
+test.concurrent('doctor.recommendations-env: missing optional guards warn, an inside env root refuses, and published repairs clear them', async () => {
+  const w = await world(),
+    a = w.machines[0]!;
+  expect((await rows(a)).find((r) => r.detail.startsWith('Consider:'))!.state).toBe('warning');
+  await publish(a, (c) => {
+    c.env.root = 'work/{key}';
+    c.verify.checks.secrets = c.verify.checks.unit;
+    c.verify.on_edit = [{ paths: ['src/**'], run: [process.execPath, '--version'] }];
+    c.concurrency.gate = [process.execPath, '--version'];
+  });
+  let r = await rows(a);
+  expect(r.find((r) => r.detail.startsWith('Consider:'))!.state).toBe('ok');
+  expect(r.find((r) => r.detail.includes('outside'))!.state).toBe('gap');
+  await publish(a, (c) => {
+    c.env.root = '../{repo}.wt/{key}';
+  });
+  r = await rows(a);
+  expect(r.some((r) => r.detail.includes('outside') && r.state === 'gap')).toBe(false);
+  if (process.platform === 'win32') {
+    await a.git(['config', 'core.longpaths', 'false']);
+    const long = (await rows(a)).find((r) => r.detail.startsWith('short worktree'))!;
+    expect(long.state).toBe('warning');
+    await fix(a, long);
+    expect((await rows(a)).find((r) => r.detail.startsWith('short worktree'))!.state).toBe('ok');
+  }
+});
+
+test.concurrent('doctor.openspec-range: old/new majors and unreadable versions fail honestly; supported version passes', async () => {
+  const w = await world({
+      config: (c) => {
+        c.plan.validate = ['openspec', 'validate', '{key}'];
+      },
+    }),
+    a = w.machines[0]!;
+  for (const [version, state] of [
+    ['1.16.9', 'gap'],
+    ['2.0.0', 'gap'],
+    ['not a version', 'unknown'],
+    ['1.17.0', 'ok'],
+  ]) {
+    await w.stubs.script('openspec', { rules: [{ match: ['--version'], stdout: version + '\n' }] });
+    const r = (await rows(a)).find((r) => r.detail === version)!;
+    expect(r.state).toBe(state);
+    expect(r.fix).toContain('@1.17.0');
+  }
+});
+
+test.concurrent('doctor.remote-permissions: SSH failure is unknown, mismatched CLI is gap, explicit modes clear warnings', async () => {
+  const w = await world({
+      config: (c) => {
+        c.machines.a!.agent = ['claude', '-p', 'work'];
+      },
+    }),
+    a = w.machines[0]!;
+  const remote = async () =>
+    (await rows(a)).find((r) => /Remote CLI|a:/.test(r.detail) || r.fix.startsWith('ssh '))!;
+  await w.stubs.script('ssh', { rules: [{ match: ['a'], code: 255, stderr: 'offline' }] });
+  expect((await remote()).state).toBe('unknown');
+  await w.stubs.script('ssh', { rules: [{ match: ['a'], stdout: '9.0.0\n' }] });
+  expect((await remote()).state).toBe('gap');
+  await w.stubs.script('ssh', { rules: [{ match: ['a'], stdout: '0.0.0\n' }] });
+  expect((await remote()).state).toBe('ok');
+  expect((await rows(a)).find((r) => r.detail.startsWith('Explicit agent'))!.state).toBe('warning');
+  await publish(a, (c) => {
+    c.machines.a.agent.push('--permission-mode', 'plan');
+  });
+  expect((await rows(a)).find((r) => r.detail.startsWith('Explicit agent'))!.state).toBe('ok');
+});
+
+test.concurrent('doctor.unpublished: local pending session commits warn; the printed take publishes them', async () => {
+  const w = await world(),
+    a = w.machines[0]!;
+  await a.run([
+    'ticket',
+    'new',
+    'pending',
+    '--size',
+    'xs',
+    '--body',
+    '## Verification\n- it works',
+  ]);
+  const start = await a.run(['start', 't-1']),
+    at = start.json.data.worktree;
+  await writeFile(join(at, 'pending.txt'), 'pending');
+  await a.git(['add', 'pending.txt'], at);
+  await a.git(['commit', '-m', 'pending'], at);
+  const r = (await rows(a)).find((r) => r.detail.startsWith('Local commits'))!;
+  expect(r.state).toBe('warning');
+  await fix(a, r);
+  expect((await rows(a)).some((r) => r.detail.startsWith('Local commits'))).toBe(false);
+});

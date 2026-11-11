@@ -76,15 +76,12 @@ proc.available = async (binary: string, cwd: string) => {
     }
   return false;
 };
-/** This process's whole standard input (`--input -`, `--body -`). */
 proc.stdin = async () => {
   let text = '';
   for await (const chunk of process.stdin) text += chunk;
   return text;
 };
-// Windows: a detached child has no console, so a console program it starts (cmd.exe behind a
-// `.cmd` shim, then node) opens a new, visible window. There a detached node launcher starts the
-// command with windowsHide, so the tree shares one hidden console, and waits for it (ADR 0016).
+// A hidden launcher prevents detached Windows .cmd children from opening a console (ADR 0016).
 const launch = `const [c,a,v]=JSON.parse(process.argv[1]);require('child_process').spawn(c,a,{stdio:'inherit',
 windowsHide:true,windowsVerbatimArguments:v}).on('error',()=>process.exit(127)).on('exit',(x)=>process.exit(x??1))`;
 type Parsed = { command: string; args: string[]; options: { windowsVerbatimArguments?: boolean } };

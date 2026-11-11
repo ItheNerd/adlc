@@ -171,7 +171,6 @@ export class Git {
     refuse(result.code === 0 && !result.stdout, 'session.dirty', `git diff HEAD -- ${path}`);
   }
 }
-/** Every CLI commit's message: the subject and the DESIGN §2 trailers. */
 export const commitMessage = (key: string, epoch: number, human = false) =>
   `adlc: ${key}\n\nAdlc-Key: ${key}\nAdlc-Epoch: ${epoch}\nAdlc-By: ${human ? 'human' : 'cli'}\n`;
 export async function repository(cwd: string, empty = false) {
@@ -202,11 +201,7 @@ export async function repository(cwd: string, empty = false) {
   return new Git(resolve(root!), await fs.realpath(common!), branch);
 }
 
-/**
- * Writes a file other processes read (A3): a fresh sibling temp file, then a rename, which
- * replaces a link and never writes through it. `exclusive` links instead, so an existing file
- * wins, and the new one is executable.
- */
+// A fresh sibling then rename replaces links; exclusive link lets an existing writer win.
 export async function writeAtomic(path: string, text: string, exclusive = false) {
   await fs.mkdir(dirname(path), { recursive: true });
   const temp = `${path}.${randomBytes(6).toString('hex')}.tmp`;
@@ -287,7 +282,6 @@ export async function snapshot(git: Git, tracker: string) {
     ? await git.files(`origin/${tracker}`, 'tickets/')
     : [];
   const objects = new Set(files.map((p) => `${git.refs.get(`origin/${tracker}`)}:${p}`));
-  // Session files are found by their branches, so every tracker adapter gets the same batch.
   for (const [ref, sha] of git.refs) {
     const key = ref.match(/^(?:origin\/)?adlc\/(t-[1-9]\d*)$/)?.[1];
     if (key) objects.add(`${sha}:.adlc/sessions/${key}.md`);

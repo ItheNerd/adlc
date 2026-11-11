@@ -24,13 +24,11 @@ const check = z.strictObject({
   env: z.literal('ready').optional(),
   machines: strings.default([]),
 });
-/** Repository-relative: no root, drive, backslash or `..`. */
 const relative = z
   .string()
   .regex(/^(?![/\\]|[A-Za-z]:)(?!.*(\.\.|\\)).+$/, 'Repository-relative path');
 const line = z.string().regex(/^\P{Cc}{1,80}$/u, 'One line of 1 to 80 characters');
 const unique = (values: unknown[]) => new Set(values).size === values.length;
-/** An optional selector: at least one value, none twice. */
 const some = <T extends z.ZodType>(item: T) =>
   z.optional(z.array(item).min(1).refine(unique, 'Duplicate value'));
 const axis = z.string().regex(/^[a-z][a-z0-9-]{0,23}$/);
@@ -71,23 +69,20 @@ const configObject = z.strictObject({
       .default('adlc/tickets'),
     repo: z.string().optional(),
   }),
-  slots: z.strictObject({
-    intake: z.string(),
-    'verify-ui': z.string(),
-    triage: z.string(),
-    'office-hours': z.string(),
-    gather: z.string(),
-    grill: z.string(),
-    plan: z.string(),
-    build: z.string(),
-    debug: z.string(),
-    review: z.string(),
-  }),
+  slots: z
+    .strictObject(
+      Object.fromEntries(
+        ['intake', 'verify-ui', 'triage', ...stages.slice(0, 5), 'debug', 'review'].map((name) => [
+          name,
+          z.string().default('builtin'),
+        ]),
+      ),
+    )
+    .default({}),
   intake: z.strictObject({ sources: strings }).default({ sources: [] }),
   protect: z.strictObject({
     paths: strings,
     main_checkout: z.boolean(),
-    // Substrings or `*` globs the hook denies in agent shells; never a regex (ADR 0013 B3).
     commands: z.array(z.string().min(2).max(200).regex(/[^*]/)).max(32).default([]),
   }),
   plan: z.strictObject({ tasks: relative, validate: argv }),
@@ -172,7 +167,6 @@ export function template(value: string, key: string, root: string, base = '') {
     (_, name: string) => ({ key, repo: basename(root), base })[name]!,
   );
 }
-/** A configured argv with its templates filled; callers check it is non-empty before spawning. */
 export function command(argv: string[], key: string, root: string, base = '') {
   return argv.map((a) => template(a, key, root, base)) as [string, ...string[]];
 }
@@ -192,6 +186,5 @@ export function worktreePath(config: Config, key: string, root: string) {
   return path;
 }
 
-/** The slot whose skill judges a stage: verify and land are both the review slot's. */
 export const slotFor = (stage: (typeof stages)[number]) =>
   stage === 'verify' || stage === 'land' ? 'review' : stage;

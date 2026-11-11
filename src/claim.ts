@@ -1,5 +1,7 @@
+import { flagOptions } from './contracts.js';
 import { z } from 'zod';
-import { createTracker, type Tracker } from './tracker/index.js';
+import type { Tracker } from './tracker/index.js';
+import { createTracker } from './tracker/index.js';
 import { mkdir, readdir } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import {
@@ -18,8 +20,10 @@ import {
   refusal,
   Refusal,
 } from './contracts.js';
-import { worktreePath, command, type Config } from './config.js';
-import { type Git, lock } from './git.js';
+import type { Config } from './config.js';
+import { worktreePath, command } from './config.js';
+import type { Git } from './git.js';
+import { lock } from './git.js';
 import {
   identity,
   holds,
@@ -36,7 +40,8 @@ import {
 } from './session.js';
 import { proc } from './proc.js';
 import { agent, quote, remote } from './env.js';
-import { ranked, revision, type Ticket } from './tracker/markdown.js';
+import type { Ticket } from './tracker/markdown.js';
+import { ranked, revision } from './tracker/markdown.js';
 
 export async function sync(git: Git, key: string, stale: boolean, human = false) {
   const ref = `adlc/${key}`,
@@ -65,7 +70,6 @@ export async function sync(git: Git, key: string, stale: boolean, human = false)
   );
   return doc;
 }
-/** DESIGN §3 admission for start and take: the live-session cap, then overlap with live work. */
 async function admit(
   git: Git,
   config: Config,
@@ -94,7 +98,6 @@ async function admit(
   const conflict = overlap ? undefined : admission(config, ticket, live, tickets, scope);
   refuse(!conflict, 'start.admission', ready, conflict);
 }
-/** The session's worktree: an existing one must be clean, a new one needs a free path. */
 async function workspace(git: Git, config: Config, key: string) {
   const existing = await git.worktree(`adlc/${key}`),
     path = existing ?? worktreePath(config, key, git.root);
@@ -256,7 +259,6 @@ async function handoff(git: Git, doc: Document, message: string) {
   );
 }
 
-/** NEXT after start/take: `env up` first when hooks or `env: ready` checks need the environment. */
 function attached(data: { worktree: string; key: string }, config: Config) {
   const { create, ready } = config.env.hooks,
     checks = Object.values(config.verify.checks);
@@ -307,8 +309,7 @@ export const commands: Command<Git, Config, Document>[] = [
     session: 'holder',
     args: {
       m: { type: 'string', multiple: true },
-      input: { type: 'string' },
-      to: { type: 'string' },
+      ...flagOptions('string', 'input to'),
     },
     async run({ git, config, doc, key, values: v }) {
       const input = stringFlag(v, 'input'),

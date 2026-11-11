@@ -31,7 +31,8 @@ import {
   refusal,
   Refusal,
 } from './contracts.js';
-import { command, slotFor, type Config } from './config.js';
+import type { Config } from './config.js';
+import { command, slotFor } from './config.js';
 import type { Git } from './git.js';
 import { proc } from './proc.js';
 import { fresh, taskFile, verifyProofs } from './proof.js';
@@ -75,10 +76,8 @@ export function next(doc: Document) {
   };
 }
 
-/** A change session at land: the only state in which its PR can be open. */
 export const landing = (doc: Document) =>
   doc.meta.stage === 'land' && doc.meta.ticket.kind === 'change';
-/** Stage commands need a running session: exit 4 while a human stop is open, 3 once terminal. */
 function requireRunning(doc: Document, why: string) {
   if (doc.meta.state !== 'running')
     throw new Refusal(doc.meta.wait ? 4 : 3, 'human.wait', why, next(doc).cmd);
@@ -110,7 +109,6 @@ export async function integrity(
   for (const key of ticket.blocked_by)
     refuse(await tracker.done(key), 'ticket.blocked', `adlc status ${key}`, key);
 }
-/** Runs a contracts parser; its error becomes the stage's input refusal with a full example. */
 function parsed<T>(stage: string, key: string, fn: () => T): T {
   try {
     return fn();
@@ -138,7 +136,6 @@ export async function verifyGate(context: GateContext, review: Gate) {
   await verifyProofs(context.git, context.config, context.doc);
 }
 export const hosts = ['.claude', '.agents'];
-/** A skill's SKILL.md under one agent host, the repository's before the home copy. */
 export async function skillFile(root: string, host: string, name: string) {
   const path = `${host}/skills/${name}/SKILL.md`;
   for (const base of [root, homedir()]) {
@@ -146,7 +143,6 @@ export async function skillFile(root: string, host: string, name: string) {
     if (text) return { path: base === root ? path : `~/${path}`, text };
   }
 }
-/** A guide file from the default branch as labelled data: text of at most 16 KiB (ADR 0013 A4). */
 export async function guideFile(git: Git, path: string) {
   const ref = `origin/${git.branch}`,
     sha = (await git.tip(ref)) ?? ref,
@@ -349,7 +345,6 @@ const builtIn: AnswerRule[] = Object.entries(approvalHandlers).map(([reason, run
   reason,
   run,
 }));
-/** What `approve` hands to `pushFirst`: record the answers, clear the stop, apply its rule. */
 export async function approve(
   git: Git,
   config: Config,
@@ -378,7 +373,6 @@ export async function approve(
   await action?.run({ git, config, doc, no, values, wait });
   return s;
 }
-/** The one regression transition: later gates cleared, a narrow repair counted, the cap kept. */
 export function regressTo(doc: Document, index: number, kind: string, reason: string) {
   const s = doc.meta;
   if (kind === 'narrow') s.rounds.repair++;
@@ -389,7 +383,6 @@ export function regressTo(doc: Document, index: number, kind: string, reason: st
   doc.body = putSection(doc.body, 'Plan', `${section(doc.body, 'Plan')}\n${note}`);
   if (s.rounds.repair > s.rounds.cap) stop(doc, 'stuck', ['Repair cap exceeded; provide guidance']);
 }
-/** What `drop` hands to `pushFirst`. */
 export function drop(doc: Document, reason: string, defer: boolean) {
   const s = doc.meta;
   refuse(reason.trim(), 'drop.reason', `adlc drop ${s.key} --reason "Abandon session"`);
@@ -402,7 +395,6 @@ export function commands(
     gates?: Record<string, Gate>;
     approvals?: ApprovalRule[];
     args?: import('node:util').ParseArgsConfig['options'];
-    /** Runs after a regress or drop is validated and before it writes (land closes its PR). */
     leave?: (git: Git, doc: Document) => Promise<void>;
   } = {},
 ): Command<Git, Config, Document>[] {

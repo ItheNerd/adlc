@@ -8,7 +8,7 @@ import { launcher } from './helpers/stubs.js';
 
 // DESIGN §12 M6: onboarding on a repository adlc has never seen, and doctor as an audit.
 type Row = { area: string; state: string; detail: string; fix: string };
-const areas = ['codebase', 'tests', 'parallel', 'hooks'];
+const areas = ['codebase', 'tests', 'parallel', 'hooks', 'tickets'];
 const body = '## Problem\n\n## Outcome\n\n## Out of scope\n\n## Verification\n- unit: it works\n';
 
 test.concurrent('init.fresh-repo-yes and smoke.packed-bin: init --yes, ticket new, start, next on a fresh repo from the installed tarball', async () => {

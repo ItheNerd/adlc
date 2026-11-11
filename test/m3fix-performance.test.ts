@@ -22,7 +22,8 @@ test('hook.twenty-warm-no-match-measurements', async () => {
 });
 
 test('hook.twenty-pre-tool-no-match-measurements', async () => {
-  const w = await world(), a = w.machines[0]!;
+  const w = await world(),
+    a = w.machines[0]!;
   await a.git(['remote', 'set-head', 'origin', 'main']);
   const input = JSON.stringify({ tool_name: 'Bash', tool_input: { command: 'git status' } });
   const timings = [];

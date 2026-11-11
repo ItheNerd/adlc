@@ -3,10 +3,10 @@ import { ticketBody, refuse, refusal, Refusal } from '../contracts.js';
 import type { Git } from '../git.js';
 import type { Config } from '../config.js';
 import { proc } from '../proc.js';
-import { MarkdownTracker, ticketSchema, type Ticket } from './markdown.js';
+import type { Ticket } from './markdown.js';
+import { MarkdownTracker, ticketSchema } from './markdown.js';
 
 type Reply = Awaited<ReturnType<typeof proc>>;
-/** Runs `gh` in the repository; a missing binary is "external unavailable" (exit 7). */
 export async function gh(git: Git, args: string[], input?: string) {
   try {
     return await proc(['gh', ...args], { cwd: git.root, input });
@@ -25,10 +25,8 @@ function failed(r: Reply, retry = 'gh auth status'): never {
     [, code, id, next] = refusals.find(([pattern]) => pattern.test(text)) ?? [];
   throw new Refusal(code ?? 7, id ?? 'gh.failed', text, next ?? retry);
 }
-/** The stdout of a gh call that must succeed; `retry` is the command to run again on exit 7. */
 export const sent = (r: Reply, retry?: string) =>
   r.code === 0 ? r.stdout.trim() : failed(r, retry);
-/** A gh JSON reply, parsed where it enters; anything else is refused as above. */
 function reply<T>(r: Reply, schema: z.ZodType<T>, retry?: string): T {
   try {
     return schema.parse(JSON.parse(r.stdout));
@@ -45,12 +43,10 @@ const text = z.string(),
     body: text,
     isCrossRepository: z.boolean(),
   };
-/** Every open PR whose head branch is `adlc/<key>`, read live. */
 export async function openPrs(git: Git, key: string, retry?: string) {
   const list = ['pr', 'list', '--head', `adlc/${key}`, '--state', 'open', '--json'];
   return reply(await gh(git, [...list, Object.keys(pull).join()]), z.array(z.object(pull)), retry);
 }
-/** The one open PR of `adlc/<key>` into the default branch, or null; any other is refused. */
 export async function openPr(git: Git, key: string, retry?: string) {
   const prs = await openPrs(git, key, retry),
     stray = prs.find((pr) => pr.baseRefName !== git.branch || pr.isCrossRepository) ?? prs[1];
@@ -59,7 +55,6 @@ export async function openPr(git: Git, key: string, retry?: string) {
   return prs[0] ?? null;
 }
 const checks = z.array(z.object({ name: text, bucket: text, link: text }));
-/** One read of the PR head's checks (the required ones, or those named in `land.ci`). */
 export async function ciRead(git: Git, pr: number, ci: Config['land']['ci'], retry?: string) {
   const args = ['pr', 'checks', String(pr), ...(ci === 'required' ? ['--required'] : [])];
   const r = await gh(git, [...args, '--json', 'name,bucket,link']);
@@ -79,7 +74,6 @@ const branch = z.object({
   protection: z.object({ required_status_checks: z.object({ contexts: z.array(text) }) }),
 });
 const api = (git: Git, path: string) => gh(git, ['api', `repos/{owner}/{repo}/${path}`]);
-/** DESIGN §9 step 3 and doctor 15: the default branch's required checks (unreadable: exit 7). */
 export async function required(git: Git) {
   const at = `branches/${git.branch}`,
     { contexts } = reply(await api(git, at), branch).protection.required_status_checks,
@@ -90,10 +84,7 @@ export async function required(git: Git) {
 }
 const flag = z.object({ strict: z.boolean() }),
   rules = z.array(z.object({ type: text }));
-/**
- * An unattended (agent) merge is safe only when a base-run witness job is a required check and
- * the branch needs strict up-to-date checks or a merge queue: exit 8, or 7 when unreadable.
- */
+// Agent merges need a required base witness plus strict checks or a merge queue.
 export async function unattended(git: Git, contexts: string[], witness: string[]) {
   const strict = await api(git, `branches/${git.branch}/protection/required_status_checks`),
     witnessed = witness.some((job) => contexts.includes(job)),
@@ -123,11 +114,7 @@ const issues = z.array(
     labels: z.array(z.object({ name: z.string() })),
   }),
 );
-/**
- * An issue as a ticket: key `t-<number>` (ADR 0010). These body lines are fields, not body:
- * `blocked-by: #9, #10`, `parent: #12`, `source: <id>`, `files: a, b`, `x-<name>: <value>`.
- * A reference that is not `#<n>` stays as written, so the ticket schema refuses the issue.
- */
+// Metadata body lines are stripped; malformed references remain for the ticket schema to refuse.
 const field = /^(blocked-by|parent|source|files|x-[\w-]+):[ \t]*(.*)\n?/gm;
 function ticketOf(issue: z.infer<typeof issues>[number]): Ticket {
   const lines: Record<string, string[]> = {},
@@ -181,13 +168,11 @@ function issueOf(t: Ticket) {
   };
 }
 
-/** GitHub issues behind the markdown tracker's rules: only reading and persisting differ. */
 export class GithubTracker extends MarkdownTracker {
   private run(args: string[], input?: string) {
     const { repo } = this.config.tracker;
     return gh(this.git, [...args, ...(repo ? ['--repo', repo] : [])], input);
   }
-  /** A merged PR closes its issue through this line in the PR body. */
   closing = (key: string) => `Closes #${number(key)}`;
   protected override async readTickets() {
     // shortcut: one page of 1,000 issues, page when a repository holds more.
@@ -205,7 +190,6 @@ export class GithubTracker extends MarkdownTracker {
       }
     });
   }
-  /** One `gh issue create|edit` per changed ticket; GitHub's number replaces the planned key. */
   protected override async mutate(apply: Parameters<MarkdownTracker['mutate']>[0]) {
     this.tickets = undefined;
     const tickets = await this.list(),

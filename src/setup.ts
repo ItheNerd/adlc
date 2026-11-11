@@ -1,37 +1,29 @@
 import doctorRows from '../templates/doctor.json' with { type: 'json' };
 import { z } from 'zod';
 import { readFile, writeFile, stat } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
+import { access, constants } from 'node:fs/promises';
+import { createInterface } from 'node:readline';
 import { parse, stringify } from 'yaml';
-import { configSchema, loadConfig, slotFor, type Config } from './config.js';
-import { repository, writeAtomic, type Git } from './git.js';
+import type { Config } from './config.js';
+import { configSchema, loadConfig, slotFor, worktreePath } from './config.js';
+import type { Git } from './git.js';
+import { repository, snapshot, writeAtomic } from './git.js';
 import { identity } from './session.js';
 import { proc } from './proc.js';
+import { gh, repoView } from './tracker/github.js';
 import { adapters } from './tracker/index.js';
 import { owned } from './host.js';
 import { guideFile, hosts, skillFile } from './stages.js';
-import {
-  stringFlag,
-  commandMatches,
-  type Command,
-  type DoctorCheck,
-  refuse,
-  refusal,
-  Refusal,
-} from './contracts.js';
+import type { Command, DoctorCheck } from './contracts.js';
+import { stringFlag, commandMatches, refuse, refusal, Refusal } from './contracts.js';
 
+const hookEntry = z.looseObject({
+  hooks: z.array(z.looseObject({ type: z.string(), command: z.string().optional() })),
+});
 const settingsSchema = z.looseObject({
   env: z.record(z.string(), z.string()).optional(),
-  hooks: z
-    .record(
-      z.string(),
-      z.array(
-        z.looseObject({
-          hooks: z.array(z.looseObject({ type: z.string(), command: z.string().optional() })),
-        }),
-      ),
-    )
-    .optional(),
+  hooks: z.record(z.string(), z.array(hookEntry)).optional(),
 });
 
 const metadata = () =>
@@ -125,7 +117,6 @@ async function generate(git: Git, config: Config, fix: boolean) {
     }
   return drift;
 }
-/** A skill's file per agent host, in `hosts` order. */
 const installed = (root: string, name: string) =>
   Promise.all(hosts.map((host) => skillFile(root, host, name)));
 async function fallback(git: Git, fix: boolean) {
@@ -172,17 +163,23 @@ export function commands(
           area: area!,
           state: typeof state === 'string' ? state : state ? 'ok' : 'gap',
           detail: detail ?? description!,
-          fix: fix ?? command!,
+          fix: (fix ?? command!)
+            .replaceAll('{branch}', git.branch)
+            .replaceAll('{tracker}', config.tracker.branch),
         });
       };
-      // A check's refusal is its row; `fix` replaces a next command that is doctor itself.
       const attempt = async (id: keyof typeof doctorRows, run: () => unknown, fix?: string) => {
         try {
-          const warning = await run();
-          row(id, typeof warning === 'string' ? 'warning' : true, (warning as string) || undefined);
+          const result = await run();
+          if (Array.isArray(result)) row(id, ...(result as [boolean | string, string?, string?]));
+          else
+            row(id, typeof result === 'string' ? 'warning' : true, (result as string) || undefined);
         } catch (error) {
-          if (!(error instanceof Refusal)) throw error;
-          row(id, error.code === 7 ? 'unknown' : false, error.message, fix || error.cmd);
+          if (error instanceof Refusal)
+            row(id, error.code === 7 ? 'unknown' : false, error.message, fix || error.cmd);
+          else if ((error as NodeJS.ErrnoException).code)
+            row(id, 'unknown', (error as Error).message);
+          else throw error;
         }
       };
       row('origin', loaded.stale ? 'unknown' : true);
@@ -195,6 +192,135 @@ export function commands(
       row('checks', !!Object.keys(config.verify.checks).length && !!config.verify.fallback);
       row('models', config.roles.builder.models[0] !== config.roles.reviewer.models[0]);
       if (fix && !values.ci) await identity(git);
+      const argv = [
+        ['bash'],
+        ...Object.values(config.verify.checks).map((c) => c.run),
+        ...config.verify.on_edit.map((c) => c.run),
+        config.plan.validate,
+        config.land.archive,
+        config.concurrency.gate,
+        ...Object.values(config.env.hooks),
+      ];
+      const versionOf = async (argv: [string, ...string[]]) => {
+        const r = await proc(argv, { cwd: git.root, timeoutMs: 10_000 });
+        refuse(r.code === 0 && !r.timedOut, 'doctor.external', argv.join(' '), r.stderr);
+        return r.stdout.trim();
+      };
+      const audit: Partial<
+        Record<keyof typeof doctorRows, () => Promise<[boolean | string, string?, string?]>>
+      > = {
+        node: async () => [Number(process.versions.node.split('.')[0]) >= 24],
+        git: async () => {
+          const version = await git.exec(['--version']),
+            [, major, minor] = version.match(/(\d+)\.(\d+)/)!;
+          return [Number(major) > 2 || (Number(major) === 2 && Number(minor) >= 40), version];
+        },
+        working: async () => {
+          let same = false;
+          try {
+            same =
+              JSON.stringify(
+                configSchema.parse(parse(await read(join(git.root, owned.config)))),
+              ) === JSON.stringify(config);
+          } catch {
+            /* working copy may be mid-edit */
+          }
+          return [same ? true : 'warning', 'Gates use origin/' + git.branch + '/adlc.yaml'];
+        },
+        identity: async () => [!!(await git.run(['config', '--get', 'adlc.id'])).stdout.trim()],
+        machine: async () => [
+          !Object.keys(config.machines).length ||
+            !!(await git.run(['config', '--get', 'adlc.machine'])).stdout.trim(),
+          undefined,
+          `git config adlc.machine ${JSON.stringify(Object.keys(config.machines)[0] ?? 'local')}`,
+        ],
+        tracker: async () => {
+          if (config.tracker.kind === 'markdown')
+            return [!!(await git.tip(`origin/${config.tracker.branch}`)), undefined];
+          const auth = await gh(git, ['auth', 'status']);
+          if (auth.code !== 0) return ['unknown', auth.stderr, 'gh auth login'];
+          await repoView(git);
+          return [true];
+        },
+        recommendations: async () => {
+          const missing = [
+            !Object.keys(config.verify.checks).some((n) => /secret|gitleak/i.test(n)) &&
+              'secrets check',
+            !config.verify.on_edit.length && 'on_edit feedback',
+            !config.concurrency.gate.length && 'concurrency gate',
+          ].filter(Boolean);
+          return [missing.length ? 'warning' : true, 'Consider: ' + missing.join(', ')];
+        },
+        root: async () => {
+          let path = worktreePath(config, 'doctor', git.root);
+          while (!(await stat(path).catch(() => false))) path = dirname(path);
+          return [
+            await access(path, constants.W_OK)
+              .then(() => true)
+              .catch(() => false),
+            path,
+          ];
+        },
+        longpaths: async () => [
+          process.platform !== 'win32' ||
+          worktreePath(config, 'doctor', git.root).length <= 60 ||
+          (await git.run(['config', '--get', 'core.longpaths'])).stdout.trim() === 'true'
+            ? true
+            : 'warning',
+        ],
+        openspec: async () => {
+          const used = argv.some((a) => /(?:^|[/\\])openspec(?:\.cmd|\.exe)?$/i.test(a[0] ?? ''));
+          if (!used) return [true, 'OpenSpec not used'];
+          const version = await versionOf(['openspec', '--version']),
+            m = version.match(/^(\d+)\.(\d+)\.\d+$/);
+          return [!m ? 'unknown' : Number(m[1]) === 1 && Number(m[2]) >= 17, version];
+        },
+        remote: async () => {
+          const issues = [];
+          for (const [name, m] of Object.entries(config.machines))
+            if (m.ssh) {
+              const version = await versionOf([
+                'ssh',
+                '-oBatchMode=yes',
+                '-oConnectTimeout=5',
+                '--',
+                m.ssh,
+                'adlc --version',
+              ]);
+              if (version !== config.requires) issues.push(`${name}: ${version}`);
+            }
+          return [!issues.length, issues.join('; ') || undefined];
+        },
+        permissions: async () => {
+          const mode =
+            /^(?:--permission-mode|--dangerously-skip-permissions|--full-auto|--sandbox|--ask-for-approval)(?:=|$)/;
+          const missing = Object.entries(config.machines)
+            .filter(([, m]) => m.agent && !m.agent.some((a) => mode.test(a)))
+            .map(([n]) => n);
+          return [
+            missing.length ? 'warning' : true,
+            'Explicit agent permission mode: ' + (missing.join(', ') || 'configured'),
+          ];
+        },
+        unpushed: async () => {
+          await snapshot(git, config.tracker.branch);
+          const ahead = [];
+          for (const [ref, sha] of git.refs)
+            if (/^adlc\/t-[1-9]\d*$/.test(ref)) {
+              const remote = git.refs.get(`origin/${ref}`);
+              if (!remote || (remote !== sha && !(await git.ancestor(sha, remote))))
+                ahead.push(ref.slice(5));
+            }
+          return [
+            ahead.length ? 'warning' : true,
+            ahead.length ? 'Local commits pending sync: ' + ahead.join(', ') : undefined,
+            ahead.length ? `adlc take ${ahead[0]}` : 'adlc status --sync',
+          ];
+        },
+      };
+      for (const [id, check] of Object.entries(values.ci ? {} : audit))
+        await attempt(id as keyof typeof doctorRows, check);
+
       const drift = await generate(git, config, fix && !values.ci);
       row(
         'generated',
@@ -204,15 +330,6 @@ export function commands(
       if (!values.ci) {
         const precommit = await fallback(git, fix);
         row('fallback', precommit !== 'missing', precommit);
-        const argv = [
-          ['bash'],
-          ...Object.values(config.verify.checks).map((c) => c.run),
-          ...config.verify.on_edit.map((c) => c.run),
-          config.plan.validate,
-          config.land.archive,
-          config.concurrency.gate,
-          ...Object.values(config.env.hooks),
-        ];
         for (const name of new Set(argv.filter((a) => a.length).map((a) => a[0]!)))
           row(
             'executable',
@@ -274,7 +391,6 @@ export function commands(
       const gap = rows.find((r) => r.state === 'gap'),
         unknown = rows.find((r) => r.state === 'unknown'),
         order = ['gap', 'unknown', 'warning', 'ok'];
-      // The audit table: each area's worst row, and whether `--fix` repairs it.
       const areas = [...new Set(rows.map((r) => r.area))].map((area) => {
         const mine = rows.filter((r) => r.area === area),
           worst = mine.sort((a, b) => order.indexOf(a.state) - order.indexOf(b.state))[0]!,
@@ -313,7 +429,25 @@ export function commands(
               .filter((n) => scripts[n])
               .map((n) => [n, { run: ['npm', 'run', n] }]),
           );
-          const tracker = stringFlag(c.values, 'tracker') ?? 'markdown';
+          let tracker = stringFlag(c.values, 'tracker') ?? 'markdown',
+            merge = 'human';
+          if (!c.values.yes) {
+            const input = createInterface({ input: process.stdin }),
+              lines = input[Symbol.asyncIterator]();
+            const ask = async (question: string, fallback: string) => {
+              process.stderr.write(`${question} [${fallback}]: `);
+              const answer = await lines.next();
+              refuse(!answer.done, 'init.answers', 'adlc init --yes');
+              return answer.value.trim() || fallback;
+            };
+            try {
+              tracker = await ask('Tracker (markdown/github)', tracker);
+              merge = await ask('Merge (human/agent)', merge);
+            } finally {
+              input.close();
+            }
+          }
+          refuse(['human', 'agent'].includes(merge), 'init.merge', 'adlc init --yes');
           refuse(
             Object.hasOwn(adapters, tracker),
             'init.tracker',
@@ -335,7 +469,7 @@ export function commands(
           };
           const draft = parse(await template('adlc.yaml', substitutions)),
             proposed: Config['guides'] = parse(await template('guides.yaml'));
-          // A guide is proposed when its skill is installed and fills no slot at its stages.
+          draft.human = merge === 'human' ? ['merge'] : [];
           draft.guides = {};
           for (const [name, g] of Object.entries(proposed))
             if (

@@ -14,7 +14,8 @@ import {
   refusal,
   Refusal,
 } from '../contracts.js';
-import { lock, type Git } from '../git.js';
+import type { Git } from '../git.js';
+import { lock } from '../git.js';
 import type { Config } from '../config.js';
 
 const ticketObject = z.strictObject({
@@ -32,14 +33,12 @@ const ticketObject = z.strictObject({
   status: z.enum(['open', 'dropped']),
   created: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
 });
-/** `x-*` keys are kept and ignored, as in adlc.yaml (R56); any other unknown key is refused. */
 export const ticketSchema = ticketObject.catchall(z.unknown()).superRefine((t, ctx) => {
   for (const key of Object.keys(t))
     if (!Object.hasOwn(ticketObject.shape, key) && !key.startsWith('x-'))
       ctx.addIssue({ code: 'custom', message: `Unknown key: ${key}` });
 });
 export type Ticket = z.infer<typeof ticketSchema> & { body: string };
-/** What a write or split changes: the tickets to persist, in order, and the command's data. */
 export type Result = { key: string; merged_into?: string; children?: string[] };
 type Plan = { changed: Ticket[]; result: Result };
 export function ranked(tickets: Ticket[]) {
@@ -178,12 +177,10 @@ export class MarkdownTracker {
       return { changed: [{ ...ticket, body: text }], result: { key: target } };
     });
   }
-  /** The highest ticket number in use; a corrupt ticket file keeps its number reserved. */
   private last(tickets: Ticket[]) {
     const keys = [...tickets.map((t) => t.key), ...this.invalid.keys()];
     return Math.max(0, ...keys.map((k) => Number(k.slice(2))));
   }
-  /** Applies the rules to the current tickets and persists what changed: one commit here. */
   protected async mutate(apply: (tickets: Ticket[]) => Plan): Promise<Result> {
     return lock(this.git, 'tickets', async () => {
       const ref = this.config.tracker.branch;

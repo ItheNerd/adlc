@@ -22,7 +22,8 @@ import {
   refusal,
   Refusal,
 } from './contracts.js';
-import { isSha, lock, type Git } from './git.js';
+import type { Git } from './git.js';
+import { isSha, lock } from './git.js';
 import { proc } from './proc.js';
 
 const at = z.string().datetime();
@@ -104,7 +105,6 @@ export const sessionSchema = z
     'State/wait mismatch',
   );
 export type Session = z.infer<typeof sessionSchema>;
-/** The review bar (R14): an open blocker or major finding stops verify, plan review and land. */
 export const blocking = (s: Session) =>
   s.findings.some((f) => f.status === 'open' && f.sev !== 'minor');
 export async function validCite(git: Git, value: string, ref = 'HEAD') {
@@ -139,7 +139,6 @@ export async function identity(git: Git) {
   await git.exec(['config', 'adlc.id', id]);
   return (git.identity = id);
 }
-/** The fence (DESIGN §3): the claim names this clone, at the epoch the caller acts under. */
 export async function holds(git: Git, claim: Session['claim'], epoch = claim.epoch) {
   return claim.holder === (await identity(git)) && claim.epoch === epoch;
 }
@@ -160,7 +159,6 @@ export async function loadSession(git: Git, key: string, ref = `adlc/${key}`) {
   }
   return { ...doc, tip: tip! };
 }
-/** One commit of the validated session file on `tip`; the caller moves or pushes the ref. */
 export function commitSession(git: Git, doc: Document, tip: string, human = false) {
   const { key, claim } = doc.meta,
     text = serialize(sessionSchema.parse(doc.meta), doc.body);
@@ -235,7 +233,6 @@ export async function park(git: Git, doc: Document, lost = true) {
   const why = 'Claim lost; local commits saved in refs/adlc-stale';
   if (lost) throw refusal('claim.lost', `adlc take ${key}`, why);
 }
-/** A human write retries on a moved origin; a claim change does not: the claim it read is gone. */
 export async function pushFirst(
   git: Git,
   key: string,
@@ -285,7 +282,6 @@ export async function readInput(path: string, stage: string, key: string) {
     throw badInput(stage, key, error);
   });
 }
-/** A refused `--input`: the reader's or parser's error, with the stage's full example as the fix. */
 export function badInput(stage: string, key: string, error: unknown) {
   const command = ['handoff', 'approve'].includes(stage) ? stage : 'advance',
     fix = examples[stage] ?? 'Use a readable input file';
@@ -332,7 +328,6 @@ export function refuseIfWaiting(doc: Document, command: 'proof' | 'review') {
   const answer = command === 'review' ? ' --input -' : ' -m "Guidance"';
   refuse(!doc.meta.wait, `${command}.wait`, `adlc approve ${doc.meta.key}${answer}`);
 }
-/** Raises a human stop: the session waits until `approve` clears it. */
 export function stop(doc: Document, reason: NonNullable<Session['wait']>['reason'], q: string[]) {
   doc.meta.state = 'awaiting-human';
   doc.meta.wait = { reason, q, at: now() };

@@ -13,8 +13,10 @@ import {
   Refusal,
 } from './contracts.js';
 import type { Command, CommandGuard, DoctorCheck, ProblemId } from './contracts.js';
-import { command, type Config } from './config.js';
-import { commitMessage, type Git } from './git.js';
+import type { Config } from './config.js';
+import { command } from './config.js';
+import type { Git } from './git.js';
+import { commitMessage } from './git.js';
 import { proc } from './proc.js';
 import {
   blocking,

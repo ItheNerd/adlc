@@ -38,7 +38,6 @@ export const reviewInput = z.strictObject({
     .default([]),
   ac_confirmed: session.sessionSchema.shape.review.unwrap().shape.ac_confirmed.unwrap().default([]),
 });
-/** One-use host receipt: same OS principal can still forge the host (DESIGN §15). */
 export async function attest(git: Git, key: string, stage: string, token?: string) {
   const prefix = join(git.common, 'adlc', 'attest');
   const binding = JSON.stringify([git.root, key, stage, await git.tip('HEAD')]);

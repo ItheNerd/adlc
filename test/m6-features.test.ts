@@ -179,37 +179,33 @@ test.concurrent('config.protect-commands-shape: doctor refuses an entry that can
   ]);
 });
 
-test
-  .concurrent(
-    'hook.protect-commands-denied / hook.deny.protected-command: configured commands extend built-in denies',
-    async () => {
-      const w = await world({
-          config: (c) => {
-            c.protect.commands = ['migrate deploy', 'terraform * apply'];
-          },
-        }),
-        a = w.machines[0]!;
-      const hook = (command: string) =>
-        a.run(['hook', 'PreToolUse'], {
-          json: false,
-          input: JSON.stringify({ tool_name: 'Bash', tool_input: { command } }),
-        });
-      for (const command of [
-        'npx prisma migrate deploy',
-        'npx prisma MIGRATE "deploy"',
-        'terraform -chdir=infra apply',
-        'git push --force origin adlc/t-1',
-      ]) {
-        const denied = await hook(command);
-        expect(denied.code, command).toBe(2);
-        expect(denied.stderr).toContain(
-          command.startsWith('git') ? 'NEXT: adlc next' : 'protected command: ask a human',
-        );
-      }
-      for (const command of ['npx prisma migrate status', 'terraform plan', 'git status'])
-        expect((await hook(command)).code, command).toBe(0);
-    },
-  );
+test.concurrent('hook.protect-commands-denied / hook.deny.protected-command: configured commands extend built-in denies', async () => {
+  const w = await world({
+      config: (c) => {
+        c.protect.commands = ['migrate deploy', 'terraform * apply'];
+      },
+    }),
+    a = w.machines[0]!;
+  const hook = (command: string) =>
+    a.run(['hook', 'PreToolUse'], {
+      json: false,
+      input: JSON.stringify({ tool_name: 'Bash', tool_input: { command } }),
+    });
+  for (const command of [
+    'npx prisma migrate deploy',
+    'npx prisma MIGRATE "deploy"',
+    'terraform -chdir=infra apply',
+    'git push --force origin adlc/t-1',
+  ]) {
+    const denied = await hook(command);
+    expect(denied.code, command).toBe(2);
+    expect(denied.stderr).toContain(
+      command.startsWith('git') ? 'NEXT: adlc next' : 'protected command: ask a human',
+    );
+  }
+  for (const command of ['npx prisma migrate status', 'terraform plan', 'git status'])
+    expect((await hook(command)).code, command).toBe(0);
+});
 
 test.concurrent('status.metrics-json-raw-facts: pr is the session PR from one gh pr list, null when gh fails', async () => {
   const w = await world(),

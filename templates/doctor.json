@@ -48,5 +48,38 @@
     "no risk tags: shared contracts (schema, API types, config) are undeclared; only file overlap sequences work",
     "git diff -- adlc.yaml",
     "sequenced by risk: {}; solo tickets and tickets with no files or scope run alone; other work is admitted when its scope (else files) does not overlap; shared contracts not tagged here are unknown, not parallel-safe"
-  ]
+  ],
+  "node": ["codebase", "Node >=24", "Install Node 24 or newer; rerun adlc doctor"],
+  "git": ["codebase", "Git >=2.40", "Install Git 2.40 or newer; rerun adlc doctor"],
+  "working": [
+    "codebase",
+    "working config equals the published gate config",
+    "git restore --source=origin/{branch} -- adlc.yaml"
+  ],
+  "identity": ["parallel", "clone identity set", "adlc doctor --fix"],
+  "machine": [
+    "parallel",
+    "machine name set when machines are configured",
+    "git config adlc.machine local"
+  ],
+  "tracker": ["tickets", "tracker accessible", "git push origin HEAD:refs/heads/{tracker}"],
+  "recommendations": [
+    "tests",
+    "secrets, on_edit and concurrency gate configured",
+    "git diff -- adlc.yaml"
+  ],
+  "root": ["parallel", "env.root is outside the repository and writable", "git diff -- adlc.yaml"],
+  "longpaths": [
+    "parallel",
+    "short worktree root or Git long paths enabled",
+    "git config core.longpaths true"
+  ],
+  "openspec": ["codebase", "OpenSpec >=1.17 <2 when used", "npm i -g @fission-ai/openspec@1.17.0"],
+  "remote": [
+    "parallel",
+    "Remote CLI versions match (or no SSH machines configured)",
+    "adlc doctor"
+  ],
+  "permissions": ["parallel", "explicit permission mode in agent argv", "git diff -- adlc.yaml"],
+  "unpushed": ["parallel", "no unpublished session commits", "adlc status --sync"]
 }
