@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { parse, stringify } from 'yaml';
 import { createHash } from 'node:crypto';
-import { keySchema, sizeSchema, requireThat } from '../contracts.js';
+import { keySchema, sizeSchema, requireThat, splitDoc } from '../contracts.js';
 import { lock, type Git } from '../git.js';
 import type { Config } from '../config.js';
 
@@ -19,8 +19,8 @@ export const ticketSchema = z.strictObject({
 });
 export type Ticket = z.infer<typeof ticketSchema> & { body: string };
 function decode(text: string): Ticket {
-  const m = text.replaceAll('\r\n', '\n').match(/^---\n([\s\S]*?)\n---\n([\s\S]*)$/);
-  return { ...ticketSchema.parse(m ? parse(m[1]!) : null), body: m?.[2]?.trim() ?? '' };
+  const { header, body } = splitDoc(text);
+  return { ...ticketSchema.parse(parse(header)), body: body.trim() };
 }
 export function revision(ticket: Ticket) {
   const body = ticket.body
@@ -37,11 +37,15 @@ export function revision(ticket: Ticket) {
 export class MarkdownTracker {
   git: Git;
   config: Config;
+  tickets?: Promise<Ticket[]>;
   constructor(git: Git, config: Config) {
     this.git = git;
     this.config = config;
   }
   async list() {
+    return (this.tickets ??= this.readTickets());
+  }
+  private async readTickets() {
     const ref = `origin/${this.config.tracker.branch}`;
     if (!(await this.git.tip(ref))) return [];
     const files = await this.git.files(ref, 'tickets/');
@@ -67,24 +71,21 @@ export class MarkdownTracker {
     return ticket;
   }
   async done(key: string) {
+    if (!(await this.list()).some((ticket) => ticket.key === key)) return false;
     if (await this.git.show(`origin/${this.git.branch}`, `.adlc/sessions/${key}.md`)) return true;
     const text = await this.git.show(`origin/adlc/${key}`, `.adlc/sessions/${key}.md`);
     if (!text) return false;
-    const m = text.match(/^---\n([\s\S]*?)\n---/);
-    const state = z
-      .object({ state: z.string(), ticket: z.object({ kind: z.string() }) })
-      .safeParse(m ? parse(m[1]!) : null);
-    return state.success && state.data.ticket.kind === 'evidence' && state.data.state === 'done';
+    try {
+      const state = z
+        .object({ state: z.string(), ticket: z.object({ kind: z.string() }) })
+        .safeParse(parse(splitDoc(text).header));
+      return state.success && state.data.ticket.kind === 'evidence' && state.data.state === 'done';
+    } catch {
+      return false;
+    }
   }
   async write(key: string | null, fields: Record<string, unknown>, body?: string) {
     return lock(this.git, 'tickets', async () => {
-      requireThat(
-        await this.git.fetch(),
-        'tracker.offline',
-        'Cannot fetch tracker',
-        'adlc status',
-        7,
-      );
       const tickets = await this.list(),
         old = tickets.find((t) => t.key === key);
       requireThat(!key || old, 'ticket.missing', `No ticket ${key}`, 'adlc status');
@@ -115,15 +116,13 @@ export class MarkdownTracker {
         key,
       });
       const ref = this.config.tracker.branch,
-        tip =
-          (await this.git.tip(`origin/${ref}`)) ??
-          (await this.git.tip(`origin/${this.git.branch}`));
+        tip = await this.git.tip(`origin/${ref}`);
       const sha = await this.git.commitFile(
-        tip!,
+        tip,
         `tickets/${key}.md`,
         `---\n${stringify(ticket)}---\n${body ?? previousBody}\n`,
         key,
-        0,
+        0, // Tickets have no session claim epoch.
         process.env.ADLC_AGENT !== '1',
       );
       const pushed = await this.git.push(sha, ref);

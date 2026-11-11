@@ -12,46 +12,64 @@ arrive in later milestones.
 
 ## Quickstart (PowerShell 7, Node 24.11+ or 26, Git 2.40+)
 
-Build and install the local package:
+Build and install from this ADLC checkout:
 
 ```powershell
+$adlcSource = (Get-Location).Path
 npm ci --ignore-scripts
 npm run pack
-npm install -g .\adlc-loop-0.0.0.tgz --offline --ignore-scripts
+npm install -g .\dist\adlc-loop-0.0.0.tgz --offline --ignore-scripts
 adlc --version
 ```
 
-Use a repository with a reachable `origin` and a default branch. Copy this
-repo's `adlc.yaml` to its root, pin `requires` to `adlc --version`, and configure
-real check argv under `verify.checks`. Commit and push that config to the
-default branch first: every gate reads the origin default branch's copy.
-For this repo, the supplied checks run `npm run check` and `npm test`.
-Set `git config adlc.machine laptop` if using its configured machine label.
+Create a fresh demo repository and local origin. Its check uses Node directly;
+no package.json or dependency install is needed in the demo worktree.
+For an existing project, configure real checks and commit and push adlc.yaml
+to its default branch before starting. Gates read that origin copy.
 
 ```powershell
+$demoRoot = Join-Path $env:TEMP ('adlc-demo-' + [guid]::NewGuid())
+New-Item -ItemType Directory $demoRoot | Out-Null
+git init --bare --initial-branch=main "$demoRoot/origin.git"
+git init --initial-branch=main "$demoRoot/clone"
+Set-Location "$demoRoot/clone"
+git config user.name 'ADLC Demo'
+git config user.email 'demo@example.invalid'
+git remote add origin "$demoRoot/origin.git"
+$config = Get-Content "$adlcSource/adlc.yaml" -Raw
+$verify = @'
+verify:
+  checks:
+    unit: { run: [node, --input-type=module, -e, "import assert from 'node:assert/strict'; import * as app from './src/greeting.mjs'; assert.equal(app.greeting, 'hello');"] }
+  profiles: { code: [unit] }
+  rules: []
+  fallback: code
+'@
+[regex]::Replace($config, '(?ms)^verify:\r?\n.*?(?=^land:)', $verify + "`n") | Set-Content -Encoding utf8 adlc.yaml
+git add adlc.yaml
+git commit -m 'Configure greeting check'
+git push -u origin main
 adlc ticket new "Print a greeting" --size xs --body "Add a greeting export."
 adlc start t-1
-# Follow the printed cd command. Open one agent chat in that worktree.
-npm ci --ignore-scripts # Install this repo's checks in the new worktree.
+Set-Location "$demoRoot/clone.wt/t-1"
 adlc next t-1 --card
 ```
 
-Read `skills/adlc/SKILL.md` in the installed package, or give the agent the
-printed card. Configure a third-party method through `slots`; `builtin` uses
-the card itself. No agent host or skill is installed by M1.
+Open one agent chat in the printed worktree. Install dependencies there only
+if your project's checks need them (for ADLC itself, npm ci --ignore-scripts).
+Read skills/adlc/SKILL.md in the installed package, or give the agent its card.
+The builtin slot uses the card itself; M1 installs no agent host.
 
-Submit stage input as YAML or JSON. Keep input files outside the worktree so
-they do not make the proof tree dirty. These commands assume the session
-worktree and a ticket whose implementation belongs in `src/**` and `test/**`:
+Keep input files outside the worktree so proof stays clean. Submit the Brief:
 
 ```powershell
-$inputPath = Join-Path $env:TEMP 'adlc-input.yaml'
+$inputPath = Join-Path $demoRoot 'adlc-input.yaml'
 @'
 brief: |
   Problem: No greeting export
   Outcome: Consumers can import a greeting
   Non-goals: Networking
-  AC1: `src/greeting.ts` exports the value `hello`
+  AC1: `src/greeting.mjs` exports the value `hello`
   Size: xs
   Disposition: proceed
 '@ | Set-Content -Encoding utf8 $inputPath
@@ -60,13 +78,12 @@ adlc advance t-1 --input $inputPath
 adlc approve t-1
 ```
 
-Gather evidence from committed source. Replace `src/cli.ts:1` with a real
-path and line at HEAD in your project:
+Gather from the committed config, then record the factual decision:
 
 ```powershell
 @'
 evidence: |
-  E1 | CLI entry exists | src/cli.ts:1 | verified
+  E1 | Project config is committed | adlc.yaml:1 | verified
 '@ | Set-Content -Encoding utf8 $inputPath
 adlc advance t-1 --input $inputPath
 @'
@@ -76,20 +93,22 @@ decisions: |
 adlc advance t-1 --input $inputPath
 ```
 
-Commit `openspec/changes/t-1/tasks.md` with a task for every AC and a configured
-check for every task. This repo configures `unit`:
-
-```markdown
-- [ ] T1 Export greeting and test its value [AC1] (check: unit)
-```
+Commit a task per AC with its configured check, then approve its scope:
 
 ```powershell
+New-Item -ItemType Directory -Force openspec/changes/t-1 | Out-Null
+$tasks = 'openspec/changes/t-1/tasks.md'
+'- [ ] T1 Export greeting and check its value [AC1] (check: unit)' | Set-Content -Encoding utf8 $tasks
 git add openspec/changes/t-1/tasks.md
 git commit -m "Plan greeting"
-'scope: ["src/**", "test/**"]' | Set-Content -Encoding utf8 $inputPath
+'scope: ["src/**"]' | Set-Content -Encoding utf8 $inputPath
 adlc advance t-1 --input $inputPath
-# Implement and test. Flip only [ ] to [x] in the approved tasks.
-git add src test openspec/changes/t-1/tasks.md
+New-Item -ItemType Directory -Force src | Out-Null
+"export const greeting = 'hello';" | Set-Content -Encoding utf8 src/greeting.mjs
+node --input-type=module -e "import assert from 'node:assert/strict'; import * as app from './src/greeting.mjs'; assert.equal(app.greeting, 'hello');"
+(Get-Content $tasks) -replace '^- \[ \]', '- [x]' | Set-Content -Encoding utf8 $tasks
+git add src openspec/changes/t-1/tasks.md
+# In a project with tests, also add its test paths.
 git commit -m "Implement greeting"
 git push origin HEAD
 adlc proof t-1 unit

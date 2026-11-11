@@ -11,7 +11,7 @@
     "adlc": "dist/cli.js"
   },
   "files": [
-    "dist",
+    "dist/cli.js",
     "cards",
     "skills"
   ],
@@ -23,7 +23,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vp test run",
     "build": "vp pack",
-    "pack": "npm pack",
+    "pack": "npm pack --pack-destination dist",
     "prepack": "npm run build",
     "smoke:packed-bin": "node scripts/packed-bin.mjs"
   },

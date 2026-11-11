@@ -3,7 +3,17 @@ import { resolve } from 'node:path';
 import { createHash, randomBytes } from 'node:crypto';
 import { parse, stringify } from 'yaml';
 import { z } from 'zod';
-import { keySchema, reasons, stages, requireThat } from './contracts.js';
+import {
+  keySchema,
+  reasons,
+  stages,
+  requireThat,
+  Refusal,
+  section,
+  splitDoc,
+  examples,
+  putSection,
+} from './contracts.js';
 import { lock, type Git } from './git.js';
 
 const at = z.string().datetime();
@@ -86,32 +96,37 @@ export const hash = (text: string) =>
   'sha256:' + createHash('sha256').update(text.replaceAll('\r\n', '\n').trim()).digest('hex');
 export const sessionPath = (key: string) => `.adlc/sessions/${key}.md`;
 export function readSession(text: string): Document {
-  const m = text.replaceAll('\r\n', '\n').match(/^---\n([\s\S]*?)\n---\n([\s\S]*)$/);
-  return { meta: sessionSchema.parse(m ? parse(m[1]!) : null), body: m?.[2] ?? '' };
+  const { header, body } = splitDoc(text);
+  return { meta: sessionSchema.parse(parse(header)), body };
 }
 export function serialize(meta: unknown, body: string) {
   return `---\n${stringify(meta, { lineWidth: 0 })}---\n${body.replaceAll('\r\n', '\n').trim()}\n`;
 }
 export async function identity(git: Git) {
+  if (git.identity) return git.identity;
   const r = await git.run(['config', '--get', 'adlc.id']);
-  if (r.code === 0 && r.stdout.trim()) return r.stdout.trim();
+  if (r.code === 0 && r.stdout.trim()) return (git.identity = r.stdout.trim());
   const machine = await git.run(['config', '--get', 'adlc.machine']);
   const id = `${machine.stdout.trim() || process.env.COMPUTERNAME || 'local'}/${randomBytes(2).toString('hex')}`;
   await git.exec(['config', 'adlc.id', id]);
-  return id;
+  return (git.identity = id);
 }
 export async function loadSession(git: Git, key: string, ref = `adlc/${key}`) {
-  const tip = await git.tip(ref);
+  const tip = /^[a-f0-9]{40,64}$/.test(ref) ? ref : await git.tip(ref);
   const text = tip ? await git.show(tip, sessionPath(key)) : null;
-  requireThat(text, 'session.missing', `No session ${key}`, `adlc start ${key}`);
-  const doc = readSession(text);
-  requireThat(
-    doc.meta.key === key,
-    'session.key',
-    'Session key differs from path',
-    `adlc status ${key}`,
-    2,
-  );
+  requireThat(tip, 'session.missing', `No session ${key}`, `adlc start ${key}`);
+  let doc;
+  try {
+    doc = readSession(text ?? '');
+    if (doc.meta.key !== key) throw new Error('Session key differs from path');
+  } catch (error) {
+    throw new Refusal(
+      2,
+      'session.invalid',
+      (error as Error).message,
+      `git log -p adlc/${key} -- ${sessionPath(key)}`,
+    );
+  }
   return { ...doc, tip: tip! };
 }
 export async function writeSession(git: Git, doc: Document, human = false) {
@@ -119,7 +134,7 @@ export async function writeSession(git: Git, doc: Document, human = false) {
     ref = `adlc/${s.key}`,
     path = sessionPath(s.key);
   return lock(git, s.key, async () => {
-    const tip = await git.tip(human ? `origin/${ref}` : ref);
+    const tip = human ? await git.exec(['rev-parse', '--verify', ref]) : await git.tip(ref);
     requireThat(tip, 'session.missing', 'Missing session ref', `adlc status ${s.key}`, 5);
     requireThat(
       !doc.tip || doc.tip === tip,
@@ -129,6 +144,7 @@ export async function writeSession(git: Git, doc: Document, human = false) {
       5,
     );
     const previous = await loadSession(git, s.key, tip);
+    if (!human) doc.body = putSection(doc.body, 'Answers', section(previous.body, 'Answers'));
     await git.guardFile(ref, path);
     requireThat(
       human ||
@@ -137,14 +153,6 @@ export async function writeSession(git: Git, doc: Document, human = false) {
       'claim.lost',
       'Claim held elsewhere',
       `adlc status ${s.key}`,
-      5,
-    );
-    const local = await git.tip(ref);
-    requireThat(
-      local === tip,
-      'session.moved',
-      'Session changed during command',
-      `adlc next ${s.key}`,
       5,
     );
     const sha = await git.commitFile(
@@ -182,8 +190,20 @@ export async function writeSession(git: Git, doc: Document, human = false) {
   });
 }
 
-export async function readInput(path: string) {
-  if (path !== '-') return readFile(resolve(path), 'utf8');
+export async function readInput(path: string, stage = '', key = '') {
+  if (path !== '-') {
+    try {
+      return await readFile(resolve(path), 'utf8');
+    } catch (error) {
+      throw new Refusal(
+        2,
+        `${stage}.input`,
+        (error as Error).message,
+        `adlc advance ${key} --input -`,
+        examples[stage] ?? 'Use a readable input file',
+      );
+    }
+  }
   let value = '';
   for await (const chunk of process.stdin) value += chunk;
   return value;

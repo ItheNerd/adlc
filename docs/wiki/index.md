@@ -20,6 +20,10 @@ Historical record of the effort to build the ADLC software factory. Every claim 
 - [DESIGN.next.md](../design/DESIGN.next.md): the round-4 revision (baseline B1–B32 all MET, §16 extension points), 2026-11-11; the director swaps it in for DESIGN.md after M1.
 - [Wayfinder map](../wayfinder/map.md): synthetic decision trail, 2026-11-11, with 42 closed tickets (council stood in for the human; 31–42 from round 4).
 
+## Process
+
+- [Build loop](process/build-loop.md), 2026-11-11: director and three-provider council, M0–M1 with two cross-model reviews, and the build → independent review (correctness, design, mutation) → fix → commit loop adopted for M2–M6.
+
 ## Sources (not wiki pages; cited, never edited)
 
 - [docs/research/](../research/): reviews of super-board, symphony-forge, sdlc-loop, the tooling landscape, and Sol's comparative report.

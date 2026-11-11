@@ -1,4 +1,4 @@
-import { mkdir } from 'node:fs/promises';
+import { mkdir, readdir } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { requireThat, putSection } from './contracts.js';
 import { worktreePath, type Config } from './config.js';
@@ -89,6 +89,33 @@ export async function start(
       `adlc next ${key}`,
       5,
     );
+    const path = worktreePath(config, key, git.root);
+    requireThat(
+      !(
+        await readdir(path).catch((e: NodeJS.ErrnoException) => {
+          requireThat(e.code === 'ENOENT', 'start.worktree', e.message, `adlc status ${key}`);
+          return [];
+        })
+      ).length,
+      'start.worktree',
+      'Worktree path is occupied; preserve its contents and choose another env.root',
+      `git diff origin/${git.branch} -- adlc.yaml`,
+    );
+    await mkdir(dirname(path), { recursive: true });
+    const tracker = new MarkdownTracker(git, config);
+    let live = 0;
+    for (const ref of git.refs.keys())
+      if (/^origin\/adlc\/t-[1-9]\d*$/.test(ref)) {
+        const key = ref.split('/').at(-1)!;
+        const session = await loadSession(git, key, ref);
+        if (!['done', 'dropped'].includes(session.meta.state) && !(await tracker.done(key))) live++;
+      }
+    requireThat(
+      live < config.concurrency.max_live_sessions,
+      'start.cap',
+      'Live session cap reached',
+      'adlc status',
+    );
     const base = (await git.tip(`origin/${git.branch}`))!,
       holder = await identity(git);
     const doc: Document = {
@@ -112,7 +139,6 @@ export async function start(
       },
       body: putSection('', 'Brief', ''),
     };
-    const path = worktreePath(config, key, git.root);
     const sha = await git.commitFile(base, sessionPath(key), serialize(doc.meta, doc.body), key, 1);
     const result = await git.push(sha, ref, true);
     requireThat(
@@ -123,8 +149,50 @@ export async function start(
       7,
     );
     await git.update(ref, sha);
-    await mkdir(dirname(path), { recursive: true });
-    await git.exec(['worktree', 'add', path, ref]);
+    const added = await git.run(['worktree', 'add', path, ref]);
+    requireThat(
+      added.code === 0,
+      'start.worktree-add',
+      added.stderr,
+      `git worktree add "${path}" ${ref}`,
+      7,
+    );
     return { ...doc.meta, worktree: path };
   });
+}
+
+export async function snapshot(git: Git, tracker: string) {
+  const refs = await git.exec(['for-each-ref', '--format=%(refname:short) %(objectname)']);
+  for (const row of refs.split('\n').filter(Boolean)) {
+    const [ref, sha] = row.split(' ');
+    git.refs.set(ref!, sha!);
+  }
+  git.refsLoaded = true;
+  const files = git.refs.has(`origin/${tracker}`)
+    ? await git.files(`origin/${tracker}`, 'tickets/')
+    : [];
+  const keys = files.filter((p) => /^tickets\/t-[1-9]\d*\.md$/.test(p)).map((p) => p.slice(8, -3));
+  const objects = new Set(files.map((p) => `${git.refs.get(`origin/${tracker}`)}:${p}`));
+  for (const key of keys)
+    for (const ref of [`adlc/${key}`, `origin/adlc/${key}`, `origin/${git.branch}`]) {
+      if (git.refs.has(ref)) objects.add(`${git.refs.get(ref)}:.adlc/sessions/${key}.md`);
+    }
+  if (!objects.size) return;
+  const result = await git.run(['cat-file', '--batch'], {
+    input: [...objects].join('\n') + '\n',
+  });
+  requireThat(result.code === 0, 'git.failed', result.stderr, 'git status', 7);
+  const bytes = Buffer.from(result.stdout);
+  let offset = 0;
+  for (const object of objects) {
+    const end = bytes.indexOf(10, offset),
+      header = bytes.subarray(offset, end).toString();
+    offset = end + 1;
+    if (header.endsWith(' missing')) git.objects.set(object, null);
+    else {
+      const size = Number(header.split(' ')[2]);
+      git.objects.set(object, bytes.subarray(offset, offset + size).toString());
+      offset += size + 1;
+    }
+  }
 }

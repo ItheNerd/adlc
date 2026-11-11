@@ -9,6 +9,7 @@ Keep one chat per session. Read the card and its context paths.
 Dispatch the packet's role, model, effort and slot in the agent host.
 Use `builtin` instructions when the slot has no external skill.
 Submit the card's YAML contract through `adlc advance <key> --input <file|->`.
+Keep input files outside the worktree so proof runs on a clean tree.
 Run only configured named checks through `adlc proof <key> [check…]`.
 Follow `next.cmd` after every result until exit 4 or terminal state.
 

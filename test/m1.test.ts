@@ -41,7 +41,19 @@ test.concurrent.each([
   const result = await r.run(name === 'gate' ? ['start', 't-2'] : args, at, env);
   expect(result.code).toBe(code);
   expect(result.ok).toBe(false);
-  expect(result.next.cmd.length).toBeGreaterThan(0);
+  const expected = {
+    usage: ['usage', 'adlc --help'],
+    gate: ['start.unsized', 'adlc ticket edit t-2 --size xs'],
+    human: [null, 'adlc approve t-1 -m "<answer>"'],
+    conflict: ['start.exists', 'adlc next t-1'],
+    external: ['proof.unavailable', 'adlc proof t-1 missing-tool'],
+    policy: ['approve.human', 'adlc next t-1'],
+  } as const;
+  const [id, cmd] = expected[name as keyof typeof expected];
+  if (id) expect(result.problems[0].id).toBe(id);
+  expect(result.next.cmd).toBe(cmd);
+  if (name === 'conflict' || name === 'policy')
+    expect((await r.run(['next', 't-1'], at)).ok).toBe(true);
 });
 test.concurrent('brief-hash.edit-stops-session', async () => {
   const r = await repo(),
@@ -199,6 +211,15 @@ test.concurrent('brief.ml-needs-H', async () => {
   expect(
     (await r.submit('t-1', { brief: briefText.replace('Size: xs', 'Size: m') }, at)).code,
   ).toBe(3);
+  await r.run(['wait', 't-1', '--reason', 'reserved', '-q', 'Intent?'], at);
+  await r.run(['approve', 't-1', '-m', 'Build offline greeting'], at);
+  const allowed = await r.submit(
+    't-1',
+    { brief: briefText.replace('Size: xs', 'Size: m') + '\nInterview: H1' },
+    at,
+  );
+  expect(allowed.code).toBe(4);
+  expect(allowed.problems[0].id).toBe('approve-brief');
 });
 test.concurrent('plan.ac-uncovered-refused', async () => {
   const r = await repo(),
@@ -207,7 +228,10 @@ test.concurrent('plan.ac-uncovered-refused', async () => {
   await mkdir(dir, { recursive: true });
   await writeFile(join(dir, 'tasks.md'), '- [ ] T1 Work [AC2] (check: unit)\n');
   await r.commit(at);
-  expect((await r.submit('t-1', { scope: ['src/**'] }, at)).code).toBe(2);
+  const result = await r.submit('t-1', { scope: ['src/**'] }, at);
+  expect(result.code).toBe(2);
+  expect(result.problems[0].id).toBe('plan.input');
+  expect(result.problems[0].msg).toBe('Every AC needs a task');
 });
 test.concurrent('scope.root-glob-refused', async () => {
   const r = await repo(),
@@ -254,13 +278,12 @@ test.concurrent('gate.change-empty-diff-refused', async () => {
 test.concurrent('rounds.monotonic-across-regress', async () => {
   const r = await repo(),
     at = await toStage(r, 'build');
-  await r.session(at, (doc) => {
-    doc.meta.rounds.plan = 1;
-  });
   await r.run(['regress', 't-1', 'build', '--kind', 'narrow', '--reason', 'repair'], at);
+  await r.run(['regress', 't-1', 'build', '--kind', 'narrow', '--reason', 'second repair'], at);
+  const before = (await r.session(at)).meta.rounds;
   await r.run(['regress', 't-1', 'plan', '--kind', 'material', '--reason', 'replan'], at);
-  expect((await r.session(at)).meta.rounds.repair).toBe(1);
-  expect((await r.session(at)).meta.rounds.plan).toBe(1);
+  expect(before.repair).toBe(2);
+  expect((await r.session(at)).meta.rounds).toEqual(before);
 });
 test.concurrent('regress.material-clears-later-gates', async () => {
   const r = await repo(),

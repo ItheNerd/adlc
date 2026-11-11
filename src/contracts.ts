@@ -45,26 +45,25 @@ export function requireThat(
 ): asserts ok {
   if (!ok) throw new Refusal(code, id, msg, cmd);
 }
-const sectionNames = [
-  'Brief',
-  'Evidence',
-  'Decisions',
-  'Answers',
-  'Plan',
-  'Handoff',
-  'Result',
-] as const;
+const sectionNames = ['Brief', 'Evidence', 'Decisions', 'Answers', 'Plan', 'Handoff', 'Result'];
+export function splitDoc(text: string) {
+  const m = text.replaceAll('\r\n', '\n').match(/^---\n([\s\S]*?)\n---\n([\s\S]*)$/);
+  return { header: m?.[1] ?? '', body: m?.[2] ?? '' };
+}
 export function section(body: string, name: string): string {
-  return (
-    body
-      .match(new RegExp(`^## ${name}[^\\n]*\\n([\\s\\S]*?)(?=^## |$(?![\\s\\S]))`, 'm'))?.[1]
-      .trim() ?? ''
-  );
+  const matches = [
+    ...body.matchAll(new RegExp(`^## ${name}\\n([\\s\\S]*?)(?=^## |$(?![\\s\\S]))`, 'gm')),
+  ];
+  if (matches.length > 1) throw new Error(`Duplicate ${name} section`);
+  return matches[0]?.[1]?.trim() ?? '';
 }
 export function putSection(body: string, name: string, value: string): string {
-  return sectionNames
-    .map((n) => `## ${n}\n${n === name ? value.trim() : section(body, n)}\n`)
-    .join('\n');
+  if (/^#{1,6}(?:\s|$)/m.test(value)) throw new Error('Section text cannot contain headings');
+  if (!body.trim()) body = sectionNames.map((n) => `## ${n}\n\n`).join('');
+  section(body, name);
+  const pattern = new RegExp(`^## ${name}\\n[\\s\\S]*?(?=^## |$(?![\\s\\S]))`, 'm');
+  if (!pattern.test(body)) return `${body.trimEnd()}\n\n## ${name}\n${value.trim()}\n`;
+  return body.replace(pattern, () => `## ${name}\n${value.trim()}\n\n`);
 }
 export function brief(text: string) {
   const ac = [...text.matchAll(/^\s*AC(\d+)\s*[:.)-]\s*(.+)$/gm)];
@@ -178,10 +177,14 @@ export const budgets: Record<string, [number, number]> = {
   m: [30, 2000],
   l: [Infinity, Infinity],
 };
+const sectionText = z
+  .string()
+  .min(1)
+  .refine((s) => !/^#{1,6}(?:\s|$)/m.test(s), 'Section text cannot contain headings');
 export const inputSchemas = {
-  'office-hours': z.strictObject({ brief: z.string().min(1) }),
-  gather: z.strictObject({ evidence: z.string().min(1) }),
-  grill: z.strictObject({ decisions: z.string().min(1) }),
+  'office-hours': z.strictObject({ brief: sectionText }),
+  gather: z.strictObject({ evidence: sectionText }),
+  grill: z.strictObject({ decisions: sectionText }),
   plan: z.strictObject({ scope: z.array(z.string()).min(1) }),
 };
 export const examples: Record<string, string> = {
@@ -193,20 +196,29 @@ export const examples: Record<string, string> = {
 };
 
 export const commands = {
-  ticket: 'new "<title>" | edit <key> [--title --kind --size --priority --blocked-by --body]',
-  start: '<key> [--human plan,verify]',
-  next: '[key] [--card] [--role explorer|builder|reviewer]',
-  advance: '<key> [--input <file|->]',
-  regress: '<key> <stage> --kind narrow|material --reason "…"',
-  proof: '<key> [check…]',
-  wait: '<key> --reason reserved|irreversible|credentials|external -q "…"',
-  approve: '<key> [-m "…"] [--no] (human-only)',
-  status: '[key] [--ready] [--human]',
+  ticket: [
+    'new "<title>" | edit <key> [--title --kind --size --priority --blocked-by --body]',
+    'Create or edit a ticket',
+  ],
+  start: ['<key> [--human plan,verify]', 'Claim a ticket and create its worktree'],
+  next: ['[key] [--card] [--role explorer|builder|reviewer]', 'Show the next action or stage card'],
+  advance: ['<key> [--input <file|->]', 'Validate the current gate and advance'],
+  regress: [
+    '<key> <stage> --kind narrow|material --reason "…"',
+    'Return to an earlier stage for repair',
+  ],
+  proof: ['<key> [check…]', 'Run configured checks and record proof'],
+  wait: [
+    '<key> --reason reserved|irreversible|credentials|external -q "…"',
+    'Stop for human answers',
+  ],
+  approve: ['<key> [-m "…"] [--no] (human-only)', 'Answer or approve a human stop'],
+  status: ['[key] [--ready] [--human]', 'List tickets and session state'],
 };
 export const usage =
-  'Usage: adlc <command> [--json] [-C <path>]\n\n' +
+  'Usage: adlc <command> [--json] [-C <path>]\n\n  Command / arguments                                            Purpose\n' +
   Object.entries(commands)
-    .map(([name, synopsis]) => `  ${name} ${synopsis}`)
+    .map(([name, [synopsis, purpose]]) => `  ${`${name} ${synopsis}`.padEnd(100)} ${purpose}`)
     .join('\n');
 export const options = {
   json: { type: 'boolean' },
@@ -230,3 +242,19 @@ export const options = {
   m: { type: 'string', multiple: true },
   no: { type: 'boolean' },
 } as const;
+
+export function human(value: unknown): string {
+  if (typeof value === 'string') return value;
+  if (!value || typeof value !== 'object') return usage;
+  const d = value as Record<string, unknown>;
+  if (Array.isArray(d.rows)) return d.rows.map(human).join('\n') || 'No matching tickets';
+  if (d.rows && typeof d.rows === 'object')
+    return Object.entries(d.rows)
+      .map(
+        ([name, row]) => `${name}: ${(row as { exit: number }).exit === 0 ? 'passed' : 'failed'}`,
+      )
+      .join('\n');
+  const wait = d.wait as { reason: string } | undefined;
+  const summary = [d.key, d.stage, d.state, wait?.reason, d.title].filter(Boolean).join(' ');
+  return d.state === 'invalid' ? `${summary}\n  NEXT: ${(d.next as { cmd: string }).cmd}` : summary;
+}

@@ -8,12 +8,14 @@ export function proc(
     timeoutMs = 600_000,
     tailChars = 65_536,
     onOutput,
+    input,
   }: {
     cwd?: string;
     env?: NodeJS.ProcessEnv;
     timeoutMs?: number;
     tailChars?: number;
     onOutput?: (chunk: string) => void;
+    input?: string;
   } = {},
 ): Promise<{
   code: number | null;
@@ -28,8 +30,9 @@ export function proc(
       env: { ...process.env, ...env },
       shell: false,
       windowsHide: true,
-      stdio: ['ignore', 'pipe', 'pipe'],
+      stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'],
     });
+    if (input !== undefined) child.stdin!.end(input);
     let stdout = '';
     let stderr = '';
     let timedOut = false;
@@ -43,7 +46,17 @@ export function proc(
     });
     const timer = setTimeout(() => {
       timedOut = true;
-      child.kill();
+      if (process.platform === 'win32' && child.pid) {
+        spawn('taskkill', ['/pid', String(child.pid), '/T', '/F'], {
+          windowsHide: true,
+          stdio: 'ignore',
+        });
+      } else child.kill('SIGKILL');
+      // A descendant can retain the pipes after its parent exits.
+      setTimeout(() => {
+        child.stdout?.destroy();
+        child.stderr?.destroy();
+      }, 1000).unref();
     }, timeoutMs);
     timer.unref();
     child.on('error', (error) => {

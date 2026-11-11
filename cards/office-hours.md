@@ -6,7 +6,13 @@ xs/s: draft from the ticket. m/l: batch a reserved human interview first.
 Submit YAML with a Brief string containing these fields:
 
 ```yaml
-brief: "Problem: Missing greeting\nOutcome: Print greeting\nNon-goals: Networking\nAC1: `src/hello.ts` prints `hello`\nSize: xs\nDisposition: proceed"
+brief: |
+  Problem: Missing greeting
+  Outcome: Print greeting
+  Non-goals: Networking
+  AC1: `src/hello.ts` prints `hello`
+  Size: xs
+  Disposition: proceed
 # For m/l, cite a recorded H1 answer in the Brief.
 # Disposition: proceed, defer or cancel.
 ```

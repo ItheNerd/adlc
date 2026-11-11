@@ -1,10 +1,16 @@
-import { mkdtemp, readFile, rm, writeFile, realpath, mkdir, open, unlink } from 'node:fs/promises';
+import * as fs from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { randomBytes } from 'node:crypto';
-import { requireThat } from './contracts.js';
+import { Refusal, requireThat } from './contracts.js';
 import { proc } from './proc.js';
 
 export class Git {
+  refs = new Map<string, string>();
+  objects = new Map<string, string | null>();
+  trees = new Map<string, string[]>();
+  refsLoaded = false;
+  worktrees?: Promise<string>;
+  identity?: string;
   root: string;
   common: string;
   branch: string;
@@ -13,37 +19,48 @@ export class Git {
     this.common = common;
     this.branch = branch;
   }
-  async run(args: string[], options: { env?: NodeJS.ProcessEnv; cwd?: string } = {}) {
+  async run(
+    args: string[],
+    options: { env?: NodeJS.ProcessEnv; cwd?: string; input?: string } = {},
+  ) {
     return proc(['git', ...args], {
       cwd: options.cwd ?? this.root,
       env: options.env,
       tailChars: 16_000_000,
+      input: options.input,
     });
   }
   async exec(args: string[], env?: NodeJS.ProcessEnv) {
     const r = await this.run(args, { env });
     if (r.code !== 0)
-      throw Object.assign(new Error(`git ${args[0]}: ${r.stderr.trim()}`), {
-        code: 7,
-        cmd: 'git status',
-      });
+      throw new Refusal(7, 'git.failed', `git ${args[0]}: ${r.stderr.trim()}`, 'git status');
     return r.stdout.trimEnd();
   }
   async tip(ref: string) {
+    if (this.refs.has(ref)) return this.refs.get(ref)!;
+    if (this.refsLoaded && ref !== 'HEAD' && !/^[a-f0-9]{40,64}$/.test(ref)) return null;
     const r = await this.run(['rev-parse', '--verify', ref]);
     return r.code === 0 ? r.stdout.trim() : null;
   }
   async show(ref: string, path: string) {
+    if (this.refsLoaded && ref !== 'HEAD' && !/^[a-f0-9]{40,64}$/.test(ref) && !this.refs.has(ref))
+      return null;
+    const object = `${this.refs.get(ref) ?? ref}:${path}`;
+    if (this.objects.has(object)) return this.objects.get(object)!;
     const r = await this.run(['show', `${ref}:${path}`]);
     return r.code === 0 ? r.stdout : null;
   }
   async files(ref: string, path = '') {
-    return (await this.exec(['ls-tree', '-r', '--name-only', ref, '--', path]))
+    const key = `${ref}:${path}`;
+    if (this.trees.has(key)) return this.trees.get(key)!;
+    const files = (await this.exec(['ls-tree', '-r', '--name-only', ref, '--', path]))
       .split('\n')
       .filter(Boolean);
+    this.trees.set(key, files);
+    return files;
   }
-  async diff(from: string, to = 'HEAD') {
-    return (await this.exec(['diff', '--name-only', '-z', `${from}..${to}`]))
+  async diff(from: string, to = 'HEAD', range = '...') {
+    return (await this.exec(['diff', '--no-renames', '--name-only', '-z', `${from}${range}${to}`]))
       .split('\0')
       .filter(Boolean);
   }
@@ -51,6 +68,10 @@ export class Git {
     return !(await this.exec(['status', '--porcelain']));
   }
   async fetch() {
+    this.refs.clear();
+    this.objects.clear();
+    this.trees.clear();
+    this.refsLoaded = false;
     return (await this.run(['fetch', 'origin', '+refs/heads/*:refs/remotes/origin/*'])).code === 0;
   }
   async push(sha: string, ref: string, absent = false) {
@@ -62,7 +83,8 @@ export class Git {
     return (await this.run(['merge-base', '--is-ancestor', a, b])).code === 0;
   }
   async worktree(ref: string) {
-    const entries = (await this.exec(['worktree', 'list', '--porcelain'])).split('\n\n');
+    this.worktrees ??= this.exec(['worktree', 'list', '--porcelain']);
+    const entries = (await this.worktrees).split('\n\n');
     const path = entries
       .find(
         (e) => e.includes(`branch refs/heads/${ref}\n`) || e.endsWith(`branch refs/heads/${ref}`),
@@ -71,38 +93,56 @@ export class Git {
     return path ? resolve(path) : null;
   }
   async commitFile(
-    tip: string,
+    tip: string | null,
     path: string,
     contents: string,
     key: string,
     epoch: number,
     human = false,
   ) {
-    const temp = await mkdtemp(join(this.common, 'adlc-index-'));
+    const temp = await fs.mkdtemp(join(this.common, 'adlc-index-'));
     const env = { GIT_INDEX_FILE: join(temp, 'index') };
     try {
-      await writeFile(join(temp, 'file'), contents);
-      await this.exec(['read-tree', tip], env);
+      await fs.writeFile(join(temp, 'file'), contents);
+      await this.exec(tip ? ['read-tree', tip] : ['read-tree', '--empty'], env);
       const blob = await this.exec(['hash-object', '-w', join(temp, 'file')]);
       await this.exec(['update-index', '--add', '--cacheinfo', '100644', blob, path], env);
       const tree = await this.exec(['write-tree'], env);
-      await writeFile(
+      await fs.writeFile(
         join(temp, 'message'),
         `adlc: ${key}\n\nAdlc-Key: ${key}\nAdlc-Epoch: ${epoch}\nAdlc-By: ${human ? 'human' : 'cli'}\n`,
       );
-      return await this.exec(['commit-tree', tree, '-p', tip, '-F', join(temp, 'message')], env);
+      return await this.exec(
+        ['commit-tree', tree, ...(tip ? ['-p', tip] : []), '-F', join(temp, 'message')],
+        env,
+      );
     } finally {
-      await rm(temp, { recursive: true, force: true });
+      await fs.rm(temp, { recursive: true, force: true });
     }
   }
   async update(ref: string, sha: string, old?: string) {
-    await this.exec(['update-ref', `refs/heads/${ref}`, sha, ...(old ? [old] : [])]);
+    const result = await this.run(['update-ref', `refs/heads/${ref}`, sha, ...(old ? [old] : [])]);
+    const conflict = /but expected|reference already exists/.test(result.stderr);
+    requireThat(
+      result.code === 0,
+      conflict ? 'session.moved' : 'git.failed',
+      result.stderr,
+      `adlc next ${ref.replace('adlc/', '')}`,
+      conflict ? 5 : 7,
+    );
+    this.refs.set(ref, sha);
   }
   async refresh(ref: string, path: string) {
     const cwd = await this.worktree(ref);
     if (cwd) {
       const r = await this.run(['checkout', ref, '--', path], { cwd });
-      if (r.code !== 0) throw new Error(r.stderr);
+      requireThat(
+        r.code === 0,
+        'session.refresh',
+        r.stderr,
+        `git restore --source=${ref} -- ${path}`,
+        7,
+      );
     }
   }
   async guardFile(ref: string, path: string) {
@@ -119,16 +159,17 @@ export class Git {
   }
 }
 export async function repository(cwd: string) {
-  const root = await proc(['git', 'rev-parse', '--show-toplevel'], { cwd });
+  const location = await proc(
+    ['git', 'rev-parse', '--show-toplevel', '--path-format=absolute', '--git-common-dir'],
+    { cwd },
+  );
   requireThat(
-    root.code === 0,
+    location.code === 0,
     'git.repository',
     'Run inside a git repository with origin',
     'git status',
   );
-  const common = await proc(['git', 'rev-parse', '--path-format=absolute', '--git-common-dir'], {
-    cwd,
-  });
+  const [root, common] = location.stdout.trim().split('\n');
   const head = await proc(['git', 'symbolic-ref', '--short', 'refs/remotes/origin/HEAD'], { cwd });
   let branch = head.stdout.trim().replace(/^origin\//, '');
   if (head.code !== 0) {
@@ -142,51 +183,57 @@ export async function repository(cwd: string) {
     'git remote set-head origin -a',
     7,
   );
-  return new Git(resolve(root.stdout.trim()), await realpath(common.stdout.trim()), branch);
+  return new Git(resolve(root!), await fs.realpath(common!), branch);
 }
 
 export async function lock<T>(git: Git, key: string, action: () => Promise<T>): Promise<T> {
   const dir = join(git.common, 'adlc', 'lock');
-  await mkdir(dir, { recursive: true });
+  await fs.mkdir(dir, { recursive: true });
   const path = join(dir, key),
     token = `${process.pid} ${randomBytes(8).toString('hex')}`;
   const end = Date.now() + 30_000;
-  for (;;) {
-    try {
-      const file = await open(path, 'wx');
-      await file.writeFile(token);
-      await file.close();
-      break;
-    } catch (e) {
-      if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e;
-      const old = await readFile(path, 'utf8').catch(() => '');
-      const pid = Number(old.split(' ')[0]);
-      let dead = false;
-      if (pid > 0) {
-        try {
-          process.kill(pid, 0);
-        } catch (error) {
-          dead = (error as NodeJS.ErrnoException).code === 'ESRCH';
+  const candidate = join(dir, `${key}.${randomBytes(8).toString('hex')}`);
+  await fs.writeFile(candidate, token);
+  try {
+    for (;;) {
+      try {
+        await fs.link(candidate, path);
+        break;
+      } catch (e) {
+        if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e;
+        const old = await fs.readFile(path, 'utf8').catch(() => '');
+        const pid = Number(old.split(' ')[0]);
+        let dead =
+          !old &&
+          Date.now() - (await fs.stat(path).catch(() => ({ mtimeMs: Date.now() }))).mtimeMs > 3000;
+        if (pid > 0) {
+          try {
+            process.kill(pid, 0);
+          } catch (error) {
+            dead = (error as NodeJS.ErrnoException).code === 'ESRCH';
+          }
         }
+        if (dead) {
+          if ((await fs.readFile(path, 'utf8').catch(() => '')) === old)
+            await fs.unlink(path).catch(() => {});
+          continue;
+        }
+        requireThat(
+          Date.now() < end,
+          'lock.held',
+          `Lock held: ${path}`,
+          `adlc status${key === 'tickets' ? '' : ` ${key}`}`,
+          5,
+        );
+        await new Promise((resolve) => setTimeout(resolve, 100));
       }
-      if (dead) {
-        if ((await readFile(path, 'utf8').catch(() => '')) === old)
-          await unlink(path).catch(() => {});
-        continue;
-      }
-      requireThat(
-        Date.now() < end,
-        'lock.held',
-        `Lock held: ${path}`,
-        `adlc status${key === 'tickets' ? '' : ` ${key}`}`,
-        5,
-      );
-      await new Promise((resolve) => setTimeout(resolve, 100));
     }
+  } finally {
+    await fs.unlink(candidate);
   }
   try {
     return await action();
   } finally {
-    if ((await readFile(path, 'utf8').catch(() => '')) === token) await unlink(path);
+    if ((await fs.readFile(path, 'utf8').catch(() => '')) === token) await fs.unlink(path);
   }
 }

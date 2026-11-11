@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { parse } from 'yaml';
 import { basename, resolve } from 'node:path';
 import type { Git } from './git.js';
+import { Refusal, requireThat } from './contracts.js';
 
 const strings = z.array(z.string());
 const argv = z.array(z.string().min(1));
@@ -92,8 +93,15 @@ export const configSchema = z
     if (c.verify.rules.some((r) => !c.verify.profiles[r.profile]))
       bad('Rule names unknown profile');
     if (
-      [...JSON.stringify(c).matchAll(/\{([^{}]+)\}/g)].some(
-        (m) => !m[1]!.includes('"') && !['key', 'repo', 'base'].includes(m[1]!),
+      [
+        c.plan.tasks,
+        c.env.root,
+        ...c.plan.validate,
+        ...Object.values(c.verify.checks).flatMap((check) => check.run),
+      ].some((value) =>
+        [...value.matchAll(/\{([A-Za-z_]\w*)\}/g)].some(
+          (m) => !['key', 'repo', 'base'].includes(m[1]!),
+        ),
       )
     )
       bad('Unknown template');
@@ -116,23 +124,32 @@ export async function loadConfig(git: Git, version: string, packageName: string)
   const stale = !(await git.fetch());
   const text = await git.show(`origin/${git.branch}`, 'adlc.yaml');
   if (!text)
-    throw Object.assign(new Error('origin default branch needs adlc.yaml'), {
-      code: 3,
-      id: 'config.missing',
-      cmd: 'git push origin HEAD',
-    });
-  const config = configSchema.parse(parse(text));
-  if (config.requires !== version)
-    throw Object.assign(new Error(`Requires adlc ${config.requires}`), {
-      code: 7,
-      id: 'version.mismatch',
-      cmd: `npm i -g ${packageName}@${config.requires}`,
-    });
+    throw new Refusal(
+      3,
+      'config.missing',
+      'origin default branch needs adlc.yaml',
+      'git push origin HEAD',
+    );
+  const raw = parse(text),
+    required = configSchema.shape.requires.parse(raw?.requires);
+  if (required !== version)
+    throw new Refusal(
+      7,
+      'version.mismatch',
+      `Requires adlc ${required}`,
+      `npm i -g ${packageName}@${required}`,
+    );
+  const config = configSchema.parse(raw);
   return { config, stale };
 }
 export function worktreePath(config: Config, key: string, root: string) {
   const path = resolve(root, template(config.env.root, key, root));
-  if (path === root || path.startsWith(root + '/') || path.startsWith(root + '\\'))
-    throw new Error('env.root must resolve outside the repository');
+  requireThat(
+    !(path === root || path.startsWith(root + '/') || path.startsWith(root + '\\')),
+    'config.env-root',
+    'env.root must resolve outside the repository; edit and publish adlc.yaml',
+    'git diff -- adlc.yaml',
+    2,
+  );
   return path;
 }

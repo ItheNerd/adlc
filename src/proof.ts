@@ -2,13 +2,13 @@ import { mkdir } from 'node:fs/promises';
 import { createWriteStream } from 'node:fs';
 import { finished } from 'node:stream/promises';
 import { join } from 'node:path';
-import { inScope, product, requireThat } from './contracts.js';
+import { inScope, product, requireThat, Refusal } from './contracts.js';
 import { template, type Config } from './config.js';
 import type { Git } from './git.js';
 import { proc } from './proc.js';
 import { now, writeSession, type Document, type Session } from './session.js';
 
-export async function selected(git: Git, config: Config, doc: Document) {
+async function selected(git: Git, config: Config, doc: Document) {
   const paths = (await git.diff(doc.meta.base.sha)).filter((p) => !p.startsWith('.adlc/'));
   const profiles = new Set(
     paths
@@ -38,7 +38,7 @@ export async function fresh(
     !row ||
     row.exit !== 0 ||
     !(await git.tip(row.sha)) ||
-    product(await git.diff(row.sha)).length
+    product(await git.diff(row.sha, 'HEAD', '..')).length
   )
     return false;
   const labels = config.machines[row.machine]?.labels ?? [];
@@ -75,7 +75,7 @@ export async function runProof(git: Git, config: Config, doc: Document, requeste
     cwd === git.root,
     'proof.cwd',
     'Run proof from the session worktree',
-    `adlc next ${key}`,
+    cwd ? `cd "${cwd}"` : `git worktree add "${git.root}/../${key}" adlc/${key}`,
   );
   const head = (await git.tip('HEAD'))!,
     clean = await git.clean(),
@@ -105,6 +105,13 @@ export async function runProof(git: Git, config: Config, doc: Document, requeste
         const r = await proc(argv, { cwd, timeoutMs: check.timeout * 1000, onOutput });
         exit = r.timedOut ? 1 : (r.code ?? 1);
       } else onOutput('env ready failed\n');
+    } catch (error) {
+      throw new Refusal(
+        7,
+        'proof.unavailable',
+        (error as Error).message,
+        `adlc proof ${key} ${name}`,
+      );
     } finally {
       log.end();
       await finished(log);

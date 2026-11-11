@@ -5,30 +5,21 @@ import { z } from 'zod';
 import pkg from '../package.json' with { type: 'json' };
 import { repository } from './git.js';
 import { loadConfig } from './config.js';
-import { keySchema, requireThat, commands, options, usage } from './contracts.js';
+import { keySchema, requireThat, commands, options, usage, human } from './contracts.js';
 import { MarkdownTracker } from './tracker/markdown.js';
-import { start, sync } from './claim.js';
-import {
-  advance,
-  approve,
-  card,
-  integrity,
-  next,
-  regress,
-  waitForHuman,
-  triage,
-} from './stages.js';
+import { start, sync, snapshot } from './claim.js';
+import { advance, approve, integrity, next, regress, waitForHuman } from './stages.js';
 import { readInput as text } from './session.js';
 import { runProof } from './proof.js';
-import { status, warnings } from './status.js';
+import { status, warnings, card, triage } from './status.js';
 
-let json = process.argv.includes('--json');
+let json = false;
 let data: unknown = null;
 function emit(code: number, nextAction: { cmd: string; why: string }, problems: unknown[] = []) {
   console.log(
     json
       ? JSON.stringify({ ok: code === 0, code, data, next: nextAction, problems })
-      : `${typeof data === 'string' ? data : JSON.stringify(data, null, 2)}\nNEXT: ${nextAction.cmd}  # ${nextAction.why}`,
+      : `${human(data)}\nNEXT: ${nextAction.cmd}  # ${nextAction.why}`,
   );
   process.exitCode = code;
 }
@@ -36,11 +27,14 @@ async function main() {
   // --human is boolean only on status; start takes the named gate list.
   const argv = process.argv.slice(2),
     statusHuman = argv.includes('status') && argv.includes('--human');
-  const { values: v, positionals: p } = parseArgs({
+  const parseOptions = {
     args: statusHuman ? argv.filter((a) => a !== '--human') : argv,
     options,
     allowPositionals: true,
-  });
+  };
+  // Parse refusals still need the requested envelope; string values are not flags.
+  json = !!parseArgs({ ...parseOptions, strict: false }).values.json;
+  const { values: v, positionals: p } = parseArgs(parseOptions);
   if (v.version || v.help) {
     data = v.version ? pkg.version : usage;
     if (json) emit(0, { cmd: 'adlc status', why: 'Inspect tickets' });
@@ -56,7 +50,9 @@ async function main() {
     2,
   );
   requireThat(
-    command === 'proof' || rest.length === (['ticket', 'regress'].includes(command) ? 1 : 0),
+    command === 'proof' ||
+      (command === 'ticket' && arg === 'new' && v.title && !rest.length) ||
+      rest.length === (['ticket', 'regress'].includes(command) ? 1 : 0),
     'usage.args',
     'Unexpected positional arguments',
     'adlc --help',
@@ -64,6 +60,14 @@ async function main() {
   );
   const git = await repository(resolve(v.C ?? '.')),
     { config, stale } = await loadConfig(git, pkg.version, pkg.name);
+  await snapshot(git, config.tracker.branch);
+  requireThat(
+    !stale || command !== 'ticket',
+    'tracker.offline',
+    'Cannot fetch tracker',
+    'adlc status',
+    7,
+  );
   requireThat(
     config.tracker.kind === 'markdown',
     'tracker.unsupported',
@@ -86,7 +90,7 @@ async function main() {
     if (v['blocked-by'])
       fields.blocked_by = v['blocked-by'].flatMap((s) => s.split(',').filter(Boolean));
     if (v.labels !== undefined) fields.labels = v.labels.split(',').filter(Boolean);
-    if (arg === 'new') fields.title = rest[0];
+    if (arg === 'new') fields.title = rest[0] ?? v.title;
     const key = await tracker.write(
       arg === 'new' ? null : keySchema.parse(rest[0]),
       fields,
@@ -127,7 +131,7 @@ async function main() {
         ticket,
         z.array(z.enum(['plan', 'verify'])).parse(v.human ? v.human.split(',') : []),
       )),
-      warnings: await warnings(git, config, ticket),
+      warnings: await warnings(git, config, ticket, tracker),
     };
     const path = (data as { worktree: string }).worktree;
     emit(0, {
@@ -145,8 +149,7 @@ async function main() {
     emit(doc.meta.wait ? 4 : 0, next(doc));
     return;
   }
-  if (command === 'advance')
-    await advance(git, config, doc, v.input === undefined ? undefined : await text(v.input));
+  if (command === 'advance') await advance(git, config, doc, v.input);
   if (command === 'regress') await regress(git, doc, rest[0] ?? '', v.kind ?? '', v.reason ?? '');
   if (command === 'proof') {
     const result = await runProof(git, config, doc, rest);
@@ -156,7 +159,6 @@ async function main() {
   }
   if (command === 'wait') {
     await waitForHuman(git, doc, v.reason ?? '', v.q ?? []);
-    data = doc.meta;
     emit(4, next(doc));
     return;
   }

@@ -40,6 +40,18 @@ test('timeout terminates a direct child', async () => {
   expect(result.code).not.toBe(0);
 });
 
+test.skipIf(process.platform !== 'win32')(
+  'timeout.terminates-cmd-descendants-and-drains-pipes',
+  async () => {
+    const script = join(temp, 'sleep.cmd');
+    writeFileSync(script, '@echo off\r\nnode -e "setTimeout(()=>{},20000)"\r\n');
+    const began = Date.now();
+    const result = await proc([script], { timeoutMs: 200 });
+    expect(result.timedOut).toBe(true);
+    expect(Date.now() - began).toBeLessThan(4_000);
+  },
+);
+
 test('missing executable rejects with ENOENT', async () => {
   await expect(proc(['adlc-m0-nonexistent-binary'])).rejects.toMatchObject({ code: 'ENOENT' });
 });
@@ -55,6 +67,5 @@ test.skipIf(process.platform !== 'win32')(
     const result = await proc([script, 'hello world', 'a&b', 'pipe|literal']);
     expect(result.code).toBe(0);
     expect(JSON.parse(result.stdout)).toEqual(['hello world', 'a&b', 'pipe|literal']);
-    console.log(`cross-spawn .cmd: ${result.stdout.trim()} (exit ${result.code})`);
   },
 );

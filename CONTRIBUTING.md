@@ -25,9 +25,15 @@ the feature it buys. Imports go down the layers in DESIGN.md §11; the explicit
 config → git and setup → host edges are allowed within a layer. `contracts` stays
 pure. New modules need a layer assignment in `test/layers.test.ts`.
 
-Implement one milestone from `docs/design/DESIGN.md` §12 at a time. Record tool
-choices, observed commands, limitations and spec deviations in `docs/adr/`.
+Implement one milestone from `docs/design/DESIGN.md` §12 at a time, on a branch.
+Record tool choices, observed commands, limitations and spec deviations in `docs/adr/`.
 M0 implements only `adlc --version` and `adlc --help`.
+
+Review: the implementation agent builds and runs the checks above; an agent on a
+different model then reviews the diff against [CODING_STANDARDS.md](CODING_STANDARDS.md)
+and the spec, writing findings with IDs and severities to `docs/reviews/`. Blocker
+and major findings are fixed, each with a regression test, before the commit.
+How this repo runs that loop: [build loop](docs/wiki/process/build-loop.md).
 
 From M3, use the last released CLI pinned by `requires` for this repo's own
 ticket → session → proof → review → human merge loop. A candidate never runs
