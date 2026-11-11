@@ -8,7 +8,7 @@ import { dirname, join, relative, resolve, posix } from 'node:path';
 import { parse } from 'yaml';
 import { command, configSchema, type Config } from './config.js';
 import { repository, Git } from './git.js';
-import { inScope, isAgent, refuse, refusal, Refusal, within } from './contracts.js';
+import { commandMatches, inScope, isAgent, refuse, refusal, Refusal, within } from './contracts.js';
 import type { Command, ProblemId } from './contracts.js';
 import { attest } from './review.js';
 import { proc } from './proc.js';
@@ -120,9 +120,11 @@ async function feedback(git: Git, config: Config, files: string[]) {
           );
       }
 }
-const denies = policy.denies.map(
-  ([program, args, why]) => [new RegExp(program!, 'i'), new RegExp(args!, 'i'), why!] as const,
-);
+const denies = policy.denies.map(([program, args, why]) => {
+  const p = new RegExp(program!, 'i'), a = new RegExp(args!, 'i');
+  return [(program: string, args: string, _text: string) =>
+    p.test(program) && (a.test(args.replaceAll('/', '')) || a.test(args)), why!] as const;
+});
 function normalize(text: string) {
   return policy.normalize
     .reduce(
@@ -215,6 +217,9 @@ export const commands: Command<Git, Config>[] = [
           guard(within(git.root, path), 'hook.outside');
           await feedback(git, config, [relative(git.root, path).replaceAll('\\', '/')]);
         } else if (shellTools.includes(tool)) {
+          const rules = [...denies, ...config.protect.commands.map((entry) =>
+            [(_program: string, _args: string, text: string) => commandMatches(text, entry),
+              'protected command: ask a human'] as const)];
           const segments =
             normalize(input.command as string).match(/(?:[^;&|\r\n"']|"[^"]*"|'[^']*')+/g) ?? [];
           for (const segment of segments) {
@@ -223,9 +228,9 @@ export const commands: Command<Git, Config>[] = [
             );
             const program = words.shift() ?? '',
               args = words.join(' ');
-            for (const [p, a, why] of denies)
+            for (const [matches, why] of rules)
               refuse(
-                !p.test(program) || (!a.test(args.replaceAll('/', '')) && !a.test(args)),
+                !matches(program, args, text),
                 'hook.deny',
                 'adlc next',
                 why,

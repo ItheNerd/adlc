@@ -8,6 +8,7 @@ beforeAll(async () => {
   const w = await world({
     config(c) {
       c.protect.paths = ['private/**'];
+      c.protect.commands = ['migrate deploy', 'terraform * apply'];
     },
   });
   a = w.machines[0]!;

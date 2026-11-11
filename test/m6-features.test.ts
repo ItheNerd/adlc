@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs';
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { parse, stringify } from 'yaml';
@@ -180,13 +179,9 @@ test.concurrent('config.protect-commands-shape: doctor refuses an entry that can
   ]);
 });
 
-// The matcher call belongs to src/host.ts, which another change owns: this test runs once the
-// hook calls `commandMatches` (ADR 0021 lists the lines).
-const wired = readFileSync('src/host.ts', 'utf8').includes('commandMatches(');
 test
-  .skipIf(!wired)
   .concurrent(
-    'hook.deny.protected-command: the PreToolUse hook denies a configured command and keeps the built-in denies',
+    'hook.protect-commands-denied / hook.deny.protected-command: configured commands extend built-in denies',
     async () => {
       const w = await world({
           config: (c) => {

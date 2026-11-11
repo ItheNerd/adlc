@@ -20,3 +20,16 @@ test('hook.twenty-warm-no-match-measurements', async () => {
   }
   process.stdout.write(`20 warm no-match ms: ${JSON.stringify(timings)}\n`);
 });
+
+test('hook.twenty-pre-tool-no-match-measurements', async () => {
+  const w = await world(), a = w.machines[0]!;
+  await a.git(['remote', 'set-head', 'origin', 'main']);
+  const input = JSON.stringify({ tool_name: 'Bash', tool_input: { command: 'git status' } });
+  const timings = [];
+  for (let i = 0; i < 20; i++) {
+    const start = performance.now();
+    expect((await a.run(['hook', 'PreToolUse'], { input })).code).toBe(0);
+    timings.push(Math.round(performance.now() - start));
+  }
+  process.stdout.write(`20 pre-tool no-match ms: ${JSON.stringify(timings)}\n`);
+});
