@@ -1,4 +1,6 @@
-# ADR 0005: Safe sync, recovery and admission
+# ADR 0008: Safe sync, recovery and admission
+
+Numbered 0008 on 2026-11-11: it was merged as a second 0005 alongside `0005-fast-suite-and-guardrails.md`.
 
 The M2 protocol review (`docs/reviews/m2-opus.md`, F1–F6) reproduced data-loss
 exposure and admission deadlocks; Spark F1 also reproduced corrupt-ticket poisoning.

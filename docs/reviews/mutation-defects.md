@@ -41,7 +41,7 @@ identity, and once the parent is dropped, `adlc ticket new … --source <url>` r
   `sources: [https://issues.example/1]`.
 - The same copy carries `labels` (so `needs-review` and `solo`), `files`, `size` and `priority` to the child;
   those look intended.
-- **Fixed in `bcfcf66`** (ADR 0005, safe sync, recovery and admission: "split children inherit files and labels
+- **Fixed in `bcfcf66`** ([ADR 0008](../adr/0008-m2-protocol-recovery.md), safe sync, recovery and admission: "split children inherit files and labels
   but not source dedupe links"). A child is a new request, not the intake item the parent came from, so
   dedupe-by-source keeps one ticket per source. The test is a plain test now.
 

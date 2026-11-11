@@ -98,3 +98,8 @@ passed). The machine was under outside load at the time (40–80 % CPU): the unr
 `43f320a` measured 7,231 ms on the same test minutes later, the final tree 5,320–6,923 ms. The
 suite run on the first-pass tree, with the same `status.ts`, passed 426 of 426 with 2,824 ms.
 A quiet rerun of that one test is still owed.
+
+Verified before commit: check, lint, fmt, typecheck, build, pack and the packed-bin smoke pass;
+`npm test` runs 427 tests in 20 files, all green (543 s; `status100` 3,465 ms).
+
+The second ADR 0005 (`m2-protocol-recovery`) is renumbered 0008 in this change, with its references.

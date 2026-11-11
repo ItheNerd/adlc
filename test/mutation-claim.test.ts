@@ -173,7 +173,7 @@ test.concurrent('fences.edited-session-file-survives-fast-forward-and-human-writ
   const mark = (d: Document) => void (d.meta.rounds.plan = 1);
   expect(await refusal(() => pushFirst(human, 't-1', mark, true))).toBe('3 session.dirty');
   expect(await readFile(sessionFile(at), 'utf8')).toBe(edit);
-  // Origin moves ahead (a human approved from another clone). ADR 0005 (safe sync): the next
+  // Origin moves ahead (a human approved from another clone). ADR 0008 (safe sync): the next
   // command fast-forwards only a clean worktree, and refuses before it moves the branch.
   const tip = await r.git(['rev-parse', 'adlc/t-1']);
   const tree = await r.git(['rev-parse', 'adlc/t-1^{tree}']);
@@ -354,7 +354,7 @@ test.concurrent('cap.only-a-p0-ticket-is-told-which-running-session-should-yield
   expect(await refused(0)).toBe('start.cap: adlc status');
   expect(await r.git(['ls-remote', '--heads', 'origin', 'adlc/t-2'])).toBe('');
 });
-// docs/reviews/mutation-defects.md D1, closed by ADR 0005: a child is a new request, so it
+// docs/reviews/mutation-defects.md D1, closed by ADR 0008: a child is a new request, so it
 // does not inherit the parent's intake identity (DESIGN §2 `sources`: exact match dedupes).
 test.concurrent('split.children-do-not-share-the-parent-intake-source', async () => {
   const r = await repo();

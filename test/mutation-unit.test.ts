@@ -755,7 +755,7 @@ test('status.ticket-key-must-match-its-path', async () => {
   const git = memoryGit([t(1)]);
   const [ref] = [...git.objects.keys()].filter((k) => k.endsWith('tickets/t-1.md'));
   git.objects.set(ref!, git.objects.get(ref!)!.replace('key: t-1', 'key: t-7'));
-  // ADR 0005 (safe sync, recovery and admission): a corrupt ticket is one invalid row, not a
+  // ADR 0008 (safe sync, recovery and admission): a corrupt ticket is one invalid row, not a
   // crash; the row carries the path's key, never the one the file claims, and `start` refuses it.
   const rows = await status(git);
   expect(rows.map((r) => [r.key, r.state, r.warnings])).toEqual([
