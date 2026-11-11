@@ -1,8 +1,9 @@
 import { execFile } from 'node:child_process';
 import { chmod, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { delimiter, join, resolve } from 'node:path';
 import spawn from 'cross-spawn';
+import { traced } from './trace.js';
 
 const implementations = resolve(import.meta.dirname, '../stubs');
 export const TOOLS = ['gh', 'openspec', 'ssh', 'claude'] as const;
@@ -39,27 +40,57 @@ export type Result = { code: number | null; stdout: string; stderr: string; kill
 type Options = { cwd?: string; env?: NodeJS.ProcessEnv; input?: string; timeoutMs?: number };
 
 const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
-function killTree(pid: number) {
+const taskkill = (pid: number) =>
+  new Promise<void>((done) =>
+    execFile('taskkill', ['/pid', String(pid), '/T', '/F'], { windowsHide: true }, () => done()),
+  );
+/**
+ * SIGKILL a process and its descendants. `taskkill /T` ends a tree in no fixed order: with the
+ * blocked stub gone first, the CLI saw its git step fail and printed a refusal before it died.
+ * So when the caller knows the blocked descendant (`hung`), the root is ended first, on its own,
+ * and the descendant's tree after it.
+ */
+async function killTree(
+  child: { pid?: number; kill: (signal: 'SIGKILL') => boolean },
+  hung?: number,
+) {
+  const pid = child.pid!;
   if (process.platform !== 'win32') {
     try {
       process.kill(-pid, 'SIGKILL');
     } catch {
       // already gone
     }
-    return Promise.resolve();
+    return;
   }
-  return new Promise<void>((done) =>
-    execFile('taskkill', ['/pid', String(pid), '/T', '/F'], { windowsHide: true }, () => done()),
-  );
+  if (hung) {
+    child.kill('SIGKILL');
+    await taskkill(hung);
+  }
+  await taskkill(pid);
 }
 /**
  * Spawn argv (cross-spawn, so `.cmd` shims work) and collect the result. With `until`, the run is
  * killed (whole process tree, SIGKILL) as soon as `until()` turns true; a timeout kills it too.
  */
-export async function exec(
+export function exec(
   argv: [string, ...string[]],
-  { cwd, env, input, timeoutMs = 120_000 }: Options = {},
+  options: Options = {},
   until?: () => boolean,
+  /** Pid of the descendant that made `until` true (a stub at its `hang` point), when known. */
+  hung?: () => number | undefined,
+): Promise<Result> {
+  const cli = argv[0] === process.execPath && (argv[1] ?? '').endsWith('cli.js');
+  const kind = cli ? 'cli' : argv[0] === 'git' ? 'git' : 'exec';
+  return traced(kind, cli ? argv.slice(2) : argv, options.env, (env) =>
+    start(argv, { ...options, env }, until, hung),
+  );
+}
+async function start(
+  argv: [string, ...string[]],
+  { cwd, env, input, timeoutMs = 120_000 }: Options,
+  until?: () => boolean,
+  hung?: () => number | undefined,
 ): Promise<Result> {
   const child = spawn(argv[0], argv.slice(1), {
     cwd,
@@ -89,7 +120,7 @@ export async function exec(
     while (code === undefined && !(until?.() ?? false) && Date.now() < deadline) await sleep(15);
     if (code !== undefined) return;
     killed = true;
-    await killTree(child.pid!);
+    await killTree(child, until?.() ? hung?.() : undefined);
   })();
   await Promise.all([closed, watch]);
   return { code: code ?? null, stdout, stderr, killed };
@@ -185,6 +216,14 @@ export async function installStubs(
     },
     /** True once a rule's `hang: name` point has been reached. */
     hung: (name: string) => existsSync(join(dir, 'hang', name)),
+    /** Pid of the stub process blocked at `hang: name`, once it is. */
+    hungPid(name: string) {
+      try {
+        return Number(readFileSync(join(dir, 'hang', name), 'utf8')) || undefined;
+      } catch {
+        return undefined;
+      }
+    },
     release: (name: string) => rm(join(dir, 'hang', name), { force: true }),
   };
 }

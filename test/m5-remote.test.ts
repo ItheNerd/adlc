@@ -9,7 +9,8 @@ import { briefText } from './helpers/repo.js';
 
 /** World laptop + box with a committed .gitignore and t-1 started on the laptop. */
 async function handoffWorld(options: Parameters<typeof world>[0]) {
-  const w = await world({ machines: ['laptop', 'box'], ...options }),
+  // `fresh`: `handoff --to` reads the committed machine paths, which only a world built here owns.
+  const w = await world({ machines: ['laptop', 'box'], fresh: true, ...options }),
     [laptop, box] = w.machines as [Machine, Machine];
   await writeFile(join(laptop.cwd, '.gitignore'), '.adlc.env\n');
   await laptop.commit('ignore');

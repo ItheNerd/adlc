@@ -21,11 +21,10 @@ async function review(
   await writeFile(file, stringify(input));
   return r.run(['review', 't-1', '--stage', stage, '--input', file, ...flags], at);
 }
+/** Built, proved and advanced to verify: the `verify` snapshot (test/helpers/repo.ts). */
 async function verified() {
   const r = await repo(),
-    at = await toStage(r, 'build');
-  expect((await built(r, at)).ok).toBe(true);
-  expect((await r.run(['advance', 't-1'], at)).data.stage).toBe('verify');
+    at = await toStage(r, 'verify');
   return { r, at };
 }
 test.concurrent('review.self-attested-refused', async () => {

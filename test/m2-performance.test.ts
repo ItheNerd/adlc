@@ -6,7 +6,8 @@ import { readSession, serialize } from '../src/session.js';
 import { world } from './helpers/machine.js';
 
 test('perf.status-100-branches', async () => {
-  const w = await world(),
+  // `fresh`: timed as before, in a world without origin/HEAD (the `ls-remote` path).
+  const w = await world({ fresh: true }),
     a = w.machines[0]!;
   expect(
     (

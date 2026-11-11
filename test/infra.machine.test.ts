@@ -9,7 +9,8 @@ import { pathKey, pathWithout } from './helpers/stubs.js';
 // Only the CLI surface that every milestone keeps (`--version`, usage errors) is used here, so
 // these self-tests do not move when commands change.
 test.concurrent('infra.world: clones share one origin, each with its own identity', async () => {
-  const w = await world({ machines: ['a', 'b', 'box'] });
+  // `fresh`: this test reads the committed machine paths, which a copied world does not own.
+  const w = await world({ machines: ['a', 'b', 'box'], fresh: true });
   const [a, b, box] = w.machines;
   expect(w.machines.map((m) => m.id)).toEqual(['a/0001', 'b/0002', 'box/0003']);
   expect(await b!.git(['config', 'adlc.machine'])).toBe('b');

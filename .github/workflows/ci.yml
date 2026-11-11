@@ -29,7 +29,8 @@ jobs:
         os: [ubuntu-latest, windows-latest, macos-latest]
         node: [24, 26]
     runs-on: ${{ matrix.os }}
-    # The integrated Windows suite takes 26 minutes locally; leave room for packing and smoke.
+    # The suite takes 7 minutes on a 20-thread Windows machine (ADR 0017); a hosted runner has
+    # four threads and two test workers, so leave room for that, packing and smoke.
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6

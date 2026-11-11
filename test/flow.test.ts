@@ -5,7 +5,7 @@ import { briefText } from './helpers/repo.js';
 import { world, type RunResult } from './helpers/machine.js';
 import { green } from './m4-ready.js';
 
-test.each([
+test.concurrent.each([
   ['flow.ticket-to-landed', 'change'],
   ['flow.evidence-ticket-done', 'evidence'],
 ])(

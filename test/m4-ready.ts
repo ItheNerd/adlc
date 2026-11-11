@@ -40,8 +40,10 @@ export async function rewrite(r: Repo, at: string, message: string, change: (d: 
  * it through build, independent review and the real verify gate.
  */
 export async function ready(o: Options = {}) {
+  // With nothing to change before the gates, the land stage comes from its snapshot.
+  const plain = !o.config && !o.brief && !o.before && !o.review;
   const r = await repo(),
-    at = await toStage(r, 'build'),
+    at = await toStage(r, plain ? 'land' : 'build'),
     bin = await packedCli(),
     stubs = await installStubs(join(r.dir, 'stubs'));
   if (o.config) {
@@ -78,18 +80,20 @@ export async function ready(o: Options = {}) {
       if (result.code !== code) throw new Error(JSON.stringify(result));
   }
   await o.before?.(r, at);
-  for (const result of [await built(r, at), await r.run(['advance', 't-1'], at)])
-    if (!result.ok) throw new Error(JSON.stringify(result));
-  const input = join(r.dir, 'review.yaml');
-  await writeFile(input, stringify(o.review ?? { findings: [] }));
-  for (const result of [
-    await r.run(
-      ['review', 't-1', '--stage', 'code', '--attest', 'adlc-reviewer', '--input', input],
-      at,
-    ),
-    await r.run(['advance', 't-1'], at),
-  ])
-    if (!result.ok) throw new Error(JSON.stringify(result));
+  if (!plain) {
+    for (const result of [await built(r, at), await r.run(['advance', 't-1'], at)])
+      if (!result.ok) throw new Error(JSON.stringify(result));
+    const input = join(r.dir, 'review.yaml');
+    await writeFile(input, stringify(o.review ?? { findings: [] }));
+    for (const result of [
+      await r.run(
+        ['review', 't-1', '--stage', 'code', '--attest', 'adlc-reviewer', '--input', input],
+        at,
+      ),
+      await r.run(['advance', 't-1'], at),
+    ])
+      if (!result.ok) throw new Error(JSON.stringify(result));
+  }
   const head = (await r.session(at)).meta.review!.sha;
   if (o.session) await rewrite(r, at, 'test: post-verify fixture', (doc) => o.session!(doc, head));
   type Run = { at?: string; env?: NodeJS.ProcessEnv; input?: string };

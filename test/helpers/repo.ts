@@ -7,6 +7,7 @@ import { proc } from '../../src/proc.js';
 import { readSession, serialize, type Document } from '../../src/session.js';
 import { briefText } from './brief.js';
 import { once, packedCli, scratch, setupTimeout } from './cli.js';
+import { traced } from './trace.js';
 
 export { briefText, scratch };
 const root = resolve(import.meta.dirname, '../..');
@@ -15,13 +16,13 @@ const text = async (path: string) => (await readFile(path, 'utf8')).trim();
 
 type Checks = Record<string, { run: string[] }>;
 const defaults: Checks = { unit: { run: [process.execPath, '-e', 'process.exit(0)'] } };
-const order = ['base', 'started', 'gather', 'grill', 'plan', 'build'] as const;
+const order = ['base', 'started', 'gather', 'grill', 'plan', 'build', 'verify', 'land'] as const;
 type Stage = (typeof order)[number];
 
 /**
  * Snapshots: the default repo and each stage of ticket t-1 in it are produced once per run, by
  * the real CLI, and kept as `<scratch>/snapshots/<stage>`. A test then copies a directory
- * instead of repeating up to ten CLI steps. `done` lists the stages that could be built; a test
+ * instead of repeating up to fourteen CLI steps. `done` lists the stages that could be built; a test
  * that needs a later one runs the steps itself and so reports the CLI's own failure.
  */
 function snapshots() {
@@ -80,7 +81,9 @@ async function create(checks: Checks, shared: boolean) {
     cwd = join(dir, 'clone');
   async function git(args: string[], at = cwd) {
     pristine.delete(self);
-    const r = await proc(['git', ...args], { cwd: at });
+    const r = await traced('git', ['git', ...args], undefined, () =>
+      proc(['git', ...args], { cwd: at }),
+    );
     if (r.code !== 0) throw new Error(r.stderr + r.stdout);
     return r.stdout.trimEnd();
   }
@@ -91,10 +94,9 @@ async function create(checks: Checks, shared: boolean) {
   const yaml = stringify(config);
   async function run(args: string[], at = cwd, env: NodeJS.ProcessEnv = {}, json = true) {
     pristine.delete(self);
-    const r = await proc([process.execPath, bin, ...args, ...(json ? ['--json'] : [])], {
-      cwd: at,
-      env: { ADLC_AGENT: '0', ...env },
-    });
+    const r = await traced('cli', args, { ADLC_AGENT: '0', ...env }, (all) =>
+      proc([process.execPath, bin, ...args, ...(json ? ['--json'] : [])], { cwd: at, env: all }),
+    );
     if (!json) return { code: r.code, stdout: r.stdout, stderr: r.stderr };
     let value;
     try {
@@ -185,6 +187,20 @@ async function step(r: Repo, stage: Stage, at: string): Promise<string> {
     await r.commit(at);
     ok(await r.submit('t-1', { scope: ['src/**', 'test/**'] }, at));
   }
+  if (stage === 'verify') {
+    ok(await built(r, at));
+    const advanced = await r.run(['advance', 't-1'], at);
+    ok(advanced);
+    if (advanced.data.stage !== 'verify') throw new Error(JSON.stringify(advanced));
+  }
+  if (stage === 'land') {
+    // An independent review with no findings, then the real verify gate.
+    const input = join(r.dir, 'review.yaml');
+    await writeFile(input, stringify({ findings: [] }));
+    const review = ['review', 't-1', '--stage', 'code', '--attest', 'adlc-reviewer'];
+    ok(await r.run([...review, '--input', input], at));
+    ok(await r.run(['advance', 't-1'], at));
+  }
   return at;
 }
 /** Whether `r` still equals the base snapshot: no command run, no file added or edited. */
@@ -213,7 +229,7 @@ async function reach(r: Repo, stage: Stage, shared: boolean): Promise<string> {
 export async function started(r: Repo) {
   return reach(r, 'started', await untouched(r));
 }
-export async function toStage(r: Repo, stage: 'gather' | 'grill' | 'plan' | 'build') {
+export async function toStage(r: Repo, stage: Exclude<Stage, 'base' | 'started'>) {
   return reach(r, stage, await untouched(r));
 }
 export async function built(

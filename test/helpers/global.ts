@@ -1,6 +1,25 @@
+import { execFileSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { mkdir, mkdtemp, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { basename, join } from 'node:path';
+import { basename, delimiter, join, resolve } from 'node:path';
+
+/**
+ * Git for Windows puts `Git/cmd` on PATH, and its `git.exe` is a launcher that starts
+ * `mingw64/bin/git.exe`: two processes for every git call, where a process is what a test run
+ * spends its time on. Put the real one first for this run (ADR 0017).
+ */
+function directGit() {
+  if (process.platform !== 'win32' || process.env.ADLC_TEST_GIT_LAUNCHER === '1') return;
+  const key = Object.keys(process.env).find((k) => k.toUpperCase() === 'PATH') ?? 'PATH';
+  try {
+    const core = execFileSync('git', ['--exec-path'], { encoding: 'utf8', windowsHide: true });
+    const bin = resolve(core.trim(), '../../bin');
+    if (existsSync(join(bin, 'git.exe'))) process.env[key] = bin + delimiter + process.env[key];
+  } catch {
+    // no git on PATH: the first test that needs it says so
+  }
+}
 
 /**
  * Runs once per `vp test` run, before any worker starts: one scratch directory for everything
@@ -10,6 +29,7 @@ import { basename, join } from 'node:path';
  */
 export default async function setup({ config }: { config: { hookTimeout: number } }) {
   process.env.ADLC_TEST_HOOK_TIMEOUT = String(config.hookTimeout);
+  directGit();
   const parent = process.env.ADLC_TEST_TMPDIR ?? tmpdir();
   await mkdir(parent, { recursive: true });
   const run = await mkdtemp(join(parent, 'adlc-test-'));
