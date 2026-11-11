@@ -12,7 +12,7 @@ Each rule names the finding it came from: `C*` = [M1 correctness review](docs/re
 - **M2 Per-stage logic is one gate function per stage reached from a table, not one more `case` in a shared switch.**
   Why: D3, `advance()` grew to ~200 lines that M2–M6 would all edit. Good: `inputSchemas`/`examples` in `src/contracts.ts`.
 - **M3 One concept, one helper. A second copy of a parser, regex, example or format string is a finding.**
-  Why: D6 (frontmatter split ×3) and D15 (two spellings of the Brief example) drift apart. Good: `Refusal`/`requireThat`.
+  Why: D6 (frontmatter split ×3) and D15 (two spellings of the Brief example) drift apart. Good: `refuse` and the problem catalogue (`templates/problems.json`).
 - **M4 A user or config fault is a `Refusal` with an id and a next command; a plain `Error` means exit 1, a real bug.**
   Why: C12, C13, D12 turned user faults into "internal bug" or "retryable". Good: `guardFile` in `src/git.ts`.
 

@@ -5,21 +5,31 @@ import { fileURLToPath } from 'node:url';
 import { parseDocument } from 'yaml';
 import {
   brief,
+  hasHeading,
   inScope,
   product,
   putSection,
-  Refusal,
-  requireThat,
   section,
   stages,
+  refuse,
+  refusal,
+  Refusal,
 } from './contracts.js';
-import type { Command, CommandGuard, DoctorCheck } from './contracts.js';
+import type { Command, CommandGuard, DoctorCheck, ProblemId } from './contracts.js';
 import { command, type Config } from './config.js';
 import { commitMessage, type Git } from './git.js';
 import { proc } from './proc.js';
-import { hash, loadSession, pushFirst, recordAnswers, view, writeSession } from './session.js';
+import {
+  blocking,
+  hash,
+  loadSession,
+  pushFirst,
+  recordAnswers,
+  view,
+  writeSession,
+} from './session.js';
 import type { ApprovalRule, Document, Gate } from './session.js';
-import { integrity, next, regressTo, verifyGate } from './stages.js';
+import { integrity, landing, next, regressTo, verifyGate } from './stages.js';
 import { gates as reviewGates } from './review.js';
 import { taskFile } from './proof.js';
 import { createTracker } from './tracker/index.js';
@@ -29,15 +39,13 @@ const { gh, sent, openPr } = github;
 const again = (key: string) => `adlc land ${key}`;
 const narrow = (key: string, why: string) =>
   `adlc regress ${key} build --kind narrow --reason "${why}"`;
-/** A change session at land: the only state in which its PR can be open. */
-const landing = (doc: Document) => doc.meta.stage === 'land' && doc.meta.ticket.kind === 'change';
 /** The verify gate and the review it rests on hold at `head`: no product change since either. */
 async function verified(git: Git, doc: Document, head: string) {
-  const { gates, review, findings } = doc.meta;
+  const { gates, review } = doc.meta;
   for (const sha of [gates.verify?.sha, review?.sha])
     if (!sha || !(await git.tip(sha)) || product(await git.diff(sha, head, true)).length)
       return false;
-  return !findings.some((f) => f.status === 'open' && f.sev !== 'minor');
+  return !blocking(doc.meta);
 }
 type Job = { name?: string; steps?: { run?: string }[] } | null;
 /**
@@ -60,14 +68,11 @@ async function witness(git: Git, config: Config, code = 3) {
     }
   }
   const why = `${ref} needs a pull_request_target workflow under protect.paths that runs adlc doctor --ci, and the land.ci jobs: merge the template`;
-  requireThat(
-    doctors.length &&
-      (config.land.ci === 'required' ? [] : config.land.ci).every((n) => onPr.includes(n)),
-    'doctor.pr-workflow',
-    why,
-    `node -e "fs.cpSync('${template.replaceAll('\\', '/')}', '.github/workflows/adlc.yml')"`,
-    code,
-  );
+  const named = config.land.ci === 'required' ? [] : config.land.ci;
+  const fix = `node -e "fs.cpSync('${template.replaceAll('\\', '/')}', '.github/workflows/adlc.yml')"`;
+  // The caller's code: a doctor gap is exit 3, an agent merge without the witness is exit 8.
+  if (!doctors.length || !named.every((name) => onPr.includes(name)))
+    throw new Refusal(code, 'doctor.pr-workflow', why, fix);
   return doctors;
 }
 async function prBody(git: Git, doc: Document, tasks: string, closing = '') {
@@ -109,18 +114,18 @@ type Pr = NonNullable<Awaited<ReturnType<typeof openPr>>>;
 async function finish(git: Git, config: Config, doc: Document, pr: Pr, human: boolean) {
   const { key } = doc.meta,
     head = pr.headRefOid;
-  requireThat(
+  refuse(
     head === (await git.tip(`origin/adlc/${key}`)) && (await verified(git, doc, head)),
     'land.head-moved',
-    'The PR head is not the verified published tip',
     narrow(key, 'PR head changed after verify'),
   );
   const ci = await github.ciRead(git, pr.number, config.land.ci, again(key)),
     cmd = ci.state === 'failed' ? narrow(key, 'CI failed') : ci.wait + again(key);
-  requireThat(ci.state === 'passed', `land.ci-${ci.state}`, `Required checks: ${ci.state}`, cmd);
+  if (ci.state !== 'passed')
+    throw new Refusal(3, `land.ci-${ci.state}`, `Required checks: ${ci.state}`, cmd);
   // The stop comes from the base config too: an edited session file cannot remove it.
   if (!human && [...config.human, ...doc.meta.human].includes('merge'))
-    throw new Refusal(4, 'land.merge', `PR #${pr.number} awaits a human`, `adlc approve ${key}`);
+    throw refusal('land.merge', `adlc approve ${key}`, String(pr.number));
   if (!human) await protection(git, config, 8);
   const merge = ['pr', 'merge', String(pr.number), `--${config.land.method}`];
   sent(await gh(git, [...merge, '--match-head-commit', head]), again(key));
@@ -139,14 +144,13 @@ async function land(git: Git, config: Config, doc: Document, input: unknown) {
     tracker = createTracker(git, config),
     cwd = await git.worktree(ref);
   if (await tracker.done(key)) return landed(doc);
-  requireThat(
+  refuse(
     s.stage === 'land' && cwd === git.root,
     'land.stage',
-    'Run land at the land stage, from the session worktree',
     s.stage === 'land' && cwd ? `cd "${cwd}"` : next(doc).cmd,
   );
   await integrity(git, config, doc, tracker);
-  requireThat(s.state === 'running', 'human.wait', 'Session is not running', next(doc).cmd, 4);
+  refuse(s.state === 'running', 'human.wait', next(doc).cmd, 'Session is not running');
   const open = landing(doc) ? await openPr(git, key, again(key)) : null,
     count = async (at: string, dir: string) => (await git.files(at, `${dir}/${key}/`)).length,
     archive = async (at: string) =>
@@ -157,10 +161,9 @@ async function land(git: Git, config: Config, doc: Document, input: unknown) {
   if (open && !left) return finish(git, config, doc, open, false);
   if (open) sent(await gh(git, ['pr', 'close', String(open.number)]), again(key));
   const clean = await git.clean();
-  requireThat(
+  refuse(
     clean && (await verified(git, doc, 'HEAD')),
     'land.verify',
-    'Land needs a clean tree and a verify gate that holds at HEAD',
     clean ? narrow(key, 'Verify again before land') : 'git status',
   );
   await verifyGate({ git, config, doc, input: null }, reviewGates.verify!);
@@ -169,8 +172,8 @@ async function land(git: Git, config: Config, doc: Document, input: unknown) {
     const text = input === '-' ? (await proc.stdin()).trim() : '',
       example = 'Login attempts are not rate limited: src/auth/login.ts:40',
       why = 'Result needs claims with cites and no headings, on stdin';
-    if (!/\S:\d+|https?:\/\//.test(text) || /^#{1,6}(?:\s|$)/m.test(text))
-      throw new Refusal(2, 'land.result', why, `adlc land ${key} --input -`, example);
+    if (!/\S:\d+|https?:\/\//.test(text) || hasHeading(text))
+      throw refusal('land.result', `adlc land ${key} --input -`, why, example);
     doc.body = putSection(doc.body, 'Result', text);
     s.state = 'done';
     await writeSession(git, doc);
@@ -180,14 +183,14 @@ async function land(git: Git, config: Config, doc: Document, input: unknown) {
     title = `${(await tracker.get(key)).title} (${key})`;
   if (await archive('HEAD')) {
     const r = await proc(command(config.land.archive, key, git.root), { cwd: git.root });
-    requireThat(r.code === 0, 'land.archive', r.stderr.trim() || 'Archive failed', 'git status');
+    refuse(r.code === 0, 'land.archive', 'git status', r.stderr.trim() || 'Archive failed');
   }
   await git.exec(['rm', '-r', '-q', '--ignore-unmatch', `.adlc/evidence/${key}`]);
   await git.exec(['add', '-A']);
   const staged = await git.exec(['diff', '--cached', '--no-renames', '--name-only', '-z']),
     outside = product(staged.split('\0').filter(Boolean)).length,
     scope = 'The archive may change only openspec/ and .adlc/evidence/';
-  requireThat(!outside, 'land.archive-scope', scope, 'git status');
+  refuse(!outside, 'land.archive-scope', 'git status', scope);
   if (staged)
     await git.exec(['commit', '-q', '-F', '-'], { input: commitMessage(key, s.claim.epoch) });
   const base = (await git.tip(`origin/${git.branch}`))!,
@@ -223,7 +226,7 @@ async function land(git: Git, config: Config, doc: Document, input: unknown) {
     body = await prBody(git, doc, tasks ?? '', tracker.closing?.(key));
   sent(await gh(git, [...create, '--title', title], body), again(key));
   const pr = await openPr(git, key, again(key));
-  requireThat(pr, 'land.pr', 'The new PR is not readable yet', again(key), 7);
+  refuse(pr, 'land.pr', again(key));
   return finish(git, config, doc, pr, false);
 }
 
@@ -258,13 +261,13 @@ export const approvals: ApprovalRule[] = [
       // Drift is refused here too, without a write: approve must not merge past it.
       if (!no) return (await integrity(git, config, doc), finish(git, config, doc, pr, true));
       const cmd = `adlc approve ${key} --no --input -`;
-      requireThat(messages.length, 'approve.no-answer', '--no needs an answer', cmd, 2);
-      const refuse = async (d: Document) => {
+      refuse(messages.length, 'approve.no-answer', cmd);
+      const reject = async (d: Document) => {
         await leave(git, d);
         recordAnswers(d, messages, true);
         regressTo(d, 4, 'narrow', 'The human refused the merge');
       };
-      const out = await pushFirst(git, key, refuse, true);
+      const out = await pushFirst(git, key, reject, true);
       return { data: view(out), next: next(out), code: out.meta.wait ? 4 : 0 };
     },
   },
@@ -279,7 +282,7 @@ export const beforeCommands: CommandGuard<Git, Config>[] = [
       pr = doc && landing(doc) && (await openPr(git, key, `adlc next ${key}`));
     // `take` is a human's: they merge, or refuse with `--no`, which closes the PR for repair.
     const cmd = command === 'take' ? `adlc approve ${key}` : again(key);
-    if (pr) throw new Refusal(3, 'land.pr-open', `PR #${pr.number} is open: no more writes`, cmd);
+    if (pr) throw refusal('land.pr-open', cmd, String(pr.number));
   },
 ];
 
@@ -300,14 +303,14 @@ export const doctorChecks: Record<'local' | 'ci', DoctorCheck<Git, Config>[]> = 
         base = `origin/${git.branch}`,
         head = (await git.tip('HEAD'))!,
         paths = await git.diff(base, head);
-      const must = (ok: unknown, id: string, msg: string) =>
-        requireThat(ok, id, msg, `git diff --no-renames ${base}...HEAD`);
+      const must = (ok: unknown, id: ProblemId, detail?: string) =>
+        refuse(ok, id, `git diff --no-renames ${base}...HEAD`, detail);
       const guarded = {
         'adlc-config': paths.includes('adlc.yaml'),
         'adlc-protected': paths.some((p) => inScope(p, config.protect.paths)),
       };
       for (const [label, touched] of Object.entries(guarded))
-        must(!touched || labels.includes(label), 'ci.label', `The change needs the ${label} label`);
+        must(!touched || labels.includes(label), 'ci.label', label);
       for (const path of paths.filter((p) => /^\.adlc\/sessions\/t-[1-9]\d*\.md$/.test(p))) {
         const doc = await loadSession(git, path.slice(15, -3), head),
           s = doc.meta,
@@ -318,15 +321,10 @@ export const doctorChecks: Record<'local' | 'ci', DoctorCheck<Git, Config>[]> = 
           shown = s.review ? await git.files(s.review.sha, `.adlc/evidence/${s.key}/`) : [],
           seen = (ac: string) =>
             s.review?.ac_confirmed?.some((p) => p.ac === ac && shown.includes(p.cite));
-        must(s.brief_hash === hash(text), 'ci.brief-hash', 'The Brief differs from its approval');
-        must(author === 'human', 'ci.approval', 'brief_hash was not written by a human approval');
-        const gates = 'Gates office-hours to verify must be recorded and hold at the head';
-        must(recorded && (await verified(git, doc, head)), 'ci.gates', gates);
-        must(
-          brief(text).ui.every(seen),
-          'ci.ui-cite',
-          'Each [ui] AC needs its image at review.sha',
-        );
+        must(s.brief_hash === hash(text), 'ci.brief-hash');
+        must(author === 'human', 'ci.approval');
+        must(recorded && (await verified(git, doc, head)), 'ci.gates');
+        must(brief(text).ui.every(seen), 'ci.ui-cite');
       }
     },
   ],

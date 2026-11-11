@@ -10,25 +10,6 @@
     "claudeSkill": ".claude/skills/adlc/**",
     "codexSkill": ".agents/skills/adlc/**"
   },
-  "why": {
-    "path": "Edit payload needs a path",
-    "symlink": "Edit through the canonical path",
-    "feedback": "Edit feedback failed",
-    "event": "Unknown hook event",
-    "payload": "Invalid or oversized hook payload",
-    "tool": "Unsupported tool payload",
-    "command": "Shell payload needs command",
-    "managed": "Session and generated files are CLI-owned",
-    "config": "Publish adlc.yaml on the default branch",
-    "protected": "protected: ask a human",
-    "outside": "Edit in the session worktree",
-    "default": "Push only the session branch",
-    "attestation": "Dispatch adlc-reviewer",
-    "review-command": "Use one anchored review command with an optional literal stdin pipe",
-    "deadline": "Hook deadline exceeded; retry",
-    "main-checkout": "edit in a session worktree",
-    "version": "Install required CLI"
-  },
   "denies": [
     [
       "--force(?:\\b|-)|(?:^|[\\s;|&])-[a-z]*f[a-z]*(?=[\\s;|&]|$)|\\bgit push\\b[^\\r\\n]*\\s\\+\\S+",

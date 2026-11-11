@@ -3,7 +3,7 @@ import { mkdir } from 'node:fs/promises';
 import { createWriteStream } from 'node:fs';
 import { finished } from 'node:stream/promises';
 import { join } from 'node:path';
-import { inScope, product, requireThat, Refusal, type Command } from './contracts.js';
+import { inScope, product, type Command, refuse, refusal } from './contracts.js';
 import { command, template, type Config } from './config.js';
 import type { Git } from './git.js';
 import { proc } from './proc.js';
@@ -68,24 +68,21 @@ async function runProof(git: Git, config: Config, doc: session.Document, request
   const s = doc.meta,
     key = s.key,
     names = requested.length ? [...new Set(requested)] : await selected(git, config, doc);
-  requireThat(
+  refuse(
     names.length,
     'proof.none',
-    'No check selected',
     `adlc proof ${key} ${Object.keys(config.verify.checks)[0] ?? '--help'}`,
+    'No check selected',
   );
-  requireThat(
+  refuse(
     names.every((n) => Object.hasOwn(config.verify.checks, n)),
     'proof.unknown',
-    'Only configured named checks may run',
     `adlc proof ${key}`,
-    2,
   );
   const cwd = await git.worktree(`adlc/${key}`);
-  requireThat(
+  refuse(
     cwd === git.root,
     'proof.cwd',
-    'Run proof from the session worktree',
     cwd ? `cd "${cwd}"` : `git worktree add "${git.root}/../${key}" adlc/${key}`,
   );
   const head = (await git.tip('HEAD'))!,
@@ -93,12 +90,11 @@ async function runProof(git: Git, config: Config, doc: session.Document, request
     rows: session.Session['proof'] = {};
   const host = s.claim.holder!.split('/')[0]!,
     configured = await session.machine(git);
-  requireThat(
+  refuse(
     !configured || configured === host,
     'proof.machine',
-    `adlc.machine ${configured} disagrees with claim holder ${host}`,
     `git config adlc.machine "${host}"`,
-    5,
+    `adlc.machine ${configured} disagrees with claim holder ${host}`,
   );
   for (const name of names) {
     const check = config.verify.checks[name]!,
@@ -108,8 +104,8 @@ async function runProof(git: Git, config: Config, doc: session.Document, request
       const file = await dotenv(cwd!),
         retry = `adlc env up ${key}`,
         cmd = command(config.env.hooks.ready, key, git.root);
-      requireThat(file.exists, 'env.not-up', '.adlc.env is missing', retry);
-      requireThat(await proc.available(cmd[0], cwd!), 'env.hook-missing', cmd[0], retry, 7);
+      refuse(file.exists, 'env.not-up', retry);
+      refuse(await proc.available(cmd[0], cwd!), 'env.hook-missing', retry, cmd[0]);
       ready = (await proc(cmd, { cwd, env: file.vars })).code === 0;
     }
     const argv = command(check.run, key, git.root, s.base.sha);
@@ -128,12 +124,7 @@ async function runProof(git: Git, config: Config, doc: session.Document, request
         exit = r.timedOut ? 1 : (r.code ?? 1);
       } else onOutput('env ready failed\n');
     } catch (error) {
-      throw new Refusal(
-        7,
-        'proof.unavailable',
-        (error as Error).message,
-        `adlc proof ${key} ${name}`,
-      );
+      throw refusal('proof.unavailable', `adlc proof ${key} ${name}`, (error as Error).message);
     } finally {
       log.end();
       await finished(log);
@@ -158,14 +149,7 @@ async function runProof(git: Git, config: Config, doc: session.Document, request
       if (s.rounds.rung < config.roles.builder.escalate.length) {
         s.rounds.rung++;
         s.rounds.red = {};
-      } else {
-        s.state = 'awaiting-human';
-        s.wait = {
-          reason: 'stuck',
-          q: ['Escalation exhausted; provide guidance'],
-          at: session.now(),
-        };
-      }
+      } else session.stop(doc, 'stuck', ['Escalation exhausted; provide guidance']);
     }
     await session.writeSession(git, doc, true);
   }
@@ -214,12 +198,12 @@ export const commands: Command<Git, Config, session.Document>[] = [
 export async function verifyProofs(git: Git, config: Config, doc: session.Document) {
   const s = doc.meta,
     names = await selected(git, config, doc);
-  requireThat(names.length, 'proof.none', 'No checks selected', `adlc next ${s.key} --card`);
+  refuse(names.length, 'proof.none', `adlc next ${s.key} --card`, 'No checks selected');
   for (const name of names)
-    requireThat(
+    refuse(
       await fresh(git, config, s.proof[name], name),
       'proof.stale',
-      `${name} needs fresh passing proof on a permitted machine`,
       `adlc proof ${s.key} ${name}`,
+      `${name} needs fresh passing proof on a permitted machine`,
     );
 }

@@ -1,9 +1,10 @@
 import * as fs from 'node:fs/promises';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { createHash, randomBytes } from 'node:crypto';
-import { Refusal, requireThat } from './contracts.js';
+import { refuse, refusal } from './contracts.js';
 import { proc } from './proc.js';
 
+export const isSha = (text: string) => /^[a-f0-9]{40,64}$/.test(text);
 export class Git {
   refs = new Map<string, string>();
   objects = new Map<string, string | null>();
@@ -29,18 +30,21 @@ export class Git {
   async exec(args: string[], options?: Parameters<Git['run']>[1]) {
     const r = await this.run(args, options);
     if (r.code !== 0)
-      throw new Refusal(7, 'git.failed', `git ${args[0]}: ${r.stderr.trim()}`, 'git status');
+      throw refusal('git.failed', 'git status', `git ${args[0]}: ${r.stderr.trim()}`);
     return r.stdout.trimEnd();
+  }
+  /** After `snapshot`, a named ref outside the batch does not exist: no spawn to learn that. */
+  private absent(ref: string) {
+    return this.refsLoaded && ref !== 'HEAD' && !isSha(ref) && !this.refs.has(ref);
   }
   async tip(ref: string) {
     if (this.refs.has(ref)) return this.refs.get(ref)!;
-    if (this.refsLoaded && ref !== 'HEAD' && !/^[a-f0-9]{40,64}$/.test(ref)) return null;
+    if (this.absent(ref)) return null;
     const r = await this.run(['rev-parse', '--verify', ref]);
     return r.code === 0 ? r.stdout.trim() : null;
   }
   async show(ref: string, path: string) {
-    if (this.refsLoaded && ref !== 'HEAD' && !/^[a-f0-9]{40,64}$/.test(ref) && !this.refs.has(ref))
-      return null;
+    if (this.absent(ref)) return null;
     const object = `${this.refs.get(ref) ?? ref}:${path}`;
     if (this.objects.has(object)) return this.objects.get(object)!;
     const r = await this.run(['show', `${ref}:${path}`]);
@@ -74,11 +78,7 @@ export class Git {
       (await this.run(['fetch', 'origin', '+refs/heads/*:refs/remotes/origin/*'])).code !== 0;
     return !this.stale;
   }
-  async push(sha: string, ref: string, absent = false) {
-    const args = ['push', '--porcelain', 'origin', `${sha}:refs/heads/${ref}`];
-    if (absent) args.push(`--force-with-lease=refs/heads/${ref}:`);
-    return this.run(args);
-  }
+
   async ancestor(a: string, b: string) {
     return (await this.run(['merge-base', '--is-ancestor', a, b])).code === 0;
   }
@@ -120,30 +120,26 @@ export class Git {
   }
   async update(ref: string, sha: string, old?: string) {
     const result = await this.run(['update-ref', `refs/heads/${ref}`, sha, ...(old ? [old] : [])]);
-    const conflict = /but expected|reference already exists/.test(result.stderr);
-    requireThat(
-      result.code === 0,
-      conflict ? 'session.moved' : 'git.failed',
-      result.stderr,
-      `adlc next ${ref.replace('adlc/', '')}`,
-      conflict ? 5 : 7,
-    );
+    const id = /but expected|reference already exists/.test(result.stderr)
+      ? 'session.moved'
+      : 'git.failed';
+    refuse(result.code === 0, id, `adlc next ${ref.replace('adlc/', '')}`, result.stderr);
     this.refs.set(ref, sha);
   }
   async adopt(ref: string, sha: string, old: string | null, parked = false) {
     const cwd = await this.worktree(ref);
     if (!cwd) return this.update(ref, sha, old ?? undefined);
-    requireThat(
-      await this.clean(cwd),
-      'sync.dirty',
-      'Preserve worktree edits before syncing incoming commits',
-      `git -C "${cwd}" diff HEAD`,
-    );
+    refuse(await this.clean(cwd), 'sync.dirty', `git -C "${cwd}" diff HEAD`);
     const r = await this.run(parked ? ['reset', '--hard', sha] : ['merge', '--ff-only', sha], {
       cwd,
     });
-    requireThat(r.code === 0, 'sync.worktree', r.stderr, `git -C "${cwd}" status`);
+    refuse(r.code === 0, 'sync.worktree', `git -C "${cwd}" status`, r.stderr);
     this.refs.set(ref, sha);
+  }
+  /** A non-force push; `absent` also requires that the remote ref does not exist yet. */
+  async push(sha: string, ref: string, absent = false) {
+    const lease = absent ? [`--force-with-lease=refs/heads/${ref}:`] : [];
+    return this.run(['push', '--porcelain', 'origin', `${sha}:refs/heads/${ref}`, ...lease]);
   }
   async accepted(sha: string, ref: string, absent = false) {
     const result = await this.push(sha, ref, absent);
@@ -152,14 +148,13 @@ export class Git {
       return true;
     }
     if (!(await this.fetch()))
-      throw new Refusal(7, 'publish.offline', result.stderr, `adlc next ${ref.slice(5)}`);
+      throw refusal('publish.offline', `adlc next ${ref.slice(5)}`, result.stderr);
     if ((await this.tip(`origin/${ref}`)) === sha) return true;
-    requireThat(
+    refuse(
       /\[rejected\]|\[remote rejected\]/.test(result.stdout + result.stderr),
       'publish.failed',
-      result.stderr || result.stdout,
       `adlc next ${ref.slice(5)}`,
-      7,
+      result.stderr || result.stdout,
     );
     return false;
   }
@@ -167,24 +162,13 @@ export class Git {
     const cwd = await this.worktree(ref);
     if (!cwd) return;
     const r = await this.run(['checkout', ref, '--', path], { cwd });
-    requireThat(
-      r.code === 0,
-      'session.refresh',
-      r.stderr,
-      `git restore --source=${ref} -- ${path}`,
-      7,
-    );
+    refuse(r.code === 0, 'session.refresh', `git restore --source=${ref} -- ${path}`, r.stderr);
   }
   async guardFile(ref: string, path: string) {
     const cwd = await this.worktree(ref);
     if (!cwd) return;
     const result = await this.run(['status', '--porcelain', '--', path], { cwd });
-    requireThat(
-      result.code === 0 && !result.stdout,
-      'session.dirty',
-      'Preserve the edited session file; inspect its diff',
-      `git diff HEAD -- ${path}`,
-    );
+    refuse(result.code === 0 && !result.stdout, 'session.dirty', `git diff HEAD -- ${path}`);
   }
 }
 /** Every CLI commit's message: the subject and the DESIGN §2 trailers. */
@@ -206,12 +190,7 @@ export async function repository(cwd: string, empty = false) {
   );
   const [root, common, head] = location.stdout.trim().split('\n');
   // Missing remote HEAD still leaves both repository paths in stdout.
-  requireThat(
-    root && common,
-    'git.repository',
-    'Run inside a git repository with origin',
-    'git status',
-  );
+  refuse(root && common, 'git.repository', 'git status');
   let branch = head?.replace(/^refs\/remotes\/origin\//, '') ?? '';
   if (!branch) {
     const remote = await proc(['git', 'ls-remote', '--symref', 'origin', 'HEAD'], { cwd });
@@ -219,16 +198,26 @@ export async function repository(cwd: string, empty = false) {
   }
   if (!branch && empty)
     branch = (await proc(['git', 'branch', '--show-current'], { cwd })).stdout.trim();
-  requireThat(
-    branch,
-    'git.default',
-    'Cannot resolve origin default branch',
-    'git remote set-head origin -a',
-    7,
-  );
+  refuse(branch, 'git.default', 'git remote set-head origin -a');
   return new Git(resolve(root!), await fs.realpath(common!), branch);
 }
 
+/**
+ * Writes a file other processes read (A3): a fresh sibling temp file, then a rename, which
+ * replaces a link and never writes through it. `exclusive` links instead, so an existing file
+ * wins, and the new one is executable.
+ */
+export async function writeAtomic(path: string, text: string, exclusive = false) {
+  await fs.mkdir(dirname(path), { recursive: true });
+  const temp = `${path}.${randomBytes(6).toString('hex')}.tmp`;
+  await fs.writeFile(temp, text, { flag: 'wx' });
+  try {
+    if (exclusive) await fs.chmod(temp, 0o755);
+    await (exclusive ? fs.link(temp, path) : fs.rename(temp, path));
+  } finally {
+    await fs.rm(temp, { force: true });
+  }
+}
 export async function lock<T>(git: Git, key: string, action: () => Promise<T>): Promise<T> {
   const dir = join(git.common, 'adlc', 'lock');
   await fs.mkdir(dir, { recursive: true });
@@ -269,12 +258,11 @@ export async function lock<T>(git: Git, key: string, action: () => Promise<T>): 
         }
         continue;
       }
-      requireThat(
+      refuse(
         Date.now() < end,
         'lock.held',
-        `Lock held: ${path}`,
         `adlc status${key === 'tickets' ? '' : ` ${key}`}`,
-        5,
+        path,
       );
       await new Promise((resolve) => setTimeout(resolve, 100));
     }
@@ -308,7 +296,7 @@ export async function snapshot(git: Git, tracker: string) {
   const result = await git.run(['cat-file', '--batch'], {
     input: [...objects].join('\n') + '\n',
   });
-  requireThat(result.code === 0, 'git.failed', result.stderr, 'git status', 7);
+  refuse(result.code === 0, 'git.failed', 'git status', result.stderr);
   const bytes = Buffer.from(result.stdout);
   let offset = 0;
   for (const object of objects) {

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { Refusal, requireThat, ticketBody } from '../contracts.js';
+import { ticketBody, refuse, refusal, Refusal } from '../contracts.js';
 import type { Git } from '../git.js';
 import type { Config } from '../config.js';
 import { proc } from '../proc.js';
@@ -11,7 +11,7 @@ export async function gh(git: Git, args: string[], input?: string) {
   try {
     return await proc(['gh', ...args], { cwd: git.root, input });
   } catch {
-    throw new Refusal(7, 'gh.missing', 'Install the GitHub CLI: gh is not on PATH', 'gh --version');
+    throw refusal('gh.missing', 'gh --version');
   }
 }
 // What a retry cannot fix, by gh's stderr: [pattern, exit, id, next]. Anything else is exit 7.
@@ -54,7 +54,7 @@ export async function openPr(git: Git, key: string, retry?: string) {
   const prs = await openPrs(git, key, retry),
     stray = prs.find((pr) => pr.baseRefName !== git.branch || pr.isCrossRepository) ?? prs[1];
   const why = `PR #${stray?.number} is not the one PR of adlc/${key} into ${git.branch}`;
-  requireThat(!stray, 'land.pr-stray', why, `gh pr close ${stray?.number}`, 5);
+  refuse(!stray, 'land.pr-stray', `gh pr close ${stray?.number}`, why);
   return prs[0] ?? null;
 }
 const checks = z.array(z.object({ name: text, bucket: text, link: text }));
@@ -84,7 +84,7 @@ export async function required(git: Git) {
     { contexts } = reply(await api(git, at), branch).protection.required_status_checks,
     fix = `gh api -X PUT repos/{owner}/{repo}/${at}/protection -F "required_status_checks[strict]=true" -f "required_status_checks[contexts][]=adlc" -f "required_status_checks[contexts][]=ci" -F "enforce_admins=true" -F "required_pull_request_reviews=null" -F "restrictions=null"`;
   const why = `${git.branch} requires no status checks; a human protects it`;
-  requireThat(contexts.length, 'land.unprotected', why, fix);
+  refuse(contexts.length, 'land.unprotected', fix, why);
   return contexts;
 }
 const flag = z.object({ strict: z.boolean() }),
@@ -104,9 +104,9 @@ export async function unattended(git: Git, contexts: string[], witness: string[]
   }
   // A token without admin rights cannot read the strict flag: unknown, not a policy deny.
   if (!safe && /HTTP 403|Not Found/.test(strict.stderr))
-    throw new Refusal(7, 'land.protection-unreadable', strict.stderr.trim(), human);
+    throw refusal('land.protection-unreadable', human, strict.stderr.trim());
   const why = 'Agent merge needs the witness job required, and strict checks or a merge queue';
-  requireThat(safe && witnessed, 'land.agent-merge', why, human, 8);
+  refuse(safe && witnessed, 'land.agent-merge', human, why);
 }
 const repo = z.object({ url: text, deleteBranchOnMerge: z.boolean() });
 export const repoView = async (git: Git) =>
@@ -198,8 +198,8 @@ export class GithubTracker extends MarkdownTracker {
         return [ticketOf(issue)];
       } catch (error) {
         const fix = `gh issue view ${issue.number}`;
-        const refusal = new Refusal(2, 'ticket.invalid', (error as Error).message, fix);
-        this.invalid.set(`t-${issue.number}`, refusal);
+        const invalid = refusal('ticket.invalid', fix, (error as Error).message);
+        this.invalid.set(`t-${issue.number}`, invalid);
         return [];
       }
     });

@@ -118,14 +118,22 @@ test('guardrail.diff-three-dot (G1): no git diff uses a two-dot range', () => {
   ).toEqual([]);
 });
 
-/** Argument `index` of every `new Refusal(code, id, msg, cmd)` / `requireThat(ok, id, msg, cmd)`. */
-const refusalArgument = (node: ts.Node, index: number) =>
-  called(node, 'Refusal') || called(node, 'requireThat') ? node.arguments?.[index] : undefined;
+/** The problem id of `new Refusal(code, id, msg, cmd)`, `refuse(ok, id, cmd)`, `refusal(id, cmd)`. */
+const problemId = (node: ts.Node) =>
+  called(node, 'Refusal') || called(node, 'refuse')
+    ? node.arguments?.[1]
+    : called(node, 'refusal')
+      ? node.arguments?.[0]
+      : undefined;
+const catalogue: Record<string, [number, string?]> = JSON.parse(
+  readFileSync('templates/problems.json', 'utf8'),
+);
 
 test('guardrail.problem-id (N1): literal problem ids are <area>.<name>', () => {
+  expect(Object.keys(catalogue).filter((id) => !/^[a-z-]+\.[a-z-]+$/.test(id))).toEqual([]);
   expect(
     find((node) => {
-      const id = refusalArgument(node, 1);
+      const id = problemId(node);
       const literals = !id
         ? []
         : ts.isConditionalExpression(id)
@@ -138,6 +146,19 @@ test('guardrail.problem-id (N1): literal problem ids are <area>.<name>', () => {
       return bad.length > 0 && `problem id ${bad.join(', ')}`;
     }),
   ).toEqual([]);
+});
+
+test('guardrail.problem-catalogue (O2, M3): one exit class per id, and no entry nothing refuses with', () => {
+  const classes = [2, 3, 4, 5, 7, 8];
+  const text = sources.map((tree) => tree.text).join('\n');
+  // An id is used as a literal, or built from a template such as `env.${name}-failed`.
+  const used = (id: string) =>
+    text.includes(`'${id}'`) ||
+    [...text.matchAll(/`([a-z.-]*)\$\{\w+\}([a-z.-]*)`/g)].some(
+      ([, head, tail]) => id.startsWith(head!) && id.endsWith(tail!) && head + tail !== '',
+    );
+  expect(Object.entries(catalogue).filter(([, [code]]) => !classes.includes(code))).toEqual([]);
+  expect(Object.keys(catalogue).filter((id) => !used(id))).toEqual([]);
 });
 
 test('guardrail.next-not-help (O1): no next command is `adlc --help`', () => {

@@ -332,3 +332,53 @@ test.concurrent('start.records-configured-human-gates-and-repair-cap', async () 
   const github = await r.run(['status'], r.cwd, { [pathKey]: await pathWithout(r.dir, ['gh']) });
   expect([github.code, id(github)]).toEqual([7, 'gh.missing']);
 });
+
+// Survivors of the ADR 0019 mutation sample.
+test.concurrent('wait.proof-and-review-refuse-during-a-human-stop', async () => {
+  const r = await repo(),
+    at = await toStage(r, 'build');
+  const proof = ['proof', 't-1', 'unit'],
+    review = ['review', 't-1', '--stage', 'code', '--input', join(r.dir, 'none.yaml')];
+  const stop = ['wait', 't-1', '--reason', 'reserved', '-q', 'Which colour?'];
+  expect((await r.run(stop, at)).code).toBe(4);
+  for (const [args, problem] of [
+    [proof, 'proof.wait'],
+    [review, 'review.wait'],
+  ] as const) {
+    const refused = await r.run(args, at);
+    expect([args[0], refused.code, id(refused)]).toEqual([args[0], 4, problem]);
+  }
+  expect((await r.session(at)).meta.proof).toEqual({});
+  // Positive control: once the human answers, both commands get past the wait guard.
+  expect((await r.run(['approve', 't-1', '-m', 'Blue'], at)).code).toBe(0);
+  const proved = await r.run(proof, at);
+  expect([proved.code, proved.data.rows.unit.exit]).toEqual([0, 0]);
+  expect(id(await r.run(review, at))).toBe('review.attestation');
+});
+
+test.concurrent('verify.gate-refuses-a-self-attested-review-once-the-hook-is-required', async () => {
+  const r = await repo(),
+    at = await toStage(r, 'verify'),
+    input = join(r.dir, 'review.yaml');
+  await writeFile(input, stringify({ findings: [] }));
+  // While the base config trusts the reviewer's own word, a review needs no hook receipt.
+  await configure(r, (c) => {
+    c.roles.reviewer.attest = 'self';
+  });
+  const reviewed = await r.run(['review', 't-1', '--stage', 'code', '--input', input], at);
+  expect([reviewed.code, reviewed.data.review.attested]).toEqual([0, 'self']);
+  // The base config asks for the hook again: the recorded review no longer passes the gate.
+  await configure(r, () => {});
+  const refused = await r.run(['advance', 't-1'], at);
+  expect([refused.code, id(refused), await stageOf(r, at)]).toEqual([
+    3,
+    'review.attestation',
+    'verify',
+  ]);
+  // Positive control: under the config it was made for, the same review passes.
+  await configure(r, (c) => {
+    c.roles.reviewer.attest = 'self';
+  });
+  const passed = await r.run(['advance', 't-1'], at);
+  expect([passed.code, passed.data.stage]).toEqual([0, 'land']);
+});

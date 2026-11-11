@@ -5,7 +5,7 @@ import { z } from 'zod';
 import pkg from '../package.json' with { type: 'json' };
 import { repository, snapshot } from './git.js';
 import { loadConfig } from './config.js';
-import { parseKey, requireThat, human, type Command } from './contracts.js';
+import { parseKey, human, isAgent, Refusal, refuse, type Command } from './contracts.js';
 import type { Git } from './git.js';
 import type { Config } from './config.js';
 import type { Document } from './session.js';
@@ -62,14 +62,9 @@ function emit(code: number, next: { cmd: string; why: string }, problems: unknow
   );
   process.exitCode = code;
 }
-function requireHuman(command: { name: string; humanOnly?: boolean }, key: string) {
-  requireThat(
-    !command.humanOnly || process.env.ADLC_AGENT !== '1',
-    `${command.name}.human`,
-    `${command.name} is human-only`,
-    key ? `adlc next ${key}` : 'adlc status',
-    8,
-  );
+function requireHuman({ name, humanOnly }: { name: string; humanOnly?: boolean }, key: string) {
+  const cmd = key ? `adlc next ${key}` : 'adlc status';
+  if (humanOnly && isAgent()) throw new Refusal(8, `${name}.human`, `${name} is human-only`, cmd);
 }
 async function main() {
   const argv = process.argv.slice(2);
@@ -96,13 +91,12 @@ async function main() {
     else console.log(data);
     return;
   }
-  requireThat(command, 'usage.command', 'Choose a supported command', 'adlc status', 2);
-  requireThat(
+  refuse(command, 'usage.command', 'adlc status');
+  refuse(
     command.positionals === 'many' || rest.length === (command.positionals ?? 0),
     'usage.args',
-    'Unexpected positional arguments',
     'adlc status',
-    2,
+    'Unexpected positional arguments',
   );
   const cwd = resolve(typeof v.C === 'string' ? v.C : '.');
   if (command.bootstrap) {
@@ -138,17 +132,8 @@ async function main() {
   )
     doc = await sync(git, key, stale, command.session === 'human');
   if (doc) data = doc.meta;
-  const result = await command.run({
-    cwd,
-    git,
-    config,
-    key,
-    stale,
-    arg,
-    rest,
-    doc: doc!,
-    values: v,
-  });
+  const context = { cwd, git, config, key, stale, arg, rest, doc: doc!, values: v };
+  const result = await command.run(context);
   data = result.data;
   emit(result.code ?? 0, result.next);
 }

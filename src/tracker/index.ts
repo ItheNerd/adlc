@@ -1,6 +1,6 @@
 import type { Git } from '../git.js';
 import type { Config } from '../config.js';
-import { Refusal, requireThat, parseKey, stringFlag, listFlag } from '../contracts.js';
+import { parseKey, stringFlag, listFlag, refuse, refusal, Refusal } from '../contracts.js';
 import type { Command } from '../contracts.js';
 import { proc } from '../proc.js';
 import { MarkdownTracker, type Result, type Ticket } from './markdown.js';
@@ -34,7 +34,7 @@ export function createTracker(git: Git, config: Config): Tracker {
   const { kind } = config.tracker;
   if (!Object.hasOwn(adapters, kind)) {
     const why = `No tracker adapter ${kind}: use ${Object.keys(adapters).join(', ')}`;
-    throw new Refusal(2, 'tracker.unsupported', why, 'git diff -- adlc.yaml');
+    throw refusal('tracker.unsupported', 'git diff -- adlc.yaml', why);
   }
   return adapters[kind]!(git, config);
 }
@@ -61,9 +61,9 @@ export const commands: Command<Git, Config>[] = [
     async run({ git, config, stale, arg, rest, values: v }) {
       const one = rest.length === 1 || (arg === 'new' && !rest.length && v.title),
         choose = arg === 'new' || arg === 'edit';
-      requireThat(!stale, 'tracker.offline', 'Cannot fetch tracker', 'adlc status', 7);
-      requireThat(choose, 'ticket.command', 'Choose ticket new or edit', 'adlc status', 2);
-      requireThat(one, 'usage.args', 'Supply one title or ticket key', 'adlc status', 2);
+      refuse(!stale, 'tracker.offline', 'adlc status', 'Cannot fetch tracker');
+      refuse(choose, 'ticket.command', 'adlc status');
+      refuse(one, 'usage.args', 'adlc status', 'Supply one title or ticket key');
       const fields: Record<string, unknown> = {};
       for (const n of ['kind', 'size', 'title']) if (v[n] !== undefined) fields[n] = v[n];
       if (v.priority !== undefined) fields.priority = Number(v.priority);

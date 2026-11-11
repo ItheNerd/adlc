@@ -2,11 +2,10 @@ import { z } from 'zod';
 import { parse } from 'yaml';
 import { basename, resolve } from 'node:path';
 import type { Git } from './git.js';
-import { Refusal, requireThat, literalGlobs, type Stage } from './contracts.js';
+import { humanGates, literalGlobs, refuse, refusal, within, type Stage } from './contracts.js';
 
 const strings = z.array(z.string());
 const argv = z.array(z.string().min(1));
-const human = z.enum(['plan', 'verify', 'merge']);
 const effort = z.enum(['low', 'medium', 'high', 'xhigh', 'max']);
 const role = z
   .strictObject({
@@ -60,7 +59,7 @@ const configObject = z.strictObject({
   protect: z.strictObject({ paths: strings, main_checkout: z.boolean() }),
   plan: z.strictObject({ tasks: z.string().min(1), validate: argv }),
   roles: z.strictObject({ explorer: role, builder: role, reviewer: role }),
-  human: z.array(human).default(['merge']),
+  human: z.array(humanGates).default(['merge']),
   risk: z
     .record(
       z.string(),
@@ -147,33 +146,16 @@ export function command(argv: string[], key: string, root: string, base = '') {
 export async function loadConfig(git: Git, version: string, packageName: string) {
   const stale = !(await git.fetch());
   const text = await git.show(`origin/${git.branch}`, 'adlc.yaml');
-  if (!text)
-    throw new Refusal(
-      3,
-      'config.missing',
-      'origin default branch needs adlc.yaml',
-      'git push origin HEAD',
-    );
+  if (!text) throw refusal('config.missing', 'git push origin HEAD');
   const raw = parse(text),
     required = configSchema.shape.requires.parse(raw?.requires);
   if (required !== version)
-    throw new Refusal(
-      7,
-      'version.mismatch',
-      `Requires adlc ${required}`,
-      `npm i -g ${packageName}@${required}`,
-    );
+    throw refusal('version.mismatch', `npm i -g ${packageName}@${required}`, required);
   return { config: configSchema.parse(raw), stale };
 }
 export function worktreePath(config: Config, key: string, root: string) {
   const path = resolve(root, template(config.env.root, key, root));
-  requireThat(
-    !(path === root || path.startsWith(root + '/') || path.startsWith(root + '\\')),
-    'config.env-root',
-    'env.root must resolve outside the repository; edit and publish adlc.yaml',
-    'git diff -- adlc.yaml',
-    2,
-  );
+  refuse(!within(root, path), 'config.env-root', 'git diff -- adlc.yaml');
   return path;
 }
 

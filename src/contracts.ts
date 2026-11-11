@@ -1,6 +1,8 @@
 import type { ParseArgsConfig } from 'node:util';
 import { z } from 'zod';
-import { matchesGlob } from 'node:path';
+import { isAbsolute, matchesGlob, relative } from 'node:path';
+import exampleInputs from '../templates/examples.json' with { type: 'json' };
+import problems from '../templates/problems.json' with { type: 'json' };
 
 export const stages = [
   'office-hours',
@@ -14,10 +16,13 @@ export const stages = [
 export type Stage = (typeof stages)[number];
 export const keySchema = z.string().regex(/^t-[1-9]\d*$/);
 export const kindSchema = z.enum(['change', 'evidence']);
-export const answerReasons = ['reserved', 'irreversible', 'credentials', 'external', 'stuck'];
+/** The stops an agent may raise with `wait`; these and `stuck` are cleared by a human answer. */
+export const agentReasons = ['reserved', 'irreversible', 'credentials', 'external'];
+export const answerReasons = [...agentReasons, 'stuck'];
+export const humanGates = z.enum(['plan', 'verify', 'merge']);
 export function parseKey(key: unknown) {
   const parsed = keySchema.safeParse(key);
-  requireThat(parsed.success, 'key.invalid', 'Ticket keys look like t-12', 'adlc status', 2);
+  refuse(parsed.success, 'key.invalid', 'adlc status');
   return parsed.data;
 }
 export const sizeSchema = z.enum(['xs', 's', 'm', 'l']);
@@ -45,15 +50,35 @@ export class Refusal extends Error {
     this.fix = fix;
   }
 }
-export function requireThat(
-  ok: unknown,
-  id: string,
-  msg: string,
-  cmd: string,
-  code = 3,
-): asserts ok {
-  if (!ok) throw new Refusal(code, id, msg, cmd);
+export type ProblemId = keyof typeof problems;
+/**
+ * A catalogued refusal: templates/problems.json is the one home of each problem's exit code and
+ * message. `detail` fills the `{}` in that message, or is the whole message where it has none.
+ */
+export function refusal(id: ProblemId, cmd: string, detail = '', fix = cmd) {
+  const [code, msg = '{}'] = problems[id] as [number, string?];
+  return new Refusal(
+    code,
+    id,
+    msg.replace('{}', () => detail),
+    cmd,
+    fix,
+  );
 }
+export function refuse(ok: unknown, id: ProblemId, cmd: string, detail?: string): asserts ok {
+  if (!ok) throw refusal(id, cmd, detail);
+}
+/** Agent text is data (T2): a heading in it would read as structure to a later parser. */
+export const hasHeading = (text: string) => /^#{1,6}(?:\s|$)/m.test(text);
+/** Whether `path` is `root` or lies under it; both resolved. */
+export function within(root: string, path: string) {
+  const rest = relative(root, path);
+  return !isAbsolute(rest) && !/^\.\.(?:[/\\]|$)/.test(rest);
+}
+/** The human-only fence (DESIGN §5): `init` sets ADLC_AGENT=1 in every agent shell. */
+export const isAgent = () => process.env.ADLC_AGENT === '1';
+/** Done or dropped: a session no command writes again. */
+export const terminal = (s: { state: string }) => s.state === 'done' || s.state === 'dropped';
 const sectionNames = ['Brief', 'Evidence', 'Decisions', 'Answers', 'Plan', 'Handoff', 'Result'];
 export function splitDoc(text: string) {
   const m = text.replaceAll('\r\n', '\n').match(/^---\n([\s\S]*?)\n---\n([\s\S]*)$/);
@@ -67,7 +92,7 @@ export function section(body: string, name: string): string {
   return matches[0]?.[1]?.trim() ?? '';
 }
 export function putSection(body: string, name: string, value: string): string {
-  if (/^#{1,6}(?:\s|$)/m.test(value)) throw new Error('Section text cannot contain headings');
+  if (hasHeading(value)) throw new Error('Section text cannot contain headings');
   if (!body.trim()) body = sectionNames.map((n) => `## ${n}\n\n`).join('');
   section(body, name);
   const pattern = new RegExp(`^## ${name}\\n[\\s\\S]*?(?=^## |$(?![\\s\\S]))`, 'm');
@@ -211,22 +236,16 @@ export const budgets: Record<string, [number, number]> = {
 const sectionText = z
   .string()
   .min(1)
-  .refine((s) => !/^#{1,6}(?:\s|$)/m.test(s), 'Section text cannot contain headings');
+  .refine((s) => !hasHeading(s), 'Section text cannot contain headings');
 export const inputSchemas = {
   'office-hours': z.strictObject({ brief: sectionText }),
   gather: z.strictObject({ evidence: sectionText }),
   grill: z.strictObject({ decisions: sectionText }),
   plan: z.strictObject({ scope: z.array(z.string()).min(1) }),
 };
-export const examples: Record<string, string> = {
-  'office-hours':
-    'brief: |\n  Problem: Missing greeting\n  Outcome: Print greeting\n  Non-goals: Networking\n  AC1: `src/hello.ts` prints `hello`\n  Size: xs\n  Disposition: proceed',
-  gather: 'evidence: |\n  E1 | Entry point exists | src/cli.ts:1 | verified',
-  grill: 'decisions: |\n  D1 (fact) Q: Entry? A: CLI. by: agent cite: E1',
-  plan: 'scope: ["src/**", "test/**"]',
-};
-export const reviewExample =
-  'findings: [{sev: major, axis: spec, title: Incorrect result, cite: "src/app.ts:1", impact: Wrong output}]\nclosed: []\nwithdrawn: []\nac_confirmed: [{ac: AC1, cite: "src/app.ts:1"}]';
+/** A complete, valid input per stage and for `review`: the `fix` of an exit-2 input refusal. */
+export const examples: Record<string, string> = exampleInputs;
+export const reviewExample = exampleInputs.review;
 export const evidenceImage = (key: string, path: string) =>
   path.startsWith(`.adlc/evidence/${key}/`) &&
   !/[\\]|(?:^|\/)\.\.?(?:\/|$)/.test(path) &&
@@ -254,7 +273,7 @@ export function human(value: unknown): string {
 }
 
 export function isLive(s: { claim: { holder: string | null }; state: string }, done: boolean) {
-  return !!s.claim.holder && !['done', 'dropped'].includes(s.state) && !done;
+  return !!s.claim.holder && !terminal(s) && !done;
 }
 export function admission(
   config: { risk: Record<string, { paths: string[] }> },

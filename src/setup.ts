@@ -1,15 +1,22 @@
 import doctorRows from '../templates/doctor.json' with { type: 'json' };
 import { z } from 'zod';
-import { readFile, writeFile, chmod, mkdir, rename, stat, link, unlink } from 'node:fs/promises';
-import { join, resolve, dirname } from 'node:path';
+import { readFile, writeFile, stat } from 'node:fs/promises';
+import { join, resolve } from 'node:path';
 import { parse, stringify } from 'yaml';
 import { configSchema, loadConfig, type Config } from './config.js';
-import { repository, type Git } from './git.js';
+import { repository, writeAtomic, type Git } from './git.js';
 import { identity } from './session.js';
 import { proc } from './proc.js';
 import { adapters } from './tracker/index.js';
 import { owned } from './host.js';
-import { requireThat, Refusal, stringFlag, type Command, type DoctorCheck } from './contracts.js';
+import {
+  stringFlag,
+  type Command,
+  type DoctorCheck,
+  refuse,
+  refusal,
+  Refusal,
+} from './contracts.js';
 
 const settingsSchema = z.looseObject({
   env: z.record(z.string(), z.string()).optional(),
@@ -39,19 +46,6 @@ const read = (path: string) =>
   readFile(path, 'utf8')
     .then((t) => t.replaceAll('\r\n', '\n'))
     .catch(() => '');
-async function atomic(path: string, text: string, exclusive = false) {
-  await mkdir(dirname(path), { recursive: true });
-  const tmp = `${path}.${process.pid}.tmp`;
-  await writeFile(tmp, text);
-  try {
-    if (exclusive) {
-      await chmod(tmp, 0o755);
-      await link(tmp, path);
-    } else await rename(tmp, path);
-  } finally {
-    await unlink(tmp).catch(() => {});
-  }
-}
 async function generate(git: Git, config: Config, fix: boolean) {
   const files: Record<string, string> = {};
   const skill = await readFile(new URL('../skills/adlc/SKILL.md', import.meta.url), 'utf8');
@@ -69,12 +63,7 @@ async function generate(git: Git, config: Config, fix: boolean) {
   try {
     settings = settingsSchema.parse(oldSettings ? JSON.parse(oldSettings) : {});
   } catch {
-    throw new Refusal(
-      2,
-      'hooks.settings',
-      'Repair invalid settings JSON or hook groups',
-      'git diff -- .claude/settings.json',
-    );
+    throw refusal('hooks.settings', 'git diff -- .claude/settings.json');
   }
   const wanted = settingsSchema.parse(JSON.parse(await template('settings.json')));
   const hooks = settings.hooks ?? {};
@@ -106,12 +95,10 @@ async function generate(git: Git, config: Config, fix: boolean) {
   );
   const agents = await read(join(git.root, owned.instructions));
   const marker = /<!-- adlc:start -->[\s\S]*?<!-- adlc:end -->\n?/g;
-  requireThat(
+  refuse(
     (agents.match(/<!-- adlc:start -->/g)?.length ?? 0) === (agents.match(marker)?.length ?? 0),
     'hooks.block',
-    'Repair incomplete ADLC managed block',
     'git diff -- AGENTS.md',
-    2,
   );
   files[owned.instructions] = marker.test(agents)
     ? agents.replace(marker, () => block)
@@ -132,7 +119,7 @@ async function generate(git: Git, config: Config, fix: boolean) {
   for (const [path, text] of Object.entries(files))
     if ((await read(join(git.root, path))) !== text) {
       drift.push(path);
-      if (fix) await atomic(join(git.root, path), text);
+      if (fix) await writeAtomic(join(git.root, path), text);
     }
   return drift;
 }
@@ -144,7 +131,7 @@ async function fallback(git: Git, fix: boolean) {
   const text = await readFile(file, 'utf8').catch(() => '');
   if (text === wanted) return 'installed';
   if (await stat(file).catch(() => false)) return 'skipped: existing hook';
-  if (fix) await atomic(file, wanted, true);
+  if (fix) await writeAtomic(file, wanted, true);
   return fix ? 'installed' : 'missing';
 }
 export function commands(
@@ -287,12 +274,11 @@ export function commands(
               .map((n) => [n, { run: ['npm', 'run', n] }]),
           );
           const tracker = stringFlag(c.values, 'tracker') ?? 'markdown';
-          requireThat(
+          refuse(
             Object.hasOwn(adapters, tracker),
             'init.tracker',
-            `Use a registered tracker: ${Object.keys(adapters).join(', ')}`,
             'adlc init --tracker markdown --yes',
-            2,
+            Object.keys(adapters).join(', '),
           );
           const substitutions = {
             requires: JSON.stringify(pkg.version),
@@ -308,12 +294,10 @@ export function commands(
           config = configSchema.parse(parse(await template('adlc.yaml', substitutions)));
         }
         const base = await git.show(`origin/${git.branch}`, 'adlc.yaml');
-        requireThat(
+        refuse(
           !base || configSchema.parse(parse(base)).tracker.kind === config.tracker.kind,
           'init.tracker-switch',
-          'Changing tracker reuses t-<n> session keys; use a fresh repository for another tracker',
           'git restore -- adlc.yaml',
-          2,
         );
         if (!existing) await writeFile(path, stringify(config), { flag: 'wx' });
         const tip = await git.tip('HEAD');

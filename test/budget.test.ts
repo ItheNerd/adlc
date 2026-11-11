@@ -23,22 +23,22 @@ test('budget.prose: at most 900 non-blank shipped agent prose lines', () => {
   ].filter(existsSync);
   expect(lines(paths)).toBeLessThanOrEqual(900);
 });
-// R58 / ADR 0018: every built module is measured and rounded up to the next ten.
+// R58 / ADR 0019: every built module is measured and rounded up to the next ten.
 const overrides: Record<string, number> = {
-  'claim.ts': 400,
-  'cli.ts': 180,
-  'config.ts': 180,
-  'contracts.ts': 340,
-  'env.ts': 310,
-  'git.ts': 330,
+  'claim.ts': 340,
+  'cli.ts': 160,
+  'config.ts': 170,
+  'contracts.ts': 360,
+  'env.ts': 290,
+  'git.ts': 310,
   'host.ts': 300,
   'land.ts': 330,
   'proc.ts': 120,
-  'proof.ts': 230,
-  'review.ts': 270,
-  'session.ts': 350,
-  'setup.ts': 350,
-  'stages.ts': 680,
+  'proof.ts': 210,
+  'review.ts': 240,
+  'session.ts': 340,
+  'setup.ts': 330,
+  'stages.ts': 570,
   'status.ts': 260,
   'tracker/github.ts': 240,
   'tracker/index.ts': 90,

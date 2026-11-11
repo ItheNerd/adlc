@@ -6,20 +6,23 @@ import { parse, stringify } from 'yaml';
 import { z } from 'zod';
 import {
   keySchema,
+  humanGates,
   type Flags,
   type CommandResult,
   kindSchema,
   reasons,
   stages,
-  requireThat,
-  Refusal,
   section,
   splitDoc,
   examples,
   putSection,
   cite,
+  terminal,
+  refuse,
+  refusal,
+  Refusal,
 } from './contracts.js';
-import { lock, type Git } from './git.js';
+import { isSha, lock, type Git } from './git.js';
 import { proc } from './proc.js';
 
 const at = z.string().datetime();
@@ -46,7 +49,7 @@ export const sessionSchema = z
     stage: z.enum(stages),
     state: z.enum(['running', 'awaiting-human', 'blocked', 'done', 'dropped']),
     wait: z.strictObject({ reason: z.enum(reasons), q: z.array(z.string()), at }).nullable(),
-    human: z.array(z.enum(['plan', 'verify', 'merge'])),
+    human: z.array(humanGates),
     claim: z.strictObject({
       holder: z.string().nullable(),
       epoch: z.number().int().positive(),
@@ -97,10 +100,13 @@ export const sessionSchema = z
   })
   .refine((s) => s.key === s.ticket.ref, 'Ticket key mismatch')
   .refine(
-    (s) => (s.state === 'running') === (s.wait === null) || ['done', 'dropped'].includes(s.state),
+    (s) => (s.state === 'running') === (s.wait === null) || terminal(s),
     'State/wait mismatch',
   );
 export type Session = z.infer<typeof sessionSchema>;
+/** The review bar (R14): an open blocker or major finding stops verify, plan review and land. */
+export const blocking = (s: Session) =>
+  s.findings.some((f) => f.status === 'open' && f.sev !== 'minor');
 export async function validCite(git: Git, value: string, ref = 'HEAD') {
   if (/^https?:\/\/\S+$/.test(value)) return true;
   const location = cite(value),
@@ -133,20 +139,23 @@ export async function identity(git: Git) {
   await git.exec(['config', 'adlc.id', id]);
   return (git.identity = id);
 }
+/** The fence (DESIGN §3): the claim names this clone, at the epoch the caller acts under. */
+export async function holds(git: Git, claim: Session['claim'], epoch = claim.epoch) {
+  return claim.holder === (await identity(git)) && claim.epoch === epoch;
+}
 export async function loadSession(git: Git, key: string, ref = `adlc/${key}`) {
-  const tip = /^[a-f0-9]{40,64}$/.test(ref) ? ref : await git.tip(ref);
+  const tip = isSha(ref) ? ref : await git.tip(ref);
   const text = tip ? await git.show(tip, sessionPath(key)) : null;
-  requireThat(tip, 'session.missing', `No session ${key}`, `adlc start ${key}`);
+  refuse(tip, 'session.missing', `adlc start ${key}`, `No session ${key}`);
   let doc;
   try {
     doc = readSession(text ?? '');
     if (doc.meta.key !== key) throw new Error('Session key differs from path');
   } catch (error) {
-    throw new Refusal(
-      2,
+    throw refusal(
       'session.invalid',
-      (error as Error).message,
       `git log -p adlc/${key} -- ${sessionPath(key)}`,
+      (error as Error).message,
     );
   }
   return { ...doc, tip: tip! };
@@ -168,46 +177,30 @@ export async function writeSession(
     path = sessionPath(s.key);
   return lock(git, s.key, async () => {
     const tip = await git.tip(ref);
-    requireThat(tip, 'session.missing', 'Missing session ref', `adlc status ${s.key}`, 5);
-    requireThat(
-      !doc.tip || doc.tip === tip,
-      'session.moved',
-      'Session changed during command',
-      `adlc next ${s.key}`,
-      5,
-    );
+    // Exit 5 here, not the catalogue's 3: the ref vanished under a holder, which is a conflict.
+    if (!tip)
+      throw new Refusal(5, 'session.missing', 'Missing session ref', `adlc status ${s.key}`);
+    const moved = 'Session changed during command';
+    refuse(!doc.tip || doc.tip === tip, 'session.moved', `adlc next ${s.key}`, moved);
     const previous = await loadSession(git, s.key, tip);
-    requireThat(
-      !['done', 'dropped'].includes(previous.meta.state),
-      'session.terminal',
-      'Terminal sessions cannot be written',
-      'adlc status --ready',
-    );
+    refuse(!terminal(previous.meta), 'session.terminal', 'adlc status --ready');
     doc.body = putSection(doc.body, 'Answers', section(previous.body, 'Answers'));
     await git.guardFile(ref, path);
-    requireThat(
-      previous.meta.claim.holder === (await identity(git)) &&
-        previous.meta.claim.epoch === s.claim.epoch,
-      'claim.lost',
-      'Claim held elsewhere',
-      `adlc status ${s.key}`,
-      5,
-    );
+    const held = await holds(git, previous.meta.claim, s.claim.epoch);
+    refuse(held, 'claim.lost', `adlc status ${s.key}`, 'Claim held elsewhere');
     const blobs: Record<string, string> = {};
     for (const path of evidence) {
       const file = resolve(git.root, path);
       const bytes = await readFile(file).catch(() => Buffer.alloc(0));
       const signature = bytes.subarray(0, 12).toString('hex');
-      requireThat(
+      refuse(
         (await realpath(file).catch(() => '')) === file &&
           (await stat(file).catch(() => null))?.isFile() &&
           bytes.length >= 24 &&
           (/^89504e470d0a1a0a|^ffd8ff|^474946383[79]61/.test(signature) ||
             (signature.startsWith('52494646') && signature.slice(16) === '57454250')),
         'review.evidence',
-        'Screenshot must be a regular file in the evidence directory',
         `adlc next ${s.key} --card`,
-        2,
       );
       blobs[path] = await git.exec(['hash-object', '-w', '--', path]);
     }
@@ -227,26 +220,20 @@ export async function writeSession(
     for (const file of evidence) await git.refresh(ref, file);
     doc.tip = sha;
     if (!git.stale && !(await git.accepted(sha, ref))) await park(git, doc);
-    requireThat(
+    refuse(
       !git.stale || allowOffline,
       'publish.offline',
-      'Committed locally; publish when online',
       `adlc next ${s.key}`,
-      7,
+      'Committed locally; publish when online',
     );
     return sha;
   });
 }
-export async function park(git: Git, doc: Document, refuse = true) {
+export async function park(git: Git, doc: Document, lost = true) {
   const key = doc.meta.key;
   await git.exec(['update-ref', `refs/adlc-stale/${key}/${doc.meta.claim.epoch}`, doc.tip!]);
-  if (refuse)
-    throw new Refusal(
-      5,
-      'claim.lost',
-      'Claim lost; local commits saved in refs/adlc-stale',
-      `adlc take ${key}`,
-    );
+  const why = 'Claim lost; local commits saved in refs/adlc-stale';
+  if (lost) throw refusal('claim.lost', `adlc take ${key}`, why);
 }
 /** A human write retries on a moved origin; a claim change does not: the claim it read is gone. */
 export async function pushFirst(
@@ -259,7 +246,7 @@ export async function pushFirst(
     const ref = `adlc/${key}`,
       cmd = `adlc status ${key}`;
     for (let attempt = 0; attempt < (human ? 3 : 1); attempt++) {
-      requireThat(!git.stale, 'publish.offline', 'Origin unavailable', cmd, 7);
+      refuse(!git.stale, 'publish.offline', cmd, 'Origin unavailable');
       const doc = await loadSession(git, key, `origin/${ref}`);
       await git.guardFile(ref, sessionPath(key));
       await change(doc);
@@ -288,23 +275,27 @@ export async function pushFirst(
         return doc;
       }
     }
-    throw new Refusal(5, 'publish.conflict', 'Remote moved; retry', cmd);
+    throw refusal('publish.conflict', cmd);
   });
 }
 
 export async function readInput(path: string, stage: string, key: string) {
   if (path === '-') return proc.stdin();
-  try {
-    return await readFile(resolve(path), 'utf8');
-  } catch (error) {
-    throw new Refusal(
-      2,
-      `${stage}.input`,
-      (error as Error).message,
-      `adlc ${['handoff', 'approve'].includes(stage) ? stage : 'advance'} ${key} --input -`,
-      examples[stage] ?? 'Use a readable input file',
-    );
-  }
+  return readFile(resolve(path), 'utf8').catch((error) => {
+    throw badInput(stage, key, error);
+  });
+}
+/** A refused `--input`: the reader's or parser's error, with the stage's full example as the fix. */
+export function badInput(stage: string, key: string, error: unknown) {
+  const command = ['handoff', 'approve'].includes(stage) ? stage : 'advance',
+    fix = examples[stage] ?? 'Use a readable input file';
+  return new Refusal(
+    2,
+    `${stage}.input`,
+    (error as Error).message,
+    `adlc ${command} ${key} --input -`,
+    fix,
+  );
 }
 
 export type Gate = (c: {
@@ -337,12 +328,12 @@ export function recordAnswers(doc: Document, messages: string[], no: boolean) {
   doc.body = putSection(doc.body, 'Answers', answers);
   return `H${n}`;
 }
-export function refuseIfWaiting(doc: Document, command: string) {
-  requireThat(
-    !doc.meta.wait,
-    `${command}.wait`,
-    'Resolve the human stop',
-    `adlc approve ${doc.meta.key}${command === 'review' ? ' --input -' : ' -m "Guidance"'}`,
-    4,
-  );
+export function refuseIfWaiting(doc: Document, command: 'proof' | 'review') {
+  const answer = command === 'review' ? ' --input -' : ' -m "Guidance"';
+  refuse(!doc.meta.wait, `${command}.wait`, `adlc approve ${doc.meta.key}${answer}`);
+}
+/** Raises a human stop: the session waits until `approve` clears it. */
+export function stop(doc: Document, reason: NonNullable<Session['wait']>['reason'], q: string[]) {
+  doc.meta.state = 'awaiting-human';
+  doc.meta.wait = { reason, q, at: now() };
 }

@@ -4,16 +4,17 @@ import { template, slotFor, type Config } from './config.js';
 import { loadSession, type Document, type Gate } from './session.js';
 import { ranked, type Ticket } from './tracker/markdown.js';
 import { openPr, ciRead } from './tracker/github.js';
-import { next, integrity, cardText } from './stages.js';
+import { next, integrity, cardText, landing } from './stages.js';
 import {
-  Refusal,
-  requireThat,
   section,
   readiness,
   admission,
   isLive,
+  terminal,
   stringFlag,
   type Command,
+  refuse,
+  Refusal,
 } from './contracts.js';
 
 type Gates = Record<string, Gate> | undefined;
@@ -61,9 +62,8 @@ async function status(git: Git, config: Config, gates: Gates, filter: Filter) {
     for (const k of t.blocked_by)
       if (!(completed.get(k) ?? (await tracker.done(k)))) blocked.push(k);
     const done = completed.get(t.key)!,
-      terminal = doc && ['done', 'dropped'].includes(doc.meta.state);
-    const conflict =
-      done || terminal ? undefined : admission(config, t, live, byKey, doc?.meta.scope);
+      ended = doc && terminal(doc.meta);
+    const conflict = done || ended ? undefined : admission(config, t, live, byKey, doc?.meta.scope);
     const warnings = [
       ...readiness(t),
       ...blocked.map((k) => `blocked by ${k}`),
@@ -75,15 +75,15 @@ async function status(git: Git, config: Config, gates: Gates, filter: Filter) {
     const unready =
       warnings.length ||
       done ||
-      terminal ||
+      ended ||
       t.status !== 'open' ||
       (doc && !(released && !doc.meta.claim.holder));
     const pr =
       !done &&
-      !terminal &&
+      !ended &&
       !doc?.meta.wait &&
-      doc?.meta.stage === 'land' &&
-      doc.meta.ticket.kind === 'change' &&
+      doc &&
+      landing(doc) &&
       [...config.human, ...doc.meta.human].includes('merge') &&
       (await openPr(git, t.key).catch(() => null));
     const ci = pr ? await ciRead(git, pr.number, config.land.ci).catch(() => null) : null;
@@ -111,7 +111,7 @@ async function status(git: Git, config: Config, gates: Gates, filter: Filter) {
       next: merge
         ? { cmd: `adlc approve ${t.key}`, why: 'merge' }
         : doc
-          ? terminal || doc.meta.claim.holder
+          ? ended || doc.meta.claim.holder
             ? next(doc, gates)
             : { cmd: `adlc take ${t.key}`, why: 'Released session' }
           : { cmd: `adlc start ${t.key}`, why: 'Ready ticket' },
@@ -143,12 +143,11 @@ async function status(git: Git, config: Config, gates: Gates, filter: Filter) {
 
 /** A ticket-level card, for the roles that work outside any session. */
 async function roleCard(config: Config, role: string) {
-  requireThat(
+  refuse(
     ['orchestrator', 'intake', 'triage'].includes(role),
     'role.unknown',
-    'Choose orchestrator, intake or triage outside a session',
     'adlc next --card --role orchestrator',
-    2,
+    'Choose orchestrator, intake or triage outside a session',
   );
   const text = await cardText(role === 'orchestrator' ? 'orchestrate' : role);
   return `${text}\nintake sources: ${config.intake.sources.join(', ')}`;
@@ -184,12 +183,11 @@ async function card(
       ? 'reviewer'
       : 'explorer',
 ) {
-  requireThat(
+  refuse(
     Object.hasOwn(config.roles, role),
     'role.unknown',
-    'Unknown role',
     `adlc next ${doc.meta.key} --card --role builder`,
-    2,
+    'Unknown role',
   );
   const s = doc.meta,
     r = config.roles[role as keyof Config['roles']],
@@ -247,8 +245,7 @@ export function commands(gates?: Gates): Command<Git, Config, Document>[] {
           };
         if (!doc) return triage(git, config, key, !!v.card);
         const tracker = createTracker(git, config);
-        if (!stale && !['done', 'dropped'].includes(doc.meta.state))
-          await integrity(git, config, doc, tracker);
+        if (!stale && !terminal(doc.meta)) await integrity(git, config, doc, tracker);
         return {
           data: v.card
             ? await card(git, config, doc, await tracker.get(key), role)

@@ -42,20 +42,20 @@ Mechanical review rules enforce the standards. The historical violations are in
 [docs/reviews/guardrail-violations.md](docs/reviews/guardrail-violations.md); M0 manual
 spikes have explicit ADR 0001 rationales in the spec-sync allowlist.
 
-| Rule                                                                                                                                                  | Check                                        |
-| ----------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------- |
-| Imports go down the DESIGN §11 layers; `contracts` is pure                                                                                            | `test/layers.test.ts`                        |
-| `child_process` and `cross-spawn` only in `src/proc.ts`                                                                                               | `test/layers.test.ts`                        |
-| No `console` outside `src/cli.ts`                                                                                                                     | oxlint `no-console` (`npm run check`)        |
-| No `.only`                                                                                                                                            | `allowOnly: false` in `vite.config.ts`       |
-| No `shell: true`, no `Object.assign(new Error`, zod objects and plain `Error` only in their modules                                                   | `test/guardrails.test.ts`                    |
-| Every git `diff` argv has `--no-renames`; no two-dot range                                                                                            | `test/guardrails.test.ts`                    |
-| Next command is not `adlc --help`, has no `<placeholder>`; problem ids are `area.name`                                                                | `test/guardrails.test.ts`, `test/m1.test.ts` |
-| No unused export in `src/`                                                                                                                            | `test/guardrails.test.ts`                    |
-| Every DESIGN §12 acceptance id of a built milestone names a test                                                                                      | `test/guardrails.test.ts` (`built` list)     |
-| Human-only commands, flags and fields exit 8 under `ADLC_AGENT=1`                                                                                     | `test/human-only.test.ts`                    |
-| Every `src/` file has a line cap (DESIGN §11; R58/ADR 0018 measured ceilings); 5,200 source and 900 prose lines; `AGENTS.md` 25, `CONTRIBUTING.md` 80 | `test/budget.test.ts`                        |
-| `DESIGN.md` changes only with an ADR                                                                                                                  | `spec` job in `.github/workflows/ci.yml`     |
+| Rule                                                                                                                                              | Check                                        |
+| ------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------- |
+| Imports go down the DESIGN §11 layers; `contracts` is pure                                                                                        | `test/layers.test.ts`                        |
+| `child_process` and `cross-spawn` only in `src/proc.ts`                                                                                           | `test/layers.test.ts`                        |
+| No `console` outside `src/cli.ts`                                                                                                                 | oxlint `no-console` (`npm run check`)        |
+| No `.only`                                                                                                                                        | `allowOnly: false` in `vite.config.ts`       |
+| No `shell: true`, no `Object.assign(new Error`, zod objects and plain `Error` only in their modules                                               | `test/guardrails.test.ts`                    |
+| Every git `diff` argv has `--no-renames`; no two-dot range                                                                                        | `test/guardrails.test.ts`                    |
+| Next command is not `adlc --help`, has no `<placeholder>`; problem ids are `area.name`, each catalogued once and used                             | `test/guardrails.test.ts`, `test/m1.test.ts` |
+| No unused export in `src/`                                                                                                                        | `test/guardrails.test.ts`                    |
+| Every DESIGN §12 acceptance id of a built milestone names a test                                                                                  | `test/guardrails.test.ts` (`built` list)     |
+| Human-only commands, flags and fields exit 8 under `ADLC_AGENT=1`                                                                                 | `test/human-only.test.ts`                    |
+| Every `src/` file has a line cap (DESIGN §11; ADR 0019 measured ceilings); 5,200 source and 900 prose lines; `AGENTS.md` 25, `CONTRIBUTING.md` 80 | `test/budget.test.ts`                        |
+| `DESIGN.md` changes only with an ADR                                                                                                              | `spec` job in `.github/workflows/ci.yml`     |
 
 Budgets count non-blank lines. Raising a cap is an ADR naming the feature it
 buys, with its number in the override table in `test/budget.test.ts`. The explicit config → git, setup → host and

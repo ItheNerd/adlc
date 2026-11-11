@@ -6,10 +6,12 @@ import {
   sizeSchema,
   kindSchema,
   ticketBody,
-  requireThat,
   splitDoc,
   literalGlobs,
+  isAgent,
   ticketSkeleton,
+  refuse,
+  refusal,
   Refusal,
 } from '../contracts.js';
 import { lock, type Git } from '../git.js';
@@ -90,11 +92,11 @@ export class MarkdownTracker {
       try {
         const ticket = decode((await this.git.show(ref, p))!),
           why = 'Ticket key differs from path';
-        requireThat(ticket.key === key, 'ticket.key', why, 'adlc status', 2);
+        refuse(ticket.key === key, 'ticket.key', 'adlc status', why);
         return [ticket];
       } catch (error) {
         const fix = `git log -p ${ref} -- ${p}`;
-        this.invalid.set(key, new Refusal(2, 'ticket.invalid', (error as Error).message, fix));
+        this.invalid.set(key, refusal('ticket.invalid', fix, (error as Error).message));
         return [];
       }
     };
@@ -104,7 +106,7 @@ export class MarkdownTracker {
   async get(key: string) {
     const ticket = (await this.index()).get(key);
     if (this.invalid.has(key)) throw this.invalid.get(key)!;
-    requireThat(ticket, 'ticket.missing', `No ticket ${key}`, 'adlc status');
+    refuse(ticket, 'ticket.missing', 'adlc status', key);
     return ticket;
   }
   async done(key: string) {
@@ -125,14 +127,13 @@ export class MarkdownTracker {
     source?: string,
     addSources: string[] = [],
   ) {
-    const agent = process.env.ADLC_AGENT === '1',
-      see = `adlc status ${key}`,
-      human = (ok: unknown, id: string, why: string) => requireThat(ok, id, why, see, 8);
+    const agent = isAgent(),
+      see = `adlc status ${key}`;
     try {
       if (body !== undefined) body = ticketBody(body);
     } catch (error) {
       const again = `adlc ticket ${key ? 'edit ' + key : 'new "Ticket"'} --body -`;
-      throw new Refusal(2, 'ticket.body', (error as Error).message, again);
+      throw refusal('ticket.body', again, (error as Error).message);
     }
     const expected = key ? JSON.stringify(await this.get(key)) : null;
     return this.mutate((tickets) => {
@@ -142,15 +143,14 @@ export class MarkdownTracker {
         blockers = fields.blocked_by as string[] | undefined,
         kept = !!labels?.includes('needs-review'),
         blocked = !!old?.blocked_by.every((k) => blockers?.includes(k));
-      requireThat(same, 'ticket.conflict', `Ticket ${key} changed since read`, see, 5);
+      refuse(same, 'ticket.conflict', see, key ?? '');
       const duplicate =
         source && tickets.find((t) => t.status !== 'dropped' && t.sources.includes(source));
       if (duplicate)
         return { changed: [], result: { key: duplicate.key, merged_into: duplicate.key } };
       if (agent && labels && old?.labels.includes('needs-review'))
-        human(kept, 'ticket.needs-review-human', 'Clearing needs-review is human-only');
-      if (agent && blockers && old)
-        human(blocked, 'ticket.blocker-human', 'Removing blockers is human-only');
+        refuse(kept, 'ticket.needs-review-human', see);
+      if (agent && blockers && old) refuse(blocked, 'ticket.blocker-human', see);
       const target = key ?? `t-${this.last(tickets) + 1}`;
       const { body: previousBody, ...previous } = old ?? { body: '' };
       const ticket = ticketSchema.parse({
@@ -188,7 +188,7 @@ export class MarkdownTracker {
     return lock(this.git, 'tickets', async () => {
       const ref = this.config.tracker.branch;
       for (let attempt = 0; attempt < 3; attempt++) {
-        requireThat(!this.git.stale, 'tracker.offline', 'Origin unavailable', 'adlc status', 7);
+        refuse(!this.git.stale, 'tracker.offline', 'adlc status', 'Origin unavailable');
         const { changed, result } = apply(await this.list());
         if (!changed.length) return result;
         const sha = await this.git.commitFiles(
@@ -196,7 +196,7 @@ export class MarkdownTracker {
           Object.fromEntries(changed.map((t) => [`tickets/${t.key}.md`, encode(t)])),
           result.key,
           0,
-          process.env.ADLC_AGENT !== '1',
+          !isAgent(),
         );
         const accepted = await this.git.accepted(sha, ref);
         this.tickets = undefined;
@@ -205,13 +205,13 @@ export class MarkdownTracker {
           return result;
         }
       }
-      throw new Refusal(5, 'tracker.conflict', 'Remote moved; retry', 'adlc status');
+      throw refusal('tracker.conflict', 'adlc status');
     });
   }
   async split(key: string, titles: string[], kind?: 'change' | 'evidence') {
     return this.mutate((tickets) => {
       const parent = tickets.find((t) => t.key === key)!;
-      requireThat(parent, 'ticket.missing', `No ticket ${key}`, 'adlc status');
+      refuse(parent, 'ticket.missing', 'adlc status', key);
       let n = this.last(tickets);
       const changed: Ticket[] = [],
         children = [];

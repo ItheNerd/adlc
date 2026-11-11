@@ -303,7 +303,7 @@ envelope:
   "problems": [{ "id": "proof.stale", "msg": "unit last passed at 5d6e7f8", "fix": "adlc proof t-12 unit" }] }
 ```
 
-Rules: every exit other than 0 and 1 carries a non-null `next.cmd` runnable as printed. An exit 2 for `--input` puts
+Rules: every exit other than 0 and 1 carries a non-null `next.cmd` runnable as printed. A problem id has one exit code and one message, catalogued in `templates/problems.json`; three ids keep a second code at one site each, stated there (ADR 0019). An exit 2 for `--input` puts
 the expected shape (a complete example) in `problems[].fix`. Logs go to stderr. Every command first checks its version
 against `requires` in the base `adlc.yaml` (mismatch: exit 7, `NEXT: npm i -g adlc@<v>`). Exit 6 is retired.
 
@@ -648,7 +648,8 @@ adlc/
 ├─ src/  src/tracker/      # runtime source (budget below)
 ├─ skills/adlc/SKILL.md    # the one skill
 ├─ cards/                  # intake triage orchestrate office-hours gather grill plan build verify land (.md)
-├─ templates/              # agent.md, settings.json, agents-block.md, adlc.yaml, ci.yml
+├─ templates/              # agent.md, settings.json, agents-block.md, adlc.yaml, ci.yml; data tables problems.json,
+│                          # examples.json, host.json, doctor.json, platforms.json
 ├─ test/                   # unit/, e2e/, helpers/repo.ts (bare origin + clones), stubs/{gh,openspec,ssh,claude}.mjs
 ├─ .github/workflows/      # ci.yml, release.yml, cards-nightly.yml (opt-in)
 └─ docs/                   # wiki/ research/ council/ design/ wayfinder/ adr/
@@ -656,31 +657,31 @@ adlc/
 
 | Module | Purpose | Lines |
 |---|---|---|
-| `proc.ts` | cross-spawn wrapper: argv, cwd, env, timeout with tree kill, tail capture, stdin; executable lookup; `spawnDetached` | 104 |
-| `contracts.ts` | Pure parsers/validators: Brief (+`Measure:`, `[ui]`), Evidence, Decisions, tasks + box-flip diff, cites, sections, scope/`files` globs, size table; `Refusal`; admission and readiness; envelope text; the `Command` definition types | 323 |
-| `git.ts` | git exec, plumbing write (one or more files), fetch/push classification, worktrees and clean-worktree adoption, diff, ls-tree, lock, the ref and object snapshot (one `for-each-ref`, one `cat-file --batch`) | 312 |
-| `config.ts` | zod schema (`version`, `x-*`), load from `origin/<default>`, version check, templating, stage → slot | 178 |
-| `session.ts` | Session schema, read/serialise, clone identity, holder and push-first writes, park, human answers, gate and approval types | 286 |
-| `claim.ts` | sync-in; commands `start` (readiness, admission, cap, usage gate, `--spawn`), `take`, `handoff` (`--to` via env, ADR 0011) | 400 |
-| `proof.ts` | Command `proof`: check runner with before/after guard, selection, freshness, platform labels; M3 adds AC and `[ui]` coverage | 161 |
-| `review.ts` | M3. Command `review`: findings merge, closure and withdrawal-cite rules, waiver, bar, attestation; the verify gate | 118 |
-| `tracker/index.ts` | Adapter interface and factory; command `ticket` | 77 |
-| `tracker/markdown.ts` | Markdown adapter: ticket schema, ranking, `ticket.rev`, source dedupe, skeleton, idempotent split, corrupt-ticket isolation | 287 |
-| `tracker/github.ts` | M4. GitHub adapter: labels and body lines, zod `gh` parsing | 327 |
-| `stages.ts` | Gates office-hours → build and skill stamps; commands `advance`, `regress`, `wait`, `approve`, `drop`, `split`; approval rules; `next`; card text | 661 |
-| `env.ts` | M5. Command `env`: ports, `.adlc.env`, env hooks, disposable-file removal; ssh handoff; agent spawn | 170 |
-| `land.ts` | M4. Archive and evidence removal, base merge, verify re-entry, protection read, PR, one CI read, merge, measure follow-up | 193 |
-| `status.ts` | Commands `status` and `next`: ready queue, ranking, preflight problems, `--human`, ticket-level and stage cards, worktrees/ports; M6 adds metrics with top reasons | 237 |
-| `host.ts` | M3. Hook handlers (deny list, `protect`, main checkout, post-edit, pre-commit), attestation rewrite, generated files | 300 |
-| `setup.ts` | M3/M6. init (+ pre-commit install), 17 doctor checks with areas, `unknown` and audit table, `--ci` | 340 |
-| `cli.ts` | Static composition of the owners' `commands`; argument parsing, bootstrap dispatch, human-only policy, pre-sync guards, envelope, exit codes, help | 161 |
-| **Total** | Hard cap **5,200** (R58, ADR 0018), superseding ADR 0012/0016; measured M0-M5 fix integration. Per-module enforced ceilings are measured size rounded up to ten in test/budget.test.ts | **5,128** |
+| `proc.ts` | cross-spawn wrapper: argv, cwd, env, timeout with tree kill, tail capture, stdin; executable lookup; `spawnDetached` | 116 |
+| `contracts.ts` | Pure parsers/validators: Brief (+`Measure:`, `[ui]`), Evidence, Decisions, tasks + box-flip diff, cites, sections, scope/`files` globs, size table; `Refusal` and the problem catalogue lookup (`refuse`, `refusal`); the shared predicates (`terminal`, `hasHeading`, `within`, `isAgent`); admission and readiness; envelope text; the `Command` definition types | 356 |
+| `git.ts` | git exec, plumbing write (one or more files), fetch/push classification, worktrees and clean-worktree adoption, diff, ls-tree, lock, atomic file write, the ref and object snapshot (one `for-each-ref`, one `cat-file --batch`) | 309 |
+| `config.ts` | zod schema (`version`, `x-*`), load from `origin/<default>`, version check, templating, stage → slot | 162 |
+| `session.ts` | Session schema, read/serialise, clone identity, holder and push-first writes, the claim fence (`holds`), park, human stops and answers, the review bar, gate and approval types | 335 |
+| `claim.ts` | sync-in; commands `start` (readiness, admission, cap, usage gate, `--spawn`), `take`, `handoff` (`--to` via env, ADR 0011) | 335 |
+| `proof.ts` | Command `proof`: check runner with before/after guard, selection, freshness, platform labels; M3 adds AC and `[ui]` coverage | 206 |
+| `review.ts` | M3. Command `review`: findings merge, closure and withdrawal-cite rules, waiver, bar, attestation; the verify gate | 236 |
+| `tracker/index.ts` | Adapter interface and factory; command `ticket` | 84 |
+| `tracker/markdown.ts` | Markdown adapter: ticket schema, ranking, `ticket.rev`, source dedupe, skeleton, idempotent split, corrupt-ticket isolation | 244 |
+| `tracker/github.ts` | M4. GitHub adapter: labels and body lines, zod `gh` parsing | 234 |
+| `stages.ts` | Gates office-hours → build and skill stamps; commands `advance`, `regress`, `wait`, `approve`, `drop`, `split`; approval rules; `next`; card text | 563 |
+| `env.ts` | M5. Command `env`: ports, `.adlc.env`, env hooks, disposable-file removal; ssh handoff; agent spawn | 290 |
+| `land.ts` | M4. Archive and evidence removal, base merge, verify re-entry, protection read, PR, one CI read, merge, measure follow-up | 327 |
+| `status.ts` | Commands `status` and `next`: ready queue, ranking, preflight problems, `--human`, ticket-level and stage cards, worktrees/ports; M6 adds metrics with top reasons | 256 |
+| `host.ts` | M3. Hook handlers (deny list, `protect`, main checkout, post-edit, pre-commit), attestation rewrite, generated files | 298 |
+| `setup.ts` | M3/M6. init (+ pre-commit install), 17 doctor checks with areas, `unknown` and audit table, `--ci` | 328 |
+| `cli.ts` | Static composition of the owners' `commands`; argument parsing, bootstrap dispatch, human-only policy, pre-sync guards, envelope, exit codes, help | 157 |
+| **Total** | Hard cap **5,200** (R58, ADR 0018). Measured after simplification pass 2 (ADR 0019). Per-module enforced ceilings are measured size rounded up to ten in test/budget.test.ts | **4,836** |
 
 Shipped agent prose: skill 100 + cards 10 × 40 = 400 + agent template 20 + AGENTS block 20 = 540; hard cap 900 (R24).
 Both caps are tests (`budget.test.ts` counts non-blank lines), and so is every module: a built module's cap is its
 measured size rounded up to ten (the override table in `budget.test.ts`, ADR 0007); an unbuilt module's cap is its
 number above. The total binds independently of the module caps. Raising any of them takes an ADR.
-ADRs 0009–0016 record historical ceilings and measurements; R58 and ADR 0018 set the current hard total and measured module ceilings.
+ADRs 0009–0018 record historical ceilings and measurements; R58 sets the hard total and ADR 0019 the current measured module ceilings.
 
 **Composition** (ADR 0006). Each owner module exports `commands`: plain definitions (name, synopsis, purpose,
 `humanOnly`, args, positional count, key and session requirements, handler). `cli.ts` only composes them: it parses
@@ -705,7 +706,7 @@ L5  land → stages, claim, proof, tracker;  status → stages, session, tracker
 L6  cli → every owner (composition only)
 ```
 
-Static JSON tables under `templates/` are inert data below executable modules. Only explicit `with { type: 'json' }` imports get this data exception in the layer guard (ADR 0014); executable templates and untyped imports retain ordinary layer checks.
+Static JSON tables under `templates/` are inert data below executable modules. `problems.json` is the one home of each problem id's exit code and message (ADR 0019): a refusal site names the id and its next command, and passes only the part of the message that varies. Only explicit `with { type: 'json' }` imports get this data exception in the layer guard (ADR 0014); executable templates and untyped imports retain ordinary layer checks.
 
 ## 12. Build plan
 
