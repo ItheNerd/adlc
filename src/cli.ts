@@ -24,7 +24,7 @@ const definitions: Command<Git, Config, Document>[] = [
   ...trackerCommands,
   ...claimCommands,
   ...proofCommands,
-  ...statusCommands({ ...review.gates, ...land.gates }),
+  ...statusCommands(),
   ...stageCommands({
     gates: { ...review.gates, ...land.gates },
     approvals: [...review.approvals, ...land.approvals],

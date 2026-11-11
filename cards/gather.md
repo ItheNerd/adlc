@@ -3,6 +3,7 @@ Establish facts before decisions.
 Read Brief and relevant source at HEAD.
 Invoke the packet slot; dispatch explorer at the packet model/effort rung.
 xs/s: at least one row. m/l: at least three; parallel explorers.
+Prototype in scratch space outside the worktree; its Evidence row gives the command and result and cites the repo path or URL exercised.
 Submit YAML with Evidence table rows:
 
 ```yaml

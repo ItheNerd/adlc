@@ -195,7 +195,11 @@ export const commands: Command<Git, Config>[] = [
           (/^adlc\/t-[1-9]\d*$/.test(head(git)) && resolve(git.root, '.git') !== git.common);
         if (event === 'SessionStart') {
           const r = await proc([process.execPath, process.argv[1]!, 'next'], { cwd });
-          return { ...passed, output: r.stdout.split('\n').slice(0, 15).join('\n') };
+          const lines = r.stdout.split('\n'),
+            at = lines.findIndex((l) => l.startsWith('guides ('));
+          // 15 lines of state, then the whole guide list and NEXT (ADR 0013 A3).
+          const guides = lines.splice(at < 0 ? lines.length : at);
+          return { ...passed, output: [...lines.slice(0, 15), ...guides].join('\n') };
         }
         if (event === 'pre-commit') {
           const files = (await git.exec(['diff', '--no-renames', '--cached', '--name-only', '-z']))

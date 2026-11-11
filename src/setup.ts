@@ -3,14 +3,16 @@ import { z } from 'zod';
 import { readFile, writeFile, stat } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { parse, stringify } from 'yaml';
-import { configSchema, loadConfig, type Config } from './config.js';
+import { configSchema, loadConfig, slotFor, type Config } from './config.js';
 import { repository, writeAtomic, type Git } from './git.js';
 import { identity } from './session.js';
 import { proc } from './proc.js';
 import { adapters } from './tracker/index.js';
 import { owned } from './host.js';
+import { guideFile, hosts, skillFile } from './stages.js';
 import {
   stringFlag,
+  commandMatches,
   type Command,
   type DoctorCheck,
   refuse,
@@ -123,6 +125,9 @@ async function generate(git: Git, config: Config, fix: boolean) {
     }
   return drift;
 }
+/** A skill's file per agent host, in `hosts` order. */
+const installed = (root: string, name: string) =>
+  Promise.all(hosts.map((host) => skillFile(root, host, name)));
 async function fallback(git: Git, fix: boolean) {
   const custom = (await git.run(['config', '--get', 'core.hooksPath'])).stdout.trim();
   if (custom) return `skipped: core.hooksPath=${custom}`;
@@ -170,7 +175,17 @@ export function commands(
           fix: fix ?? command!,
         });
       };
-      row('origin', !loaded.stale);
+      // A check's refusal is its row; `fix` replaces a next command that is doctor itself.
+      const attempt = async (id: keyof typeof doctorRows, run: () => unknown, fix?: string) => {
+        try {
+          const warning = await run();
+          row(id, typeof warning === 'string' ? 'warning' : true, (warning as string) || undefined);
+        } catch (error) {
+          if (!(error instanceof Refusal)) throw error;
+          row(id, error.code === 7 ? 'unknown' : false, error.message, fix || error.cmd);
+        }
+      };
+      row('origin', loaded.stale ? 'unknown' : true);
       row(
         'version',
         config.requires === pkg.version,
@@ -222,27 +237,52 @@ export function commands(
         }
         if (config.roles.reviewer.attest === 'self' && (await proc.available('claude', git.root)))
           row('self', 'warning');
+        const lock = await read(join(git.root, 'skills-lock.json')),
+          used = Object.values(config.guides).flatMap((g) => g.skill ?? []),
+          // The agent hosts whose CLI is on PATH; with neither, both.
+          on = await Promise.all(['claude', 'codex'].map((cli) => proc.available(cli, git.root))),
+          wanted = on.some(Boolean) ? hosts.filter((_, i) => on[i]) : hosts;
+        for (const name of new Set([...Object.values(config.slots), ...used])) {
+          const found = await installed(git.root, name),
+            hit = found.find(Boolean),
+            absent = wanted.filter((host) => !found[hosts.indexOf(host)]).join(', '),
+            local = found.some((f) => f && !f.path.startsWith('~'));
+          const why =
+            (!hit && 'is not installed') ||
+            (absent && `is missing for ${absent}`) ||
+            (/^disable-model-invocation:\s*true/m.test(hit!.text) && doctorRows.skill[3]) ||
+            (lock && lock.includes(`"${name}"`) !== local && 'differs from skills-lock.json');
+          const state = hit ? (why ? 'warning' : true) : false;
+          if (name !== 'builtin')
+            row('skill', state, `skill ${name} ${why || 'resolves'}`, `npx skills add ${name}`);
+        }
+        const commit = doctorRows.guide[2];
+        for (const { file } of Object.values(config.guides))
+          if (file) await attempt('guide', () => guideFile(git, file).then(() => {}), commit);
+        const loop = doctorRows.commands[3]!.split('; '),
+          dead = (e: string) => /["'`^\\]/.test(e) || loop.some((c) => commandMatches(c, e)),
+          broken = config.protect.commands.filter(dead).join(', ');
+        if (broken) row('commands', false, `${doctorRows.commands[1]}: ${broken}`);
+        const tags = Object.entries(config.risk).map(([t, r]) => `${t} (${r.paths.join(', ')})`),
+          sequenced = tags.length && doctorRows.parallel[3]!.replace('{}', tags.join(', '));
+        row('parallel', sequenced ? true : 'warning', sequenced || undefined);
       }
       // `--ci` runs the PR session checks with no network; a local doctor runs the others.
       const area = values.ci ? 'ci' : 'land';
-      for (const check of checks[values.ci ? 'ci' : 'local']) {
-        try {
-          const warning = await check(git, config);
-          row(
-            area,
-            warning ? 'warning' : 'ok',
-            typeof warning === 'string' ? warning : 'Land check passed',
-            'adlc doctor',
-          );
-        } catch (error) {
-          if (!(error instanceof Refusal)) throw error;
-          row(area, error.code === 7 ? 'unknown' : 'gap', error.message, error.cmd);
-        }
-      }
+      for (const check of checks[values.ci ? 'ci' : 'local'])
+        await attempt(area, () => check(git, config));
       const gap = rows.find((r) => r.state === 'gap'),
-        unknown = rows.find((r) => r.state === 'unknown');
+        unknown = rows.find((r) => r.state === 'unknown'),
+        order = ['gap', 'unknown', 'warning', 'ok'];
+      // The audit table: each area's worst row, and whether `--fix` repairs it.
+      const areas = [...new Set(rows.map((r) => r.area))].map((area) => {
+        const mine = rows.filter((r) => r.area === area),
+          worst = mine.sort((a, b) => order.indexOf(a.state) - order.indexOf(b.state))[0]!,
+          auto = worst.fix === 'adlc doctor --fix' ? 'auto' : 'manual';
+        return { area, state: worst.state, fix: worst.state === 'ok' ? 'none' : auto };
+      });
       return {
-        data: { rows },
+        data: { rows, areas },
         code: gap ? 3 : unknown ? 7 : 0,
         next: {
           cmd: (gap ?? unknown)?.fix ?? 'adlc ticket new "First change"',
@@ -280,6 +320,8 @@ export function commands(
             'adlc init --tracker markdown --yes',
             Object.keys(adapters).join(', '),
           );
+          if (await proc.available('gitleaks', git.root))
+            selected.secrets = { run: ['gitleaks', 'git', '--log-opts', '{base}..HEAD'] };
           const substitutions = {
             requires: JSON.stringify(pkg.version),
             tracker: JSON.stringify(tracker),
@@ -291,7 +333,17 @@ export function commands(
               fallback: 'full',
             }),
           };
-          config = configSchema.parse(parse(await template('adlc.yaml', substitutions)));
+          const draft = parse(await template('adlc.yaml', substitutions)),
+            proposed: Config['guides'] = parse(await template('guides.yaml'));
+          // A guide is proposed when its skill is installed and fills no slot at its stages.
+          draft.guides = {};
+          for (const [name, g] of Object.entries(proposed))
+            if (
+              (await installed(git.root, g.skill!)).some(Boolean) &&
+              !g.when.stages!.every((stage) => draft.slots[slotFor(stage)] === g.skill)
+            )
+              draft.guides[name] = g;
+          config = configSchema.parse(draft);
         }
         const base = await git.show(`origin/${git.branch}`, 'adlc.yaml');
         refuse(

@@ -1,0 +1,21 @@
+# Guides adlc init proposes when the skill is installed and fills no slot at those stages.
+ui-direction:
+  skill: impeccable
+  summary: UX and visual direction for user-facing screens before tasks
+  use: 'shape <screen>; record the direction in the plan'
+  when: { labels: [ui], stages: [plan] }
+ui-build:
+  skill: impeccable
+  summary: Layout, type, colour and states while building user-facing screens
+  use: '<sub-command> <target> (new screen: new-work); craft-floor before edits'
+  when: { labels: [ui], stages: [build] }
+ui-motion:
+  skill: emil-design-eng
+  summary: Motion, interaction feedback and finish details for UI components
+  use: 'ask: which motion and feedback does <component> need, and why?'
+  when: { labels: [ui], stages: [build] }
+ui-critique:
+  skill: impeccable
+  summary: Design critique of the finished screens; report as review findings
+  use: 'critique <target>, then audit <target>'
+  when: { labels: [ui], stages: [verify], roles: [reviewer] }

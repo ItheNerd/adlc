@@ -272,10 +272,10 @@ test.concurrent('doctor.branch-protection-check: required checks; agent merge ne
   expect((await doctor()).gaps.map((r) => r.detail)).toEqual([agent]);
   await github({ deleteBranchOnMerge: true });
   const safe = await doctor();
-  expect([safe.code, safe.warnings.map((r) => r.detail)]).toEqual([
-    0,
-    [expect.stringContaining('deletes merged branches')],
-  ]);
+  expect([
+    safe.code,
+    safe.warnings.filter((r) => r.area !== 'parallel').map((r) => r.detail),
+  ]).toEqual([0, [expect.stringContaining('deletes merged branches')]]);
 });
 
 test.concurrent('doctor.composes-land-checks: CI labels reach the session check; CI needs no network and never regenerates files', async () => {

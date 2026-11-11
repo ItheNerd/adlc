@@ -174,13 +174,14 @@ export function cite(value: string) {
     ? { path: m[1]!, line: Number(m[2]) }
     : null;
 }
-/** Repository-relative globs that each name a literal segment, so none covers the root. */
+/** Repository-relative globs that each name a literal segment, so none covers the root; no `/` in braces. */
 export const literalGlobs = (globs: string[]) =>
   globs.every(
     (g) =>
       !g.startsWith('/') &&
       !g.includes('\\') &&
       !g.split('/').includes('..') &&
+      !/\{[^}]*\//.test(g) &&
       g.split('/').some((s) => /^[a-zA-Z0-9_.-]+$/.test(s) && s !== '.'),
   );
 export function scope(globs: string[]) {
@@ -195,12 +196,51 @@ export function ticketBody(text: string) {
   for (const name of ticketSections) section(body, name);
   return body;
 }
-function overlaps(a: string[], b: string[]) {
-  const prefix = (g: string) => g.split(/[?*[{]/)[0]!;
-  return a.some((x) =>
-    b.some((y) => prefix(x).startsWith(prefix(y)) || prefix(y).startsWith(prefix(x))),
-  );
+const wild = (segment: string) => /[?*[{]/.test(segment);
+/**
+ * Whether globs A and B, split on `/`, can match one path (ADR 0013 A2). Two wild segments are
+ * assumed to meet. `dir`: B is a context whose `**` may not absorb a segment A names literally.
+ */
+function meet(a: string[], b: string[], dir: boolean): boolean {
+  const [x, y] = [a[0], b[0]],
+    rest = a.slice(1);
+  if (x === '**') return meet(rest, b, dir) || (y !== undefined && meet(a, b.slice(1), dir));
+  if (y === '**')
+    return meet(a, b.slice(1), dir) || (!!x && (!dir || wild(x)) && meet(rest, b, dir));
+  if (x === undefined || y === undefined) return x === y;
+  const same = x === y || (wild(x) ? wild(y) || matchesGlob(y, x) : wild(y) && matchesGlob(x, y));
+  return same && meet(rest, b.slice(1), dir);
 }
+export const overlaps = (a: string[], b: string[], dir = false) =>
+  a.some((x) => b.some((y) => meet(x.split('/'), y.split('/'), dir)));
+/** A UI ticket (B42): labelled `ui`, or its Verification names a GUI check. */
+export const uiTicket = (t: { labels: string[]; body: string }) =>
+  t.labels.includes('ui') ||
+  /^\W*GUI check:/im.test(section(t.body.replaceAll('\r\n', '\n'), 'Verification'));
+type When = { labels?: string[]; paths?: string[]; stages?: string[]; roles?: string[] };
+type GuideRow = { name: string; summary: string; match: boolean };
+/** Every guide, matches first, each group in config order; a match holds every `when` key. */
+export const guideList = (guides: Record<string, { summary: string; when: When }>, ctx: When) =>
+  Object.entries(guides)
+    .map(([name, { summary, when }]): GuideRow => {
+      const holds = ([k, wanted]: [string, string[]]) =>
+        k === 'paths'
+          ? overlaps(wanted, ctx.paths ?? [], true)
+          : wanted.some((w) => ctx[k as keyof When]?.includes(w));
+      return { name, summary, match: Object.entries(when).every(holds) };
+    })
+    .sort((a, b) => Number(b.match) - Number(a.match));
+/** The block `next` ends with when guides are configured. */
+export const guideBlock = (list: GuideRow[], key: unknown) =>
+  [`guides (> = this step; load: adlc next ${key ? `${key as string} ` : ''}--guide <name>):`]
+    .concat(list.map((g) => `${g.match ? '>' : ' '} ${g.name}: ${g.summary}`))
+    .join('\n');
+/** A `protect.commands` entry against command text: its `*`-separated pieces occur in order. */
+export const commandMatches = (text: string, entry: string, at = 0) =>
+  entry
+    .toLowerCase()
+    .split('*')
+    .every((p) => (at = text.toLowerCase().indexOf(p, at) + p.length) >= p.length);
 export function tasks(text: string, ac: string[], checks: string[], size: string) {
   const rows = text.split('\n').filter((l) => /^- \[[ x]\]/.test(l));
   if (!rows.length || (['xs', 's'].includes(size) && rows.length > 5))
@@ -255,7 +295,12 @@ export function human(value: unknown): string {
   if (!value || typeof value !== 'object') return 'No state';
   const d = value as Record<string, unknown>;
   if (typeof d.area === 'string') return [d.area, d.state, d.detail, '|', d.fix].join(' ');
-  if (Array.isArray(d.rows)) return d.rows.map(human).join('\n') || 'No matching tickets';
+  if (Array.isArray(d.metrics)) return d.metrics.join('\n');
+  const block = Array.isArray(d.guides) ? guideBlock(d.guides as GuideRow[], d.key) : '',
+    table = Array.isArray(d.areas) ? (d.areas as Record<string, string>[]) : [],
+    tail =
+      (block && `\n${block}`) + table.map((a) => `\n${a.area} / ${a.state} / ${a.fix}`).join('');
+  if (Array.isArray(d.rows)) return (d.rows.map(human).join('\n') || 'No matching tickets') + tail;
   if (d.rows && typeof d.rows === 'object')
     return Object.entries(d.rows)
       .map(
@@ -269,7 +314,8 @@ export function human(value: unknown): string {
     : summary +
         (Array.isArray(d.warnings) && d.warnings.length
           ? '; ' + d.warnings.join('; ').replace(/\s+/g, ' ')
-          : '');
+          : '') +
+        tail;
 }
 
 export function isLive(s: { claim: { holder: string | null }; state: string }, done: boolean) {

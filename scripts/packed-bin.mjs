@@ -1,19 +1,25 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, readdirSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { delimiter, join, resolve } from 'node:path';
 import spawn from 'cross-spawn';
 
 const root = resolve(import.meta.dirname, '..');
 const temp = mkdtempSync(join(process.env.ADLC_TEST_TMPDIR ?? tmpdir(), 'adlc-packed-'));
 const manifest = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
-function run(argv, cwd) {
+// As after `npm i -g`: the installed bin is on PATH, where the git pre-commit fallback finds it.
+const pathKey = Object.keys(process.env).find((key) => key.toUpperCase() === 'PATH') ?? 'PATH';
+const env = {
+  ...process.env,
+  [pathKey]: join(temp, 'node_modules', '.bin') + delimiter + process.env[pathKey],
+};
+function run(argv, cwd, codes = [0]) {
   console.log(`> ${argv.join(' ')}`);
-  const result = spawn.sync(argv[0], argv.slice(1), { cwd, encoding: 'utf8' });
+  const result = spawn.sync(argv[0], argv.slice(1), { cwd, encoding: 'utf8', env });
   assert.ifError(result.error);
   process.stdout.write(result.stdout);
   process.stderr.write(result.stderr);
-  assert.equal(result.status, 0);
+  assert.ok(codes.includes(result.status), `exit ${result.status}`);
   return result.stdout;
 }
 
@@ -51,4 +57,49 @@ assert.ok(
 assert.equal(run([bin, '--version'], temp).trim(), manifest.version);
 assert.match(run([bin, '--help'], temp), /Usage: adlc/);
 console.log('PASS packed-bin: installed bin, LF shebang, zero install-time dependencies');
+
+// DESIGN §12 smoke.packed-bin: the installed CLI on a repository it has never seen.
+const origin = join(temp, 'origin.git'),
+  app = join(temp, 'app'),
+  git = (...args) => run(['git', ...args], app);
+mkdirSync(app);
+run(['git', 'init', '--bare', '--initial-branch=main', origin], temp);
+git('init', '--initial-branch=main');
+git('remote', 'add', 'origin', origin);
+git('config', 'user.name', 'Smoke');
+git('config', 'user.email', 'smoke@example.invalid');
+writeFileSync(join(app, 'package.json'), '{ "scripts": { "test": "node -e \\"\\"" } }\n');
+// The first init drafts the config and asks for it to be published (exit 3).
+run([bin, 'init', '--yes'], app, [3]);
+git('add', '-A');
+git('commit', '-m', 'Configure ADLC');
+git('push', '-u', 'origin', 'HEAD');
+// Doctor ends 0 only with GitHub branch protection: without gh it reports gaps or unknowns.
+run([bin, 'init', '--yes'], app, [0, 3, 7]);
+const body = '## Verification\n- unit: it works\n';
+assert.match(
+  // Through node: a .cmd shim cuts an argument at its first newline.
+  run(
+    [
+      process.execPath,
+      join(installed, packed.bin.adlc),
+      'ticket',
+      'new',
+      'First change',
+      '--size',
+      'xs',
+      '--body',
+      body,
+    ],
+    app,
+  ),
+  /^t-1\n/,
+);
+run([bin, 'start', 't-1'], app);
+const next = run([bin, 'next'], join(temp, 'app.wt', 't-1'));
+assert.equal(
+  next,
+  't-1 office-hours running\nNEXT: adlc next t-1 --card  # office-hours: submit with adlc advance t-1\n',
+);
+console.log('PASS smoke: init --yes, ticket new, start, next on a fresh repository');
 console.log(`Retained smoke directory: ${temp}`);
