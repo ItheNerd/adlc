@@ -69,3 +69,34 @@ Git hooks and the commit nonce; an owned secret scanner and file-size cap; the `
 worktree; `mode`/`modes` (replaced by `human` gates); `features.{worktrees,envs,remote}`; runtime reviewer-model
 comparison; the persisted `pr` field; the env receipt file; the TTY rule; `--env` and `--for` flags; the `PreCompact`
 hook.
+
+## Rulings after the baseline reference (round 4)
+
+On 2026-11-11 the owner declared the Agent-Architects software-factory breakdown the base requirement
+([baseline note](../../research/software-factory-baseline.md): B1–B37, conflicts C1–C5). The council voted
+([Sol](../../council/round4-sol.md), [Opus](../../council/round4-opus.md), [Spark](../../council/round4-spark.md)) and
+Fable (director) ruled. Applied in [DESIGN.next.md](../../design/DESIGN.next.md) (swapped in for DESIGN.md after M1);
+per-item outcomes in [round4-dispositions.md](../../council/round4-dispositions.md). Earlier rows are kept as written;
+superseded parts are marked here, not there.
+
+| # | Ruling | Supersedes |
+|---|---|---|
+| R37 | The baseline is the base requirement and outranks earlier rulings and the cut list where they conflict. Every factory capability (B1–B32) ends MET by a concrete mechanism and a named test; technology/architecture opinions (B33–B37) stay out | Any ruling or cut below, where it conflicts |
+| R38 | C1: `start` refuses by default when a live session overlaps (ticket `files` vs session `scope` by literal prefix, a shared `risk` tag, a `solo` ticket either way, or no `files` while another session is live). Only a human overrides, with `start --allow-overlap` (2–1, Opus+Sol) | **Cut list:** "cross-session path-overlap admission (triage warns only)" |
+| R39 | C2: `concurrency.gate` is an argv run once per `start`; non-zero refuses (exit 7, queued); adlc stores and counts nothing. It is not a token budget (3–0) | — (R23 and the "token budgets" cut stand) |
+| R40 | C3: a git pre-commit fallback, feedback only (runs the configured `on_edit` checks and the `protect` list on staged paths), installed by `init` only when no hook exists and `core.hooksPath` is unset, never the authority (2–1) | **Cut list (round 3):** "Git hooks", in that narrow form only; the commit nonce stays cut. R33's principle stands: nothing depends on the hook |
+| R41 | C5: a ticket carries a non-empty `## Verification` before `start`; office hours seeds the ACs from it; after approval the hashed Brief is the authority (R15) | Refines R10 (readiness) |
+| R42 | Orchestrator (B13/B14): an `orchestrate` card; `start --spawn` reuses the spawn mechanism so the orchestrator never codes in the main checkout; the host hook denies agent edits outside a session worktree (`protect.main_checkout`) | — |
+| R43 | Landing a `change` ticket requires `gh`, a PR and CI; the land-without-`gh` path is deleted. `land` reads CI once (the wait is `gh pr checks --watch`) and refuses when the default branch has no required checks, in every merge mode. Evidence tickets still finish without a PR | **R16:** "Without `gh`: scratch-merge the current base, rerun proof, fast-forward" |
+| R44 | Scheduled intake (B1, C4) is a slot and card run by the host's scheduler; no daemon. `ticket new --source` dedupes by exact source; `--add-source` merges | — (R12 and the "daemon or watcher" cut stand) |
+| R45 | Every other gap row takes the mechanism two or more members agree on, else the leanest that truly meets it, preferring a deterministic check or delegation to host, `gh`, CI or a configured check: `protect`, `verify.on_edit` with PostToolUse, the generated AGENTS block, `[ui]` evidence coverage, preview via `land.ci` | — |
+| R46 | Factory growth and audit (B29, B32): metrics name the top regress reasons and print a promote-rule ticket; gates stamp the skill revision; doctor reports areas and `unknown` with an audit table; doctor warns on skill-lock drift | Refines R23 |
+| R47 | Vote section 3: adopt what two or more members list (success measures, skill pin, desktop/mobile UI checks, evidence-cited withdrawal with human `approve --waive`); defer the rest with reasons in the dispositions | — |
+| R48 | Pay with the votes' deletions: no-`gh` land, the owned `land --watch` loop, Codex hook/agent generation and `features`, the Jaccard and label warnings, doctor 10. Hard caps stand: runtime ≤ 4,000 (estimate 3,881), agent prose ≤ 900 (540), spec ≤ 780 lines | **R19** in part: Codex hook generation behind a flag is removed until a conformance run |
+| R49 | Extensibility is a first-class goal: the spec lists extension points (slots, tracker and host adapters, checks and profiles, argv hooks, config `version` with a `doctor --fix` migration, `x-*` keys) and what needs a core PR | Replaces the map's "config schema migration: deferred" |
+
+### Cut list after round 4
+
+Removed from the cut list: cross-session path-overlap admission (R38); git hooks, narrowed to "a git hook that adlc
+relies on" (R40). Added: the land-without-`gh` path; an owned CI watch loop; Codex hook/agent generation before a
+conformance run; title-similarity duplicate detection; the deferred section-3 features listed in the dispositions.

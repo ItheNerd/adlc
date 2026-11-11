@@ -34,6 +34,9 @@ own [sdlc-loop skill](../research/sdlc-loop.md). Tooling landscape: [landscape.m
 14. **Onboarding** as good as the references'.
 15. **The repo develops itself properly** (tests, lint, CI, release, contributor docs).
 16. **Stack preference**: TypeScript, Node, Vite+ — unless there is a strong reason otherwise.
+17. **Base requirement** (added 2026-11-11): meets the Agent-Architects software-factory breakdown as the base
+    requirement: every factory capability B1–B32 in the [baseline note](../research/software-factory-baseline.md);
+    its technology opinions (B33–B37) are left out. Rulings R37–R49.
 
 ## Council
 
