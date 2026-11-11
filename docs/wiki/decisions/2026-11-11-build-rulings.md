@@ -12,6 +12,31 @@ in [2026-11-11-director-rulings.md](2026-11-11-director-rulings.md). Process: [b
 | R54 | 2026-11-11 | M3, M4 and M5 are built in parallel worktrees only after the command and stage tables are restructured so each module owns its own entries. | Spark named `cli.ts` dispatch and the `stages.ts` approve chain as merge-conflict hot spots. | [m2-spark.md](../../reviews/m2-spark.md) |
 | R55 | 2026-11-11 | The 14 features deferred in round 4 are ranked by the council after M6, against the measured line count. | They were each proposed by one member only; M1 came in about 30% under estimate, so room was unknown. | [round4-dispositions.md](../../council/round4-dispositions.md) |
 
+## R56: deferred features (council round 5, 2026-11-11)
+
+Supersedes the "rank after M6" part of R55: the council voted while M3–M5 were being built. Votes:
+[Sol](../../council/round5-sol.md), [Opus](../../council/round5-opus.md), [Spark](../../council/round5-spark.md).
+All three found that most deferred features need no core code. Ruling, to be built with M6:
+
+| Decision | Items | Votes | Cost |
+|---|---|---|---|
+| Build, core | Finding `axis` required; `architecture` axis added; axes configurable as `review.axes` | required + architecture 3–0; configurable 2–1 (Spark wanted the enum closed) | ~6 lines |
+| Build, core | Human touches in `status --metrics`, and `--metrics --json` emits the raw per-session facts so new metrics are external scripts | Opus, Spark | ~8 lines |
+| Build, seam | `protect.commands` (regex deny list from config, same hook matcher) | Opus; adopted as an extension point | ~5 lines |
+| Build, seam | Project card override: `<repo>/.adlc/cards/<name>.md` wins over the packaged card; doctor warns when one exists | Opus; adopted as an extension point | ~3 lines |
+| Build, seam | Ticket frontmatter keeps and ignores `x-*` keys, as `adlc.yaml` does | Spark; adopted as an extension point | ~5 lines |
+| Build, cards only | Reviewer states its own hypotheses before reading the builder's explanation; spotted findings and friction become `needs-review` follow-up tickets; stranded and human-blocked sessions reconciled before dispatch; prototype evidence allowed in gather; second opinion on a disputed finding | 3–0 or 2–1 each | 0 source, ≤14 prose |
+| Recipe (README, no code) | CI-wait split (from the raw facts JSON), migration execution receipts (a protected CI check plus `protect.commands`), green-tag release, batch land, browser performance evidence, verify-only tickets (the evidence kind), task dependencies (plan slot's artifact) | majority recipe or extension | 0 |
+| Not built | A dynamic plugin loader, new lifecycle stages by config, config-defined ticket kinds | 3–0: these would weaken the safety model | 0 |
+
+Budget: Sol showed the six unbuilt modules' caps sum to 62 lines over 4,600 on paper. Ruling: measure after
+M3–M5 integrate. If over, first tighten `tracker/github.ts` by reusing the markdown adapter's schema; only
+then raise the cap by ADR. The pre-commit fallback stays (baseline B21).
+
+Spec defect to fix at the M6 doc sync: DESIGN §16 describes the tracker interface as create/edit/isDone;
+the real one at `adlc@d6a0220` is `list/get/write/done/split/invalid`, and a new tracker also touches
+`config.ts` and the key pattern in `contracts.ts`.
+
 ## Environment facts learned
 
 - On 2026-11-11 the owner's global git config had `core.fsmonitor=true`; each temporary test repo left a
