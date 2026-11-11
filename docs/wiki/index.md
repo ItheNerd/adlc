@@ -4,6 +4,7 @@ Historical record of the effort to build the ADLC software factory. Every claim 
 
 ## Goal
 
+- [Goal prompt](GOAL.md): the consolidated goal, non-negotiables, working method and remaining plan, written 2026-11-11 for resuming the director or briefing a subagent.
 - [Brief](brief.md): the owner's goal and 17 requirements, recorded 2026-11-11 (17th, the software-factory baseline, added the same day).
 - [Software-factory baseline](../research/software-factory-baseline.md), 2026-11-11: requirements B1–B37 from the Agent-Architects breakdown, gap analysis against DESIGN, conflicts C1–C5.
 

@@ -1,0 +1,85 @@
+# ADLC goal prompt
+
+Paste this to the director to resume, or point a subagent at it. Written 2026-11-11; the state section is
+true as of `adlc@43f320a` on branch `bootstrap`.
+
+## Goal
+
+Finish **ADLC**: a software factory for agentic development, shipped as a TypeScript CLI (`adlc`) plus one
+skill and per-stage cards, in the repo `C:\Users\Jay\.t3\projects\adlc`. It must be better than the sum
+of its references and meet the base requirement in full:
+
+- **Base requirement:** every factory capability B1–B32 of the Agent-Architects software-factory breakdown
+  ([baseline note](../research/software-factory-baseline.md)); its technology opinions stay out.
+- **References to beat:** super-board, symphony-forge, and the owner's `sdlc-loop` skill
+  ([comparative report](../research/comparative-report.md)). Take every non-opinionated feature in its
+  best form; no template generator, no forced stack.
+- **Owner's requirements:** the 17 in [brief.md](brief.md).
+
+## What ADLC is
+
+Code runs the sequence, skills judge, git holds the truth, CI is the final witness.
+
+- **Session** = one ticket through its whole lifecycle: `office-hours → gather → grill → plan → build →
+  verify → land`. Stages are fixed; depth scales with ticket size; nothing is skipped.
+- **Gates** are deterministic CLI checks, independent-review judgements, or human stops. Every refusal
+  prints the exact next command. `adlc next` always says what to do.
+- **State** is markdown with YAML frontmatter on the session branch `adlc/<key>`; the CLI is its only
+  writer. A non-force push is the claim; an epoch fences stale holders; `handoff`/`take` move a session
+  between machines. Many sessions run at once; `start` refuses overlap unless a human overrides.
+- **One config**, `adlc.yaml`: skill slots (swap a skill by editing one line), roles and allowed models,
+  human gates, verification checks and profiles, tracker adapter (markdown or GitHub), environment hooks
+  and remote machines, land policy.
+- **Existing skills are reused through slots**; the CLI checks a slot's output, never its method.
+
+## Non-negotiables
+
+1. The spec is [docs/design/DESIGN.md](../design/DESIGN.md); a spec change needs an ADR in `docs/adr/`.
+2. Lean: runtime source ≤ 4,600 non-blank lines, shipped agent prose ≤ 900, both enforced by tests.
+   Least code that fully does the job; delete before adding; no speculative abstraction.
+3. Human-owned data can never be written from agent input, by construction. Data-safety and
+   claim/proof/land correctness outrank leanness.
+4. `npm test` stays green, including budgets, import layers, guardrails and the mutation tests.
+5. Work on a branch, never on `main`. Nothing is pushed without the owner's say.
+6. TypeScript, ESM, Node ≥ 24, Vite+ (`vp`); runtime deps `yaml`, `zod`, `cross-spawn`, bundled.
+   Must work on Windows.
+
+## How the work is run
+
+- **Director** (Fable) decides and commits; all work is done by subagents with fresh context, briefed by
+  pointers to files, not pasted content.
+- **Council** for anything critical, best of N across providers: Sol (`gpt-6.1-sol`, high), Opus 5.5
+  (medium), Spark (`muse-spark-1.3`, max), plus Fable 5.2 medium where it buys accuracy. Proposals are
+  independent, then cross-attacked; the director rules and records the ruling.
+- **Each milestone:** build → three independent reviews by models other than the author (correctness
+  driven by hand, design and leanness, mutation testing) → fix with a regression test per finding →
+  simplify → commit. Wayfinding and grilling are run synthetically between council members and recorded
+  in `docs/wayfinder/`.
+- **Parallelize** independent work in separate worktrees; finish series work before moving on.
+- **Agents run long commands in the foreground** and hand back only when done. (On 2026-11-11 an agent
+  that backgrounded its final test run stopped without committing.)
+- **Records:** rulings and facts in `docs/wiki/` (dated, history not present tense); reviews in
+  `docs/reviews/`; council in `docs/council/`; ADRs in `docs/adr/`.
+
+## State as of `adlc@43f320a` (2026-11-11)
+
+- Done: research, council rounds 1–4, spec v2, M0 (toolchain), M1 (local loop), M2 (many sessions and
+  machines), fast test harness, guardrails, mutation suite (97.9% at `adlc@74c2205`), lock fix.
+- In flight: the simplification pass (3,401 → about 3,234 lines), uncommitted at this commit.
+- Remaining, in order:
+  1. Commit the simplification.
+  2. M3 (agents, hooks, review, `init`/`doctor --fix`), M4 (land, GitHub tracker, evidence tickets, CI
+     template), M5 (environments, remote machines) — in parallel worktrees, each owning whole module files.
+  3. Integrate; three-lens review of M3–M5; fix; simplify.
+  4. M6 (onboarding, all doctor checks, metrics, Codex files, packed smoke test).
+  5. Council ranks the 14 features deferred in round 4 against the measured line count; build the winners.
+  6. Final pass: baseline B1–B32 traceability check test by test, whole-repo audit, docs and README
+     polish, a dogfood run of one real ticket through ADLC itself, release notes.
+
+## Done means
+
+All B1–B32 and all 17 brief requirements are met by a mechanism with a passing named test; every §12
+acceptance test exists and passes; budgets hold; the three review lenses report no blocker or major on
+the final tree; `init --yes` on a fresh repo ends with `doctor` green; the README quickstart works
+literally; and the remaining unverified items (Linux, macOS, Node 24, live Claude Code hooks, hosted CI,
+npm publish) are listed plainly for the owner.
