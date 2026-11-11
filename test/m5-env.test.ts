@@ -196,7 +196,7 @@ test.concurrent('env.windows-path-with-spaces', async () => {
   await writeFile(join(a.cwd, 'notes.txt'), 'untracked, not ignored\n');
   await writeFile(join(a.cwd, '.worktreeinclude'), '.env.local\nnotes.txt\n');
   const r = await up(a, at);
-  expect(r.json.next.cmd).toBe(`cd "${at}" && adlc next t-1`);
+  expect(r.json.next.cmd).toBe(`cd "${at}" && adlc next t-1 --card`);
   expect(await readFile(join(at, '.env.local'), 'utf8')).toBe('TOKEN=local\n');
   expect(existsSync(join(at, 'notes.txt'))).toBe(false);
   const env = await readEnvFile(join(at, '.adlc.env'));

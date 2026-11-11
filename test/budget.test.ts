@@ -10,9 +10,9 @@ const lines = (paths: string[]) =>
         .filter((line) => line.trim()).length,
     0,
   );
-// ADR 0012: TEMPORARY integration ceiling, pending the director's simplification ruling.
-test('budget.src: at most 4,950 non-blank runtime source lines (temporary ADR 0012)', () => {
-  expect(lines(globSync('src/**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}'))).toBeLessThanOrEqual(4_950);
+// ADR 0012/0016: TEMPORARY ceiling, pending the director's simplification ruling.
+test('budget.src: at most 5,100 non-blank runtime source lines (temporary ADR 0016)', () => {
+  expect(lines(globSync('src/**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}'))).toBeLessThanOrEqual(5_100);
 });
 test('budget.prose: at most 900 non-blank shipped agent prose lines', () => {
   const paths = [
@@ -26,18 +26,18 @@ test('budget.prose: at most 900 non-blank shipped agent prose lines', () => {
 // ADR 0007: a built module's cap is its measured size rounded up to ten. A module no milestone
 // has built yet (review, env, land, host, setup, tracker/github) keeps its DESIGN §11 budget.
 const overrides: Record<string, number> = {
-  'proc.ts': 110,
+  'proc.ts': 120, // ADR 0016: hidden-console detached launcher on Windows.
   'contracts.ts': 330,
   'git.ts': 320,
   'config.ts': 180,
   'session.ts': 360, // ADR 0009: review schema and atomic evidence publication.
 
   'review.ts': 280, // ADR 0009: complete findings/review gate, separate from host generation.
-  'claim.ts': 410,
+  'claim.ts': 400, // ADR 0016: shared admission; remote-failure reclaim.
   'proof.ts': 220, // ADR 0012: escalation, ready environment and archived/frozen tasks.
   'stages.ts': 670,
   'status.ts': 260, // ADR 0012: derived human merge stop.
-  'env.ts': 190, // ADR 0012: concurrent whole-block port probes.
+  'env.ts': 310, // ADR 0016: never touch data outside the worktree; remote protocol.
   'cli.ts': 170,
   'tracker/index.ts': 80,
   'tracker/markdown.ts': 290,

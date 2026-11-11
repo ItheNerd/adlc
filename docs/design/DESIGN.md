@@ -28,6 +28,7 @@ configured proof check and in CI, so a plain `git commit` cannot bypass it.
 | **Handoff** | Claim released (`holder: null`) + `## Handoff` note, pushed | Session file + git |
 | **Claim / epoch** | `claim.holder` = clone id (`<machine>/<4 hex>`, in `git config adlc.id`) that may write; `claim.epoch` increments on every take. The non-force push is the fence (R7) | Frontmatter `claim`; trailer `Adlc-Epoch` |
 | **Environment** | Worktree outside the repo + `ADLC_*` env + port block + project hooks (R20) | Worktree, `<worktree>/.adlc.env` |
+| **Disposable** | An untracked or ignored worktree file `env down --rm` may delete because it matches `env.disposable`; a link matches as one entry and is unlinked, never entered (ADR 0016) | `adlc.yaml` `env.disposable` |
 | **Slot** | A judgement step bound to a skill name: `slots.grill: grilling` (R18) | `adlc.yaml` |
 | **Role** | Who executes a step: `explorer`, `builder`, `reviewer`; allowed models, effort, escalation. The **orchestrator** is the main chat outside any worktree: its context is the queue (`status`), it starts and dispatches, it never edits product code (R42) | `adlc.yaml` `roles` |
 | **Card** | ≤40-line instructions printed by `adlc next --card`: 7 stage cards + 3 ticket-level cards (`triage`, `intake`, `orchestrate`) | Package `cards/<name>.md` |
@@ -482,12 +483,15 @@ planner = change `slots.plan`, `plan.tasks`, `plan.validate`, `land.archive`. Ou
 
 ## 8. Environments and remote machines
 
-`start` and `take` create the worktree at `env.root` on `adlc/<key>`. `adlc env up <key>` adds the rest:
+`start` and `take` create the worktree at `env.root` on `adlc/<key>`. `adlc env up <key>`, run by the claim holder only
+(checked read-only on the published session, so `env` never pushes), adds the rest:
 1. Copy files listed in `.worktreeinclude` that exist and are gitignored.
 2. Port base: `20000 + (fnv1a(repo + key) % 1000) * 10`; bind-test every port in the span on `127.0.0.1`; on a
    collision try the next block, up to 20 tries, else exit 7 (R20).
 3. Write `<worktree>/.adlc.env`: `ADLC_KEY`, `ADLC_EPOCH`, `ADLC_WORKTREE`, `ADLC_PORT_BASE`, `ADLC_PORT_SPAN=10`,
-   `ADLC_MACHINE`, `COMPOSE_PROJECT_NAME=<repo>-<key>-<first 6 hex of sha1(<common>)>` (unique per clone).
+   `ADLC_MACHINE`, `COMPOSE_PROJECT_NAME=<repo>-<key>-<first 6 hex of sha1(<common>)>` (unique per clone). The file is
+   ADLC-owned: written as a fresh sibling temp file renamed into place; a link there is refused. A rerun keeps a valid
+   saved block that came up (a `# up` first line, written after create succeeds and dropped by `env down`) or is free.
 4. Run `hooks.create` argv (cross-spawn, cwd = worktree, env above). Non-zero → exit 3 with stderr tail; the worktree
    and `.adlc.env` are kept for diagnosis.
 5. Checks with `env: ready` run `hooks.ready` first; non-zero → that proof fails.
@@ -495,14 +499,20 @@ planner = change `slots.plan`, `plan.tasks`, `plan.validate`, `land.archive`. Ou
 `adlc env down <key>` runs `hooks.stop` and nothing else. `--rm` also removes the worktree, only if the tree is clean,
 the local branch equals the remote branch, and every untracked or ignored file (`git status --porcelain --ignored`)
 matches `env.disposable`; it deletes those files, then runs `git worktree remove` without `--force`. Anything else →
-exit 3 listing the files. A human may add `--force`. Volumes, databases and the `adlc/<key>` branch are never deleted.
+exit 3 listing the files. A human's `--force` may discard tracked edits and unpushed commits, never an unlisted file.
+Links (symlinks, junctions) are never followed: a listed link is unlinked, an unlisted one or one with tracked files
+behind it is refused. `--rm` inside the worktree it removes is refused before anything changes (ADR 0016). Volumes,
+databases and the `adlc/<key>` branch are never deleted.
 
 **Remote** ("implement on A, final test on B", R4/R5): `adlc handoff <key> -m "…" --to box`:
 1. Handoff (§3); the note names `box`.
 2. `ssh box -- 'cd <path> && git fetch origin && adlc take <key> && adlc env up <key>'` (key validated `[a-z0-9-]+`;
    path from config; remote shell must be POSIX). Exit code propagated.
-3. If `machines.box.agent` is set, `proc.spawnDetached` runs `ssh box -- 'cd <worktree> && nohup <agent argv> >
-   "$(git rev-parse --path-format=absolute --git-common-dir)/adlc/logs/<key>/agent.log" 2>&1 &'` (log outside the tree).
+3. If `machines.box.agent` is set, `ssh box -- 'cd <worktree> && nohup <agent argv> >
+   "$(git rev-parse --path-format=absolute --git-common-dir)/adlc/logs/<key>/agent.log" 2>&1 &'` (log outside the tree);
+   ssh is awaited, so its exit acknowledges the launch.
+A failure after step 1 never strands the claim (ADR 0016): the remote's own refusal (problem and next command, run via
+ssh) is reported; unless `box` holds the claim, this clone takes it back, and the envelope shows the current holder.
 The remote clone runs `git config adlc.machine box` once (doctor `--fix` prompts). Its proof rows carry `machine: box`
 and `platform`, so a check with `machines: [linux]` is satisfied only there: "final test on B" is a gate. Coming back is
 the same command in reverse. No provisioning, no file sync, no daemon: git is the transport.
@@ -643,7 +653,7 @@ adlc/
 | `host.ts` | M3. Hook handlers (deny list, `protect`, main checkout, post-edit, pre-commit), attestation rewrite, generated files | 274 |
 | `setup.ts` | M3/M6. init (+ pre-commit install), 17 doctor checks with areas, `unknown` and audit table, `--ci` | 384 |
 | `cli.ts` | Static composition of the owners' `commands`; argument parsing, bootstrap dispatch, human-only policy, pre-sync guards, envelope, exit codes, help | 161 |
-| **Total** | Target **4,600** (ADR 0006); TEMPORARY integration ceiling **4,950** (ADR 0012, pending director ruling). M0–M5 integrated measurement; module rows above remain the estimates, with enforced ADR ceilings in `test/budget.test.ts` | **4,925** |
+| **Total** | Target **4,600** (ADR 0006); TEMPORARY ceiling **5,100** (ADR 0012, raised by ADR 0016 for the M5 safety fixes; pending director ruling). M0–M5 integrated measurement; module rows above remain the estimates, with enforced ADR ceilings in `test/budget.test.ts` | **4,925** |
 
 Shipped agent prose: skill 100 + cards 10 × 40 = 400 + agent template 20 + AGENTS block 20 = 540; hard cap 900 (R24).
 Both caps are tests (`budget.test.ts` counts non-blank lines), and so is every module: a built module's cap is its

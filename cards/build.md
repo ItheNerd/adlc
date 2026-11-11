@@ -11,7 +11,7 @@ git commit -am "Implement greeting"
 adlc proof <key> unit
 ```
 
-Run `adlc env up <key>` before checks marked `env: ready`; it writes `.adlc.env` (ports, Compose name).
+Run `adlc env up <key>` when NEXT names it and before `env: ready` checks; never edit `.adlc.env`.
 Run `adlc advance <key>` after clean, published work and passing proofs.
 Place tests at the lowest level proving each AC: unit, integration, then e2e.
 Per-task proofs before a commit are diagnostic. Batch intent questions with reserved wait.

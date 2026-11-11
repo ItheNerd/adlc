@@ -149,6 +149,7 @@ async function main() {
 }
 main().catch((error: unknown) => {
   const e = error as { code?: unknown; id?: string; message: string; cmd?: string; fix?: string };
+  if ((error as { data?: unknown }).data !== undefined) data = (error as { data: unknown }).data;
   const code =
     typeof e.code === 'number'
       ? e.code
