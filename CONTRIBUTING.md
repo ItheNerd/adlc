@@ -56,8 +56,8 @@ spikes have explicit ADR 0001 rationales in the spec-sync allowlist.
 | `DESIGN.md` changes only with an ADR                                                                                                                        | `spec` job in `.github/workflows/ci.yml`     |
 
 Budgets count non-blank lines. Raising a cap is an ADR naming the feature it
-buys, with its number in the override table in `test/budget.test.ts`. The explicit config → git and setup → host
-edges are allowed within a layer. New modules need a layer assignment in
+buys, with its number in the override table in `test/budget.test.ts`. The explicit config → git, setup → host and
+claim → env edges are allowed within a layer. New modules need a layer assignment in
 `test/layers.test.ts` and a row in DESIGN §11.
 
 Implement one milestone from `docs/design/DESIGN.md` §12 at a time, on a branch.

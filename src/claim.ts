@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { createTracker, type Tracker } from './tracker/index.js';
 import { mkdir, readdir } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { dirname } from 'node:path';
 import {
   requireThat,
   putSection,
@@ -17,7 +17,6 @@ import { worktreePath, command, type Config } from './config.js';
 import { type Git, lock } from './git.js';
 import {
   identity,
-  machine,
   loadSession,
   now,
   commitSession,
@@ -30,6 +29,7 @@ import {
   type Session,
 } from './session.js';
 import { proc } from './proc.js';
+import { agent, remote } from './env.js';
 import { ranked, revision, type Ticket } from './tracker/markdown.js';
 
 export async function sync(git: Git, key: string, stale: boolean, human = false) {
@@ -183,20 +183,7 @@ async function start(
       `Admission conflicts with ${conflict}`,
       'adlc status --ready',
     );
-    const agent = config.machines[await machine(git)]?.agent ?? [];
-    requireThat(
-      !spawn || agent.length,
-      'start.agent',
-      'Configure this machine agent in adlc.yaml',
-      `adlc start ${key}`,
-    );
-    requireThat(
-      !spawn || (await proc.available(command(agent, key, git.root)[0], git.root)),
-      'start.agent-missing',
-      'Agent executable is missing from PATH',
-      `adlc start ${key}`,
-      7,
-    );
+    const launch = spawn ? await agent(git, config, key) : null;
     if (config.concurrency.gate.length) {
       const r = await proc(command(config.concurrency.gate, key, git.root), {
         cwd: git.root,
@@ -234,12 +221,7 @@ async function start(
       throw new Refusal(5, 'start.exists', 'Another clone started this ticket', 'adlc next');
     await git.update(ref, sha);
     await attach();
-    if (spawn)
-      await proc.spawnDetached(
-        command(agent, key, git.root),
-        path,
-        join(git.common, 'adlc', 'logs', key, 'agent.log'),
-      );
+    await launch?.(path);
     return { ...meta, worktree: path };
   });
 }
@@ -394,17 +376,24 @@ export const commands: Command<Git, Config, Document>[] = [
   },
   {
     name: 'handoff',
-    synopsis: 'key -m "note" | --input -',
+    synopsis: 'key -m "note" | --input - [--to machine]',
     purpose: 'Release the claim',
     key: 'required',
     session: 'holder',
-    args: { m: { type: 'string', multiple: true }, input: { type: 'string' } },
-    async run({ git, doc, key, values: v }) {
-      const input = stringFlag(v, 'input');
+    args: {
+      m: { type: 'string', multiple: true },
+      input: { type: 'string' },
+      to: { type: 'string' },
+    },
+    async run({ git, config, doc, key, values: v }) {
+      const input = stringFlag(v, 'input'),
+        to = stringFlag(v, 'to');
       const note = input ? await readInput(input, 'handoff', key) : listFlag(v, 'm').join('\n');
+      const go = to ? await remote(git, config, key, to) : null; // checked before the release
+      const data = view(await handoff(git, doc, to ? `${note}\nTo: ${to}` : note));
       return {
-        data: view(await handoff(git, doc, note)),
-        next: { cmd: `adlc status ${key}`, why: 'Claim released' },
+        data: go ? { ...data, remote: await go() } : data,
+        next: { cmd: `adlc status ${key}`, why: to ? `Taken on ${to}` : 'Claim released' },
       };
     },
   },

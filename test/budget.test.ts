@@ -30,7 +30,7 @@ const overrides: Record<string, number> = {
   'git.ts': 320,
   'config.ts': 180,
   'session.ts': 290,
-  'claim.ts': 410,
+  'claim.ts': 400,
   'proof.ts': 170,
   'stages.ts': 670,
   'status.ts': 240,
