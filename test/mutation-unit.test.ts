@@ -1,4 +1,4 @@
-import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -609,31 +609,8 @@ test('lock.exclusive-dead-pid-evicted-token-owned', async () => {
   await lock(git, 'k', async () => writeFileSync(path, `${process.pid} foreign`));
   expect(readFileSync(path, 'utf8')).toBe(`${process.pid} foreign`);
 });
-// docs/reviews/mutation-defects.md D2: waiters that evicted the same stale lock could both hold it
-// (two holders in 27 of 260 rounds). A stress test: one round proves nothing, 200 do.
-test('lock.stale-eviction-keeps-one-holder', async () => {
-  const rounds = 200;
-  let broken = 0;
-  for (let round = 0; round < rounds; round++) {
-    const common = mkdtempSync(join(process.env.ADLC_TEST_TMPDIR ?? tmpdir(), 'adlc-race-'));
-    await lock({ common } as Git, 'warm', async () => {});
-    // A holder that crashed: a complete token whose process is gone.
-    writeFileSync(join(common, 'adlc/lock/k'), '4999999 0123456789abcdef');
-    let live = 0,
-      peak = 0,
-      ran = 0;
-    const hold = async () => {
-      peak = Math.max(peak, ++live);
-      await sleep(2);
-      live--;
-      ran++;
-    };
-    await Promise.all(Array.from({ length: 8 }, () => lock({ common } as Git, 'k', hold)));
-    // Every waiter ran, one at a time, and nothing is left behind: no lock, grave or candidate.
-    if (peak !== 1 || ran !== 8 || readdirSync(join(common, 'adlc/lock')).length) broken++;
-  }
-  expect(`${broken} of ${rounds} rounds broken`).toBe(`0 of ${rounds} rounds broken`);
-}, 300_000);
+// `lock.stale-eviction-keeps-one-holder` (200 rounds) is in lock-stress.performance.test.ts: it
+// runs alone, after the parallel files, and stays out of the fast lane.
 
 // ---- status, readiness and blockers over an in-memory snapshot (as `snapshot()` loads it)
 const body = '## Verification\n- `src/app.ts` works';

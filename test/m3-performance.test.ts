@@ -2,7 +2,9 @@ import { join } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { expect, test } from 'vite-plus/test';
 import { world } from './helpers/machine.js';
-test('hook.post-edit-nomatch-fast', async () => {
+// Wall-clock limit: another build on the machine can slow one run, so this test alone gets
+// three attempts at the unchanged limit (ADR 0017). It runs alone in the `timed` project.
+test('hook.post-edit-nomatch-fast', { retry: 2 }, async () => {
   const w = await world(),
     a = w.machines[0]!;
   await a.git(['remote', 'set-head', 'origin', 'main']);

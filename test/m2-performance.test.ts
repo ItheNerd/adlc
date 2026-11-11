@@ -5,8 +5,11 @@ import { expect, test } from 'vite-plus/test';
 import { readSession, serialize } from '../src/session.js';
 import { world } from './helpers/machine.js';
 
-test('perf.status-100-branches', async () => {
-  const w = await world(),
+// Wall-clock limit: another build on the machine can slow one run, so this test alone gets
+// three attempts at the unchanged limit (ADR 0017). It runs alone in the `timed` project.
+test('perf.status-100-branches', { retry: 2 }, async () => {
+  // `fresh`: timed as before, in a world without origin/HEAD (the `ls-remote` path).
+  const w = await world({ fresh: true }),
     a = w.machines[0]!;
   expect(
     (

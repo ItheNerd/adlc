@@ -11,6 +11,7 @@ PATH stubs that record every call and answer from a per-test scenario. No networ
 | `stubs/{gh,openspec,ssh,claude}.mjs` | the stub implementations; `core.mjs` is the shared engine               |
 | `stubs/wrap.mjs`, `stubs/clock.mjs`  | pass-through wrapper for a real tool (git); `Date` preload              |
 | `helpers/memory.ts`                  | `memoryGit` (no git process), fixtures, `run` (an owner's command)      |
+| `helpers/trace.ts`                   | `ADLC_TEST_TRACE`: one line per process a helper starts (see below)     |
 | `infra.*.test.ts`                    | self-tests for all of the above; read them for more examples            |
 
 `helpers/repo.ts` is the single-clone helper used by the M1 tests; `helpers/cli.ts` builds what
@@ -23,18 +24,52 @@ a run shares; `helpers/global.ts` owns the run's scratch directory.
 - One CLI: built, packed and installed from the tarball on first use (`packedCli()`), then
   reused by every file and worker. `ADLC_TEST_CLI` names a prebuilt `cli.js` instead.
 - Snapshots (`repo.ts`): the default `repo()` and ticket t-1 at each stage (`started`, `gather`,
-  `grill`, `plan`, `build`) are produced once, by the real CLI, then copied per test.
+  `grill`, `plan`, `build`, `verify`, `land`) are produced once, by the real CLI, then copied
+  per test. `ready()` in `m4-ready.ts` starts from `land` when it is given nothing to change
+  and from `verify` when only the review differs.
   `started(r)` and `toStage(r, stage)` copy a snapshot when `r` is an untouched default repo;
   after any `r.run`/`r.git`/`r.commit`, or with custom `checks`, they run every CLI step. A
   snapshot repo has `origin/HEAD` set, as after `git clone`; a custom-`checks` repo and every
   `world()` do not, so both ways of finding the default branch stay covered.
+- Worlds (`machine.ts`): a `world()` whose committed `adlc.yaml` does not depend on where the
+  world lives (no `wrap`, no config derived from a machine path) is a copy of one built once
+  per run for that config, with `origin/HEAD` set. Its leading `ticket new …` and `start …`
+  steps (no `--spawn`, no options but `input`) are run by the real CLI the first time a test
+  asks for that exact sequence and copied afterwards. The chain ends at the first other helper
+  call (`git`, `commit`, `exec`, `runUntil`, `stubs.script`, any other CLI step), at a failed
+  step, at a step that called a stub, when two calls are issued together (a race stays a
+  race), or when any file under the world changed (size and mtime of every file are compared).
+  The committed `machines.<name>.path` of a copy names a directory that no longer exists, so
+  `handoff --to` throws in a copied world: pass `fresh: true`, which builds everything in place
+  and leaves `origin/HEAD` unset, as `wrap` worlds are.
 - `once(name, build)` in `cli.ts` is the primitive: one build per run across workers.
+- Git for this run: `mingw64/bin/git.exe` goes first on PATH on Windows, because the
+  `Git/cmd/git.exe` on a normal PATH is a launcher that starts it (two processes per call;
+  `ADLC_TEST_GIT_LAUNCHER=1` keeps the launcher). `maintenance.auto`, `receive.autogc` and
+  `gc.auto` are off (`test.env` in `vite.config.ts`): no detached housekeeping per fetch and push.
 - Shared setup keeps its normal deadlines but honors a larger CLI `--hookTimeout`;
   reproduction barriers use their test's effective timeout, including `--testTimeout`.
-- A test that asserts wall time goes in a `*performance.test.ts` file: those run alone, after the
-  parallel files (`timed` project in `vite.config.ts`).
+- A test that asserts wall time, or a stress test, goes in a `*performance.test.ts` file: those
+  run one at a time, after the parallel files (`timed` project in `vite.config.ts`). Only a test
+  with a wall-clock limit sets `{ retry: 2 }` (three attempts at the unchanged limit), since
+  another build on the machine can still slow one run; nothing else is retried.
 - The run fails at teardown if any temp repo started a `git fsmonitor--daemon`: spawn git with
   the inherited env (`test.env` in `vite.config.ts` turns fsmonitor off), never a stripped one.
+
+## Fast lane and timings
+
+```sh
+npm run test:fast      # budget, contracts, guardrails, layers, mutation-unit, proc: no CLI, 5 s
+npm run test:changed   # files that import what you changed (uncommitted); add a ref for a branch
+npx vp test run --reporter=default --reporter=json --outputFile=run.json
+npm run test:times -- run.json [before.json]   # files by wall time; --tests 30 for tests
+ADLC_TEST_TRACE=$PWD/trace.jsonl npx vp test run test/m2-fixes.test.ts
+npm run test:times -- --trace trace.jsonl      # CLI steps and git processes per file
+```
+
+`--changed` follows imports. An e2e file reaches `src/` only through the packed CLI, so after a
+`src/` change it selects the unit files that import the module; run the milestone's e2e file by
+name as well. CI runs everything.
 
 ## A world
 
@@ -155,7 +190,9 @@ Records the launch and exits 0 (`--version` prints one). Use rules for anything 
 ## Kill points
 
 A rule with `hang: '<name>'` makes the stub signal and block; `runUntil` then kills the whole
-process tree with SIGKILL (`taskkill /T /F` on Windows).
+process tree with SIGKILL. On Windows it ends the CLI first and the blocked stub's tree after
+it (`taskkill /T /F`): one `taskkill /T` on the CLI ends the tree in no fixed order, and a CLI
+that outlives its stub by a moment reports the failed git step instead of dying mid-step.
 
 ```ts
 const w = await world({ wrap: ['git'] }); // route the CLI's git through stubs/wrap.mjs

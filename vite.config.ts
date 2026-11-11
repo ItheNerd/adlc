@@ -17,24 +17,36 @@ export default defineConfig({
   test: {
     // A committed `.only` fails the run instead of silently skipping the rest of the suite.
     allowOnly: false,
-    // A global core.fsmonitor=true would leave one daemon per temp repo.
+    // A global core.fsmonitor=true would leave one daemon per temp repo. Housekeeping is off
+    // too: every fetch and every push otherwise starts a detached `git maintenance run --auto`
+    // that finds nothing to do in a repo of ten commits (two of a step's ~25 processes).
     env: {
-      GIT_CONFIG_COUNT: '1',
+      GIT_CONFIG_COUNT: '4',
       GIT_CONFIG_KEY_0: 'core.fsmonitor',
       GIT_CONFIG_VALUE_0: 'false',
+      GIT_CONFIG_KEY_1: 'maintenance.auto',
+      GIT_CONFIG_VALUE_1: 'false',
+      GIT_CONFIG_KEY_2: 'receive.autogc',
+      GIT_CONFIG_VALUE_2: 'false',
+      GIT_CONFIG_KEY_3: 'gc.auto',
+      GIT_CONFIG_VALUE_3: '0',
     },
     // One scratch directory per run; the packed CLI and repo snapshots are built into it once,
     // on first use, and shared by every file and worker (test/helpers/cli.ts).
     globalSetup: ['test/helpers/global.ts'],
     // Files run in parallel; each test owns a temp repo under the run's scratch directory.
-    // Process creation is the bottleneck, so more parallel tests only stretch each one.
-    maxWorkers: Math.max(1, Math.min(3, Math.floor(availableParallelism() / 2))),
-    maxConcurrency: 2,
+    // Process creation is the bottleneck, and a test waits on its own steps most of the time:
+    // on a quiet 20-thread Windows machine 6 files x 3 tests ran the suite in 430 s where 4 x 3
+    // took 613 s, with the same time per test (ADR 0017). `--maxWorkers=3` on a busy machine.
+    maxWorkers: Math.max(1, Math.min(6, Math.floor(availableParallelism() / 2))),
+    maxConcurrency: 3,
     // Full-ticket flows drive over twenty CLI steps; under Windows suite load they take 200 s.
     testTimeout: 240_000,
     hookTimeout: 240_000,
     // A `perf.*` test asserts wall time (DESIGN §12: status over 100 branches in under 5 s), so
-    // its files run after the parallel ones, with nothing else competing for processes.
+    // its files run after the parallel ones, one test at a time, with nothing else of this run
+    // competing for processes. Another build on the machine still can, so the two tests with a
+    // wall-clock limit carry `retry: 2` themselves; no other test is retried.
     projects: [
       { extends: true, test: { name: 'parallel', include: [all], exclude: [timed] } },
       {

@@ -25,6 +25,8 @@ set `ADLC_TEST_TMPDIR` to choose the parent directory.
 the files in parallel against it; see [test/README.md](test/README.md).
 
 ```sh
+npm run test:fast                               # unit files, no packed CLI, about 5 s (ADR 0017)
+npm run test:changed                            # files importing what you changed
 npx vp test run test/m1.test.ts                 # one file
 npx vp test run -t "proof.freshness"            # tests whose name matches
 ADLC_TEST_KEEP=1 npx vp test run test/m1.test.ts  # keep the temp repos (path: ADLC_TEST_TMPDIR)

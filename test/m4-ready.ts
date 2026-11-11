@@ -44,8 +44,12 @@ export async function rewrite(r: Repo, at: string, message: string, change: (d: 
  * it through build, independent review and the real verify gate.
  */
 export async function ready(o: Options = {}) {
+  // Snapshots: `build` when something changes before the proof, `verify` when only the review
+  // differs, else `land`. The steps after the chosen snapshot run through the CLI.
+  const from =
+    o.config || o.witness || o.brief || o.before ? 'build' : o.review ? 'verify' : 'land';
   const r = await repo(),
-    at = await toStage(r, 'build'),
+    at = await toStage(r, from),
     bin = await packedCli(),
     stubs = await installStubs(join(r.dir, 'stubs'));
   if (o.config || o.witness) {
@@ -88,18 +92,21 @@ export async function ready(o: Options = {}) {
       if (result.code !== code) throw new Error(JSON.stringify(result));
   }
   await o.before?.(r, at);
-  for (const result of [await built(r, at), await r.run(['advance', 't-1'], at)])
-    if (!result.ok) throw new Error(JSON.stringify(result));
-  const input = join(r.dir, 'review.yaml');
-  await writeFile(input, stringify(o.review ?? { findings: [] }));
-  for (const result of [
-    await r.run(
-      ['review', 't-1', '--stage', 'code', '--attest', await attest(at), '--input', input],
-      at,
-    ),
-    await r.run(['advance', 't-1'], at),
-  ])
-    if (!result.ok) throw new Error(JSON.stringify(result));
+  if (from === 'build')
+    for (const result of [await built(r, at), await r.run(['advance', 't-1'], at)])
+      if (!result.ok) throw new Error(JSON.stringify(result));
+  if (from !== 'land') {
+    const input = join(r.dir, 'review.yaml');
+    await writeFile(input, stringify(o.review ?? { findings: [] }));
+    for (const result of [
+      await r.run(
+        ['review', 't-1', '--stage', 'code', '--attest', await attest(at), '--input', input],
+        at,
+      ),
+      await r.run(['advance', 't-1'], at),
+    ])
+      if (!result.ok) throw new Error(JSON.stringify(result));
+  }
   const head = (await r.session(at)).meta.review!.sha;
   if (o.session) await rewrite(r, at, 'test: post-verify fixture', (doc) => o.session!(doc, head));
   type Run = { at?: string; env?: NodeJS.ProcessEnv; input?: string };

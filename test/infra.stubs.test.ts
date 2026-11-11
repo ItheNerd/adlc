@@ -388,8 +388,11 @@ test.concurrent('infra.kill-point: wrapped git hangs before push, then a lost ac
 
   await s.stubs.script('git', { rules: [{ match: ['push'], times: 1, hang: 'before-push' }] });
   const started = Date.now();
-  const killed = await exec(parent(), { cwd: o.clone, env: s.env }, () =>
-    s.stubs.hung('before-push'),
+  const killed = await exec(
+    parent(),
+    { cwd: o.clone, env: s.env },
+    () => s.stubs.hung('before-push'),
+    () => s.stubs.hungPid('before-push'),
   );
   expect(killed.killed).toBe(true);
   expect(killed.stdout).not.toContain('survived');

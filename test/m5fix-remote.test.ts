@@ -6,7 +6,8 @@ import { expect, test } from 'vite-plus/test';
 import { world, type Machine } from './helpers/machine.js';
 
 async function handoffWorld(options: Parameters<typeof world>[0] = {}) {
-  const w = await world({ machines: ['laptop', 'box'], ...options }),
+  // `fresh`: `handoff --to` reads the committed machine paths, which only a world built here owns.
+  const w = await world({ machines: ['laptop', 'box'], fresh: true, ...options }),
     [laptop, box] = w.machines as [Machine, Machine];
   await writeFile(join(laptop.cwd, '.gitignore'), '.adlc.env\n');
   await laptop.commit('ignore');

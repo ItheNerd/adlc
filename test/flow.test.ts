@@ -5,7 +5,7 @@ import { briefText } from './helpers/repo.js';
 import { world, type RunResult } from './helpers/machine.js';
 import { green } from './m4-ready.js';
 
-test.each([
+test.concurrent.each([
   ['flow.ticket-to-landed', 'change', false],
   ['flow.evidence-ticket-done', 'evidence', false],
   ['flow.two-machines-handoff-then-land', 'change', true],
@@ -14,6 +14,8 @@ test.each([
   async (_, kind, two) => {
     const w = await world({
       machines: two ? ['a', 'b'] : ['a'],
+      // `handoff --to` reads the committed machine paths, which only a world built here owns.
+      fresh: two,
       config(c) {
         c.land.archive = ['openspec', 'archive', '{key}', '-y'];
         c.verify.checks.unit.env = 'ready';
