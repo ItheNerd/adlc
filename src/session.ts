@@ -83,7 +83,7 @@ export const sessionSchema = z
       z.strictObject({
         id: z.string().regex(/^R\d+$/),
         sev: z.enum(['blocker', 'major', 'minor']),
-        axis: z.enum(['spec', 'standards', 'simplicity', 'security']),
+        axis: z.string().regex(/^[a-z][a-z0-9-]{0,23}$/), // one of review.axes when it was found
         title: z.string(),
         impact: z.string().optional(),
         cite: z.string(),

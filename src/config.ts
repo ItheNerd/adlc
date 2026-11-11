@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { parse } from 'yaml';
 import { basename, resolve } from 'node:path';
 import type { Git } from './git.js';
-import { humanGates, literalGlobs, refuse, refusal, within, type Stage } from './contracts.js';
+import { humanGates, literalGlobs, refuse, refusal, stages, within } from './contracts.js';
 
 const strings = z.array(z.string());
 const argv = z.array(z.string().min(1));
@@ -24,6 +24,34 @@ const check = z.strictObject({
   env: z.literal('ready').optional(),
   machines: strings.default([]),
 });
+/** Repository-relative: no root, drive, backslash or `..`. */
+const relative = z
+  .string()
+  .regex(/^(?![/\\]|[A-Za-z]:)(?!.*(\.\.|\\)).+$/, 'Repository-relative path');
+const line = z.string().regex(/^\P{Cc}{1,80}$/u, 'One line of 1 to 80 characters');
+const unique = (values: unknown[]) => new Set(values).size === values.length;
+/** An optional selector: at least one value, none twice. */
+const some = <T extends z.ZodType>(item: T) =>
+  z.optional(z.array(item).min(1).refine(unique, 'Duplicate value'));
+const axis = z.string().regex(/^[a-z][a-z0-9-]{0,23}$/);
+const guide = z
+  .strictObject({
+    summary: line,
+    use: z.optional(line),
+    when: z.strictObject({
+      labels: some(z.string().min(1)),
+      paths: some(z.string()),
+      stages: some(z.enum(stages)),
+      roles: some(z.enum(['orchestrator', 'intake', 'triage', 'explorer', 'builder', 'reviewer'])),
+    }),
+    skill: z.optional(z.string().regex(/^[a-z0-9][a-z0-9_-]{0,63}$/)),
+    file: z.optional(relative),
+  })
+  .refine((g) => !g.skill !== !g.file, 'A guide names exactly one of skill or file')
+  .refine(
+    (g) => Object.keys(g.when).length && literalGlobs(g.when.paths ?? []),
+    '`when` needs a key, and each path a literal segment',
+  );
 const machine = z.strictObject({
   labels: strings,
   ssh: z.string().optional(),
@@ -56,8 +84,20 @@ const configObject = z.strictObject({
     review: z.string(),
   }),
   intake: z.strictObject({ sources: strings }).default({ sources: [] }),
-  protect: z.strictObject({ paths: strings, main_checkout: z.boolean() }),
-  plan: z.strictObject({ tasks: z.string().min(1), validate: argv }),
+  protect: z.strictObject({
+    paths: strings,
+    main_checkout: z.boolean(),
+    // Substrings or `*` globs the hook denies in agent shells; never a regex (ADR 0013 B3).
+    commands: z.array(z.string().min(2).max(200).regex(/[^*]/)).max(32).default([]),
+  }),
+  plan: z.strictObject({ tasks: relative, validate: argv }),
+  review: z
+    .strictObject({ axes: some(axis).unwrap().max(12) })
+    .default({ axes: ['spec', 'standards', 'architecture', 'simplicity', 'security'] }),
+  guides: z
+    .record(z.string().regex(/^[a-z][a-z0-9-]{0,31}$/), guide)
+    .refine((guides) => Object.keys(guides).length <= 16, 'At most 16 guides')
+    .default({}),
   roles: z.strictObject({ explorer: role, builder: role, reviewer: role }),
   human: z.array(humanGates).default(['merge']),
   risk: z
@@ -124,13 +164,6 @@ export const configSchema = configObject.catchall(z.unknown()).superRefine((c, c
     )
   )
     bad('Unknown on_edit template');
-  if (
-    c.plan.tasks.startsWith('/') ||
-    c.plan.tasks.includes('..') ||
-    c.plan.tasks.includes('\\') ||
-    /^[A-Za-z]:/.test(c.plan.tasks)
-  )
-    bad('Tasks path must be repository relative');
 });
 export type Config = z.infer<typeof configSchema>;
 export function template(value: string, key: string, root: string, base = '') {
@@ -160,5 +193,5 @@ export function worktreePath(config: Config, key: string, root: string) {
 }
 
 /** The slot whose skill judges a stage: verify and land are both the review slot's. */
-export const slotFor = (stage: Stage) =>
+export const slotFor = (stage: (typeof stages)[number]) =>
   stage === 'verify' || stage === 'land' ? 'review' : stage;

@@ -1,6 +1,8 @@
 Dispatch ready work and read its gate evidence as the worker report.
 
 Read status --ready --json and session gates, proofs, findings and human stops.
+Before dispatch send awaiting-human rows to the human; `adlc take` only rows whose next.cmd is `adlc take <key>`.
+A held row with no push for a day (`git log -1 --format=%cr origin/adlc/<key>`) may be stranded or quietly working: ask the human; never steal.
 Act as orchestrator outside session worktrees; workers use configured roles and rungs.
 Keep one chat per session and respect size, admission, usage gate and capacity.
 Repeat this loop through the host:

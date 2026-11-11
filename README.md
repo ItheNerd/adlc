@@ -2,137 +2,406 @@
 
 # ADLC
 
-ADLC runs a development session through explicit gates. Git stores tickets,
-session history and proof; agents supply stage output and humans approve intent.
+`adlc` runs each ticket through a fixed, gated lifecycle. Code runs the sequence, skills judge,
+git holds the state, CI on the pull request is the final witness.
 
-M1 supports one clone: `ticket`, `start`, `next`, `advance`, `regress`, `proof`,
-`wait`, `approve`, `status`. The implemented loop ends at entry to verify.
-Independent review, merge, hooks, environment provisioning and remote handoff
-arrive in later milestones.
+```
+office-hours → gather → grill → plan → build → verify → land
+```
 
-## Quickstart (PowerShell 7, Node 24.11+ or 26, Git 2.40+)
+- A **session** is one ticket on its own branch `adlc/<key>` and worktree. Many run at once.
+- A **gate** is a CLI check, an independent review or a human stop. Every refusal prints the exact
+  next command; `adlc next` always says what to do.
+- **State** is markdown on the session branch, written only by the CLI. No server, no database.
+- **One config**, `adlc.yaml`, read from the default branch: skills, roles, checks, guides, policy.
 
-Build and install from this ADLC checkout:
+Contents: [Quickstart](#quickstart) · [Adoption order](#adoption-order) ·
+[adlc.yaml](#adlcyaml-by-section) · [Skills](#swap-a-skill) · [Guides](#add-a-guide) ·
+[Tracker adapter](#add-a-tracker-adapter) · [Commands](#commands-and-exit-codes) ·
+[Recipes](#recipes) · [Known limits](#known-limits-and-unverified-platforms)
 
-```powershell
-$adlcSource = (Get-Location).Path
-npm ci --ignore-scripts
-npm run pack
-npm install -g .\dist\adlc-loop-0.0.0.tgz --offline --ignore-scripts
+## Quickstart
+
+Needs Node 24.11+ or 26, Git 2.40+, and `bash` on PATH (Git Bash on Windows; the hooks run in it).
+Landing a change also needs the GitHub CLI `gh`, signed in. Commands below are for a POSIX shell.
+
+### 1. Install
+
+```sh
+npm i -g adlc-loop
 adlc --version
 ```
 
-Create a fresh demo repository and local origin. Its check uses Node directly;
-no package.json or dependency install is needed in the demo worktree.
-For an existing project, configure real checks and commit and push adlc.yaml
-to its default branch before starting. Gates read that origin copy.
+Before the first npm release, install from a checkout of this repository instead:
+`npm ci --ignore-scripts && npm run pack && npm i -g ./dist/adlc-loop-0.0.0.tgz`.
 
-```powershell
-$demoRoot = Join-Path $env:TEMP ('adlc-demo-' + [guid]::NewGuid())
-New-Item -ItemType Directory $demoRoot | Out-Null
-git init --bare --initial-branch=main "$demoRoot/origin.git"
-git init --initial-branch=main "$demoRoot/clone"
-Set-Location "$demoRoot/clone"
-git config user.name 'ADLC Demo'
-git config user.email 'demo@example.invalid'
-git remote add origin "$demoRoot/origin.git"
-$config = Get-Content "$adlcSource/adlc.yaml" -Raw
-$verify = @'
-verify:
-  checks:
-    unit: { run: [node, --input-type=module, -e, "import assert from 'node:assert/strict'; import * as app from './src/greeting.mjs'; assert.equal(app.greeting, 'hello');"] }
-  profiles: { code: [unit] }
-  rules: []
-  fallback: code
-'@
-[regex]::Replace($config, '(?ms)^verify:\r?\n.*?(?=^land:)', $verify + "`n") | Set-Content -Encoding utf8 adlc.yaml
-git add adlc.yaml
-git commit -m 'Configure greeting check'
-git push -u origin main
-adlc ticket new "Print a greeting" --size xs --body "Add a greeting export."
-adlc start t-1
-Set-Location "$demoRoot/clone.wt/t-1"
-adlc next t-1 --card
+### 2. Set up a repository
+
+In a clone with an `origin` remote and at least one pushed commit:
+
+```sh
+adlc init --yes
+git add -A && git commit -m "Configure ADLC" && git push -u origin HEAD && adlc init --yes
 ```
 
-Open one agent chat in the printed worktree. Install dependencies there only
-if your project's checks need them (for ADLC itself, npm ci --ignore-scripts).
-Read skills/adlc/SKILL.md in the installed package, or give the agent its card.
-The builtin slot uses the card itself; M1 installs no agent host.
+The first `init` drafts `adlc.yaml` (checks from the `lint`, `test`, `typecheck`, `build` and `e2e`
+scripts in `package.json`, a `secrets` check if `gitleaks` is installed, guides for design skills
+it finds), the skill, the agent files, hooks, the `AGENTS.md` block, a git pre-commit fallback and
+the CI workflow. The second line is the NEXT it prints: gates read the config from the default
+branch, so it must be published. Then `init` runs `adlc doctor`, the readiness audit. Each row
+has an area, a state (`ok`, `warning`, `gap`, `unknown`) and its fix; the table at the end gives
+each area's worst state and whether `adlc doctor --fix` repairs it (`auto`) or you do (`manual`).
 
-Keep input files outside the worktree so proof stays clean. Submit the Brief:
+Until the repository is on GitHub with branch protection, the CI rows stay `gap` or `unknown`.
+That is [adoption step 3](#adoption-order); everything before `land` works without it.
 
-```powershell
-$inputPath = Join-Path $demoRoot 'adlc-input.yaml'
-@'
+### 3. Run a ticket
+
+```sh
+adlc ticket new "Say hello" --size xs --files "src/**" --files "test/**" --body - <<'EOF'
+## Problem
+The greeting says hi.
+
+## Outcome
+The greeting says hello.
+
+## Out of scope
+Localisation.
+
+## Verification
+- unit: `test/greeting.test.mjs` asserts the greeting is `hello`
+EOF
+adlc start t-1
+```
+
+`start` claims the ticket, creates the worktree `../<repo>.wt/t-1` and prints the `cd` to it.
+Open one agent chat there (Claude Code: `claude`) and say: **"Use the adlc skill on t-1."** The
+agent follows `adlc next`; you are needed at the human stops, which exit 4:
+
+| Stop                     | You run                                                 |
+| ------------------------ | ------------------------------------------------------- |
+| Brief approval (always)  | `adlc approve t-1`, or `adlc approve t-1 --no -m "why"` |
+| A question (`adlc wait`) | `adlc approve t-1 -m "answer"`                          |
+| Merge (default policy)   | `adlc approve t-1` once CI is green on the pull request |
+
+`adlc status --human` lists everything waiting on you. `adlc status` lists all tickets.
+
+<details>
+<summary>The same ticket by hand, gate by gate (no agent)</summary>
+
+The demo repository this assumes: `package.json` with `{ "scripts": { "test": "node --test" } }`,
+`src/greeting.mjs` exporting `greeting = "hi"`, and a test importing it. With Claude Code
+installed, `init` drafts `roles.reviewer.attest: hook`, which only the reviewer subagent can
+satisfy; to review by hand set it to `self` before the "Configure ADLC" commit:
+`sed -i.bak 's/attest: hook/attest: self/' adlc.yaml && rm adlc.yaml.bak`.
+
+```sh
+cd ../app.wt/t-1                       # the worktree `adlc start t-1` printed
+adlc next --card                       # the stage card: what to produce and how to submit it
+
+adlc advance t-1 --input - <<'EOF'
 brief: |
-  Problem: No greeting export
-  Outcome: Consumers can import a greeting
-  Non-goals: Networking
-  AC1: `src/greeting.mjs` exports the value `hello`
+  Problem: The greeting says hi
+  Outcome: The greeting says hello
+  Non-goals: Localisation
+  AC1: `test/greeting.test.mjs` asserts the greeting is `hello`
   Size: xs
   Disposition: proceed
-'@ | Set-Content -Encoding utf8 $inputPath
-adlc advance t-1 --input $inputPath
-# Exit 4: stop the agent. A human shell (ADLC_AGENT absent or not 1) runs:
-adlc approve t-1
-```
+EOF
+adlc approve t-1                       # exit 4 above: the Brief waits for a human
 
-Gather from the committed config, then record the factual decision:
-
-```powershell
-@'
+adlc advance t-1 --input - <<'EOF'
 evidence: |
-  E1 | Project config is committed | adlc.yaml:1 | verified
-'@ | Set-Content -Encoding utf8 $inputPath
-adlc advance t-1 --input $inputPath
-@'
+  E1 | The greeting is exported here | src/greeting.mjs:1 | verified
+EOF
+adlc advance t-1 --input - <<'EOF'
 decisions: |
-  D1 (fact) Q: Export location? A: Source module. by: agent cite: E1
-'@ | Set-Content -Encoding utf8 $inputPath
-adlc advance t-1 --input $inputPath
+  D1 (fact) Q: Where does the greeting live? A: src/greeting.mjs. by: agent cite: E1
+EOF
+
+mkdir -p openspec/changes/t-1
+echo '- [ ] T1 Change the greeting and its test [AC1] (check: test)' > openspec/changes/t-1/tasks.md
+git add -A && git commit -m "Plan t-1" && git push origin HEAD
+adlc advance t-1 --input - <<'EOF'
+scope: ["src/**", "test/**"]
+EOF
+
+echo 'export const greeting = "hello";' > src/greeting.mjs
+# edit test/greeting.test.mjs to assert.equal(greeting, 'hello'), then tick the task:
+echo '- [x] T1 Change the greeting and its test [AC1] (check: test)' > openspec/changes/t-1/tasks.md
+git add -A && git commit -m "Say hello" && git push origin HEAD
+adlc proof t-1                         # runs the configured checks and records the proof
+adlc advance t-1                       # build gate: scope, size, tasks, fresh green proof
+
+adlc review t-1 --stage code --input - <<'EOF'
+findings: []
+ac_confirmed: [{ ac: AC1, cite: "test/greeting.test.mjs:5" }]
+EOF
+adlc advance t-1                       # verify gate
 ```
 
-Commit a task per AC with its configured check, then approve its scope:
+</details>
 
-```powershell
-New-Item -ItemType Directory -Force openspec/changes/t-1 | Out-Null
-$tasks = 'openspec/changes/t-1/tasks.md'
-'- [ ] T1 Export greeting and check its value [AC1] (check: unit)' | Set-Content -Encoding utf8 $tasks
-git add openspec/changes/t-1/tasks.md
-git commit -m "Plan greeting"
-'scope: ["src/**"]' | Set-Content -Encoding utf8 $inputPath
-adlc advance t-1 --input $inputPath
-New-Item -ItemType Directory -Force src | Out-Null
-"export const greeting = 'hello';" | Set-Content -Encoding utf8 src/greeting.mjs
-node --input-type=module -e "import assert from 'node:assert/strict'; import * as app from './src/greeting.mjs'; assert.equal(app.greeting, 'hello');"
-(Get-Content $tasks) -replace '^- \[ \]', '- [x]' | Set-Content -Encoding utf8 $tasks
-git add src openspec/changes/t-1/tasks.md
-# In a project with tests, also add its test paths.
-git commit -m "Implement greeting"
-git push origin HEAD
-adlc proof t-1 unit
-adlc advance t-1
-adlc status t-1
+### 4. Land
+
+```sh
+adlc land t-1        # merges a moved base, opens the pull request, reads the required checks once
+gh pr checks <n> --required --watch && adlc land t-1    # the NEXT it prints while CI is pending
+adlc approve t-1     # human merge (default); with `human: []` land merges once CI is green
+adlc env down t-1 --rm                 # from the main checkout: remove the worktree
 ```
 
-Build refuses unfinished/rewritten tasks, stale checks, out-of-scope paths,
-oversized changes, empty change diffs, dirty trees and unpublished work.
-Small tasks need no independent plan review; m/l stop at the plan gate until
-M3 provides that mandatory cold read.
+`land` refuses unless the default branch requires status checks. Without GitHub, a session
+stops here (exit 7, `NEXT: gh auth status`); an [evidence ticket](#recipes) lands with no pull
+request.
 
-For questions, batch `adlc wait t-1 --reason reserved -q "…"`; a human replies
-with `adlc approve t-1 -m "…"`. Corrections use
-`adlc regress t-1 plan --kind material --reason "…"`, or narrow repairs target
-build. Material office-hours regression clears Brief approval.
+## Adoption order
 
-Every refusal prints a next command. `--json` emits one envelope with `ok`,
-`code`, `data`, `next`, `problems`; check output goes to stderr. Exit 4 waits
-for a human, 5 preserves a conflict, 7 reports an unavailable dependency and 8
-denies an agent's human-only operation. Dirty or HEAD-moving checks are
-diagnostic and never produce gate proof rows.
+Each step is useful alone; stop wherever the cost stops paying.
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for checks and
-[DESIGN.md](docs/design/DESIGN.md) for the full protocol.
+| #   | Step                                    | What you get                                                                                                                                   |
+| --- | --------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | `adlc init --yes`, hand-written tickets | The gated loop, proofs and one worktree per ticket                                                                                             |
+| 2   | Hooks and `protect`                     | Agents cannot edit protected paths, the main checkout, session state, or force-push; lint and related tests after each edit (`verify.on_edit`) |
+| 3   | CI and branch protection                | Merge `.github/workflows/adlc.yml`, require the `adlc` job and your checks: nothing merges red, and `land` works                               |
+| 4   | Checks at three levels                  | `verify.checks` for unit, integration and e2e; `profiles` and `rules` pick them by changed path                                                |
+| 5   | `verify-ui`                             | `[ui]` acceptance criteria need a screenshot from a driven app (`slots.verify-ui`, `env.hooks`)                                                |
+| 6   | Orchestrator                            | `adlc next --card --role orchestrator` dispatches ready tickets; start with `concurrency.max_live_sessions: 2`                                 |
+| 7   | Scheduled intake                        | The host's scheduler runs the intake card ([recipes](#recipes))                                                                                |
+
+## `adlc.yaml` by section
+
+Gates and hooks read the copy on `origin/<default branch>`; a pull request that changes it needs
+the `adlc-config` label. Unknown keys are refused, except `x-*`. Paths are repository-relative
+globs with at least one literal segment. Commands are argv arrays, never shell strings;
+`{key}`, `{repo}` and `{base}` are filled in.
+
+| Section               | Sets                                                                                                                                      | Notes                                                                                                                       |
+| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `version`, `requires` | Schema major; the exact `adlc` version every command and hook requires                                                                    | A mismatch exits 7 with the install command                                                                                 |
+| `tracker`             | `{ kind: markdown, branch: adlc/tickets }` or `{ kind: github, repo: owner/name }`                                                        | Pick once per repository                                                                                                    |
+| `slots`               | The skill for each judgement step: `intake`, `triage`, `office-hours`, `gather`, `grill`, `plan`, `build`, `debug`, `review`, `verify-ui` | `builtin` uses the stage card as the method                                                                                 |
+| `intake.sources`      | Hints printed on the intake card                                                                                                          | Never executed                                                                                                              |
+| `plan`                | `tasks`: where the plan slot writes tasks; `validate`: argv that must exit 0 at the plan gate                                             | `[]` for none                                                                                                               |
+| `roles`               | `explorer`, `builder`, `reviewer`: `models` (allowlist, first is rung 0), `effort`, `escalate`; reviewer `attest: hook\|self`             | Builder and reviewer models must differ                                                                                     |
+| `human`               | Human gates ⊆ `plan`, `verify`, `merge`                                                                                                   | Default `[merge]`; Brief approval is always on                                                                              |
+| `risk`                | Tags `{ paths, human }`                                                                                                                   | Touching a tag adds its human gates; two tickets on one tag never run together                                              |
+| `protect`             | `paths` agents may not edit; `main_checkout: true` denies edits outside a session worktree; `commands` denies shell commands              | `commands` entries are substrings or `*` globs, e.g. `'migrate deploy'`; a guard against accidents, not a security boundary |
+| `review.axes`         | The axes a new finding must name                                                                                                          | Default `spec, standards, architecture, simplicity, security`                                                               |
+| `guides`              | Optional guidance per step ([below](#add-a-guide))                                                                                        | At most 16                                                                                                                  |
+| `rounds.cap`          | Repair and cold-read rounds before a `stuck` human stop                                                                                   |                                                                                                                             |
+| `concurrency`         | `max_live_sessions`; `gate`: argv run once per `start`, non-zero queues                                                                   |                                                                                                                             |
+| `env`                 | `root` for worktrees (outside the repository), `include`, `disposable`, `hooks: { create, ready, stop }`                                  | `adlc env up <key>` allocates ports and writes `.adlc.env`                                                                  |
+| `machines`            | Named machines: `labels`, `ssh`, `path`, `agent` argv                                                                                     | For `adlc handoff --to` and `start --spawn`                                                                                 |
+| `verify`              | `checks` (the only commands `adlc proof` runs), `profiles`, `rules` by path, `fallback`, `on_edit`                                        | A check may need `env: ready` or `machines: [label]`                                                                        |
+| `land`                | `method`: squash, merge or rebase; `ci`: `required` or a list of check names; `archive` argv                                              |                                                                                                                             |
+
+The full annotated example is in [DESIGN.md §6](docs/design/DESIGN.md).
+
+## Swap a skill
+
+A slot names the skill that does a stage's judgement. The CLI checks the stage's output, never
+the method, so any skill that can produce that output fits.
+
+```sh
+npx skills add <owner/repo> --skill tdd      # or the skill's own installer; adlc installs nothing
+# adlc.yaml:  slots: { build: tdd }
+adlc doctor                                  # the skill must resolve under .claude/skills or .agents/skills
+```
+
+Publish the `adlc.yaml` change. From then on the build card says "Invoke the packet slot" and
+the packet names `slot: tdd`; each gate records `<skill>@<content hash>`, so `adlc status
+--metrics` shows outcomes per skill version. Doctor warns when a skill is missing for one agent
+host, sets `disable-model-invocation`, or disagrees with `skills-lock.json`.
+
+## Add a guide
+
+A guide is optional guidance for a step: a skill or a committed file. `adlc next` lists every
+guide in one line each and flags with `>` the ones that match this ticket, stage and role;
+the agent loads a flagged one with `adlc next <key> --guide <name>`. Nothing is loaded until
+asked for, and no gate depends on a guide.
+
+```yaml
+guides:
+  ui-build:
+    skill: impeccable
+    summary: Layout, type, colour and states while building user-facing screens
+    use: '<sub-command> <target> (new screen: new-work); craft-floor before edits'
+    when: { labels: [ui], stages: [build] }
+  ui-motion:
+    skill: emil-design-eng
+    summary: Motion, interaction feedback and finish details for UI components
+    use: 'ask: which motion and feedback does <component> need, and why?'
+    when: { labels: [ui], stages: [build] }
+  api-conventions:
+    file: docs/agents/api.md
+    summary: API shape, versioning and error envelope for services
+    when: { paths: ['src/api/**'], stages: [plan, build, verify] }
+```
+
+- `when` keys: `labels`, `paths`, `stages`, `roles`. Every key present must hold; values within a
+  key are alternatives. A session counts as `ui` when its ticket has the `ui` label or a
+  `GUI check:` line, or its Brief has a `[ui]` criterion.
+- `skill`: the agent is told to invoke it with the `use` text. `file`: its text is printed, read
+  from the default branch, at most 16 KiB.
+- `adlc init` proposes the four UI guides in [templates/guides.yaml](templates/guides.yaml) when
+  `impeccable` or `emil-design-eng` is installed. It never edits an existing config: copy entries
+  from that file.
+
+What an agent sees on a `ui` ticket at build:
+
+```text
+guides (> = this step; load: adlc next t-12 --guide <name>):
+> ui-build: Layout, type, colour and states while building user-facing screens
+> ui-motion: Motion, interaction feedback and finish details for UI components
+  api-conventions: API shape, versioning and error envelope for services
+NEXT: adlc proof t-12  # build: submit with adlc advance t-12
+```
+
+Check a new guide with plain `adlc next <key>` on a UI, a backend and a reviewer ticket
+(`--role reviewer`), and with `adlc doctor`.
+
+## Add a tracker adapter
+
+Tickets live behind one interface. Markdown (a branch of files) and GitHub Issues ship; another
+tracker is one file and one line, and needs a core pull request.
+
+1. Add `src/tracker/<name>.ts` with a class extending `MarkdownTracker`; override `readTickets`
+   (list tickets as the `Ticket` type) and `mutate` (apply a write plan). The shared rules
+   (source dedupe, human-only guards, idempotent split) stay inherited. `src/tracker/github.ts`
+   is the worked example.
+2. Register it in `adapters` in `src/tracker/index.ts`: `<name>: (git, config) => new YourTracker(git, config)`.
+3. `tracker.kind: <name>` and `adlc init --tracker <name>` then accept it. Keys stay `t-<n>`.
+
+The contract is the `Tracker` type in `src/tracker/index.ts`: `list`, `invalid`, `get`, `write`,
+`split`, `done`, optional `closing`.
+
+## Commands and exit codes
+
+`adlc --help` lists every command with its arguments. Add `--json` for one envelope: `{ ok, code, data, next: { cmd, why }, problems: [{ id, msg, fix }] }`.
+
+| Exit | Meaning                             | Do                                                     |
+| ---- | ----------------------------------- | ------------------------------------------------------ |
+| 0    | OK                                  | Follow `next`                                          |
+| 1    | Internal bug                        | Report it                                              |
+| 2    | Invalid input                       | Fix it; `problems[].fix` shows the full expected shape |
+| 3    | Gate refused                        | Run `next.cmd`, retry                                  |
+| 4    | Waiting for a human                 | Stop; a human runs `adlc approve`                      |
+| 5    | Conflict (claim held, remote moved) | Run `next.cmd`; never force                            |
+| 7    | Something external is unavailable   | Retry later                                            |
+| 8    | Human-only command from an agent    | Leave it to the human                                  |
+
+Human-only: `approve`, `drop`, `take --steal`, `start --allow-overlap`, `env down --force`,
+clearing `needs-review` or a blocker. They refuse when `ADLC_AGENT=1`, which the generated
+`.claude/settings.json` sets in every agent shell.
+
+## Recipes
+
+**Scheduled intake.** The intake card turns source items into `needs-review` tickets, once per
+source link. Schedule it with whatever the host has:
+
+```sh
+# cron, weekdays 07:00
+0 7 * * 1-5 cd /srv/app && claude -p --permission-mode acceptEdits "Run \`adlc next --card --role intake\` and follow it."
+```
+
+In Claude Code, a routine with the same prompt (`/schedule`). In CI, a workflow with
+`on: { schedule: [{ cron: '0 7 * * 1-5' }] }` whose step runs the same command with an agent
+token.
+
+**Weekly review.** `adlc status --metrics` prints sessions and done, outcomes per gate skill
+stamp, the top regress reasons and finding titles, human touches per done session, and ends with
+`NEXT: adlc ticket new "promote rule: <top reason>" --label factory-repair`. Run it weekly (the
+same three schedulers) and move one recurring rule into a check, an `on_edit` entry, a `protect`
+path or a guide. A `factory-repair` share above 25% is the signal to simplify.
+
+**Verify-to-CI latency.** A script, not core:
+
+1. `adlc status --metrics --json > facts.json`
+2. Per fact with `done` and `pr`: `gh pr checks <pr> --json name,startedAt,completedAt`
+3. Latency = earliest `startedAt` − `gates.verify.at` (includes land and push time, not only
+   queue wait); run time = latest `completedAt` − earliest `startedAt`. Skip empty or running
+   checks; a negative value is clock skew: report 0 and flag it.
+
+**Migration receipts.**
+
+1. A `migrate` CI workflow runs the deploy on the default branch in a protected `staging`
+   environment. The credential lives only in that environment's secrets, never in agent shells.
+2. Receipt: `gh run list --commit <sha> --workflow migrate --status success --json url --jq length`
+   must print more than 0; empty fails.
+3. `risk: { schema: { paths: ['migrations/**'], human: [verify] } }` sequences migration tickets
+   and adds a human verify.
+4. `protect: { commands: ['migrate deploy'] }` stops an accidental agent run. It is not a
+   security boundary: wrappers, scripts and hosts without the hook bypass it.
+
+**Green-tag release.**
+
+1. The release job `needs:` the full test job in the same workflow run on the tag's commit; or
+2. gate on `test "$(gh run list --commit <sha> --workflow ci --status success --json databaseId --jq length)" -gt 0`,
+   which fails when there are no runs.
+3. Doctor requires strict checks or a merge queue only for agent merges; with human merges turn
+   on "Require branches to be up to date" yourself.
+
+**Batch land.** Loop over `adlc status --json` rows at stage `land`; run `adlc land <key>` for
+each, in `blocked_by` order; on a refusal follow its NEXT and continue the other chains. Prefer
+the host's merge queue.
+
+**Browser performance.** A `perf` check whose argv compares against a committed baseline and
+threshold; select it with a `verify.rules` profile on UI paths; or have `verify-ui` save a trace
+under `.adlc/evidence/<key>/` and cite it.
+
+**Verify-only tickets.** `adlc ticket new "Audit X" --kind evidence --size xs --files "docs/**"`
+(a ticket with no `--files` runs alone). Plan tasks are observations bound to checks; the session
+changes no product file; `echo "Finding: src/app.ts:1" | adlc land <key> --input -` writes
+`## Result` and ends done with no pull request.
+
+**Task dependencies.** Order tasks by dependency inside a ticket; across tickets use
+`--blocked-by`; for parallel parts `adlc split <key> --into "A" --into "B"`; anything richer goes
+through `plan.validate`.
+
+**Rule piles into guides.** Keep the safety and host bootstrap lines in `AGENTS.md`. Move each
+topic's rules to a committed file under 16 KiB, add a guide with a summary and `when`, merge,
+check plain `adlc next <key>` for a UI, a backend and a reviewer ticket, then delete the
+duplicated text.
+
+**More than one machine.** `adlc handoff <key> -m "note"` releases a session; `adlc take <key>`
+resumes it in another clone. `adlc handoff <key> -m "note" --to <machine>` takes it over ssh and
+starts that machine's `agent`. A check with `machines: [linux]` counts only from a machine with
+that label.
+
+## Known limits and unverified platforms
+
+The full list with what still catches each case is [DESIGN.md §15](docs/design/DESIGN.md).
+
+- **A fence, not identity.** Human-only commands rest on `ADLC_AGENT=1` plus the deny hook. An
+  agent with a raw shell can get around both; every state change is still a visible commit, CI
+  re-checks the session from the base config, and human merge is the default.
+- **Hooks are Claude Code only.** Codex gets the `AGENTS.md` block, the skill and the git
+  pre-commit fallback; there reviewer independence is self-reported (`attest: self`).
+- **`protect.commands` and the deny list match command text.** Wrappers, variables and scripts
+  evade them. Protect branches on the host.
+- **Guides are instructed, not enforced.** Loading one is unobservable. Put an obligation in a
+  slot, a check or a `[ui]` criterion. A guide file is repository text from the default branch,
+  printed as labelled data; review it like code.
+- **Doctor compares `skills-lock.json` by skill name only**; adlc owns no lock format and does
+  not recompute installer hashes.
+- **Admission, the session cap and the usage gate are check-then-push.** Two clones starting at
+  the same instant can both pass. No claim expires: a crashed holder needs `adlc take <key> --steal`.
+- **A screenshot proves a step was captured**, not that it shows what the criterion says.
+- **GitHub only for landing changes.** Classic branch protection binds a required check to a
+  name, not a workflow file; use a ruleset "require workflows to pass" where that matters.
+- **Remote machines must be POSIX and preprovisioned.** Long Windows paths can still fail in
+  child tools: keep `env.root` short.
+
+Verified: Windows 11 with Node 26, against local bare origins and stubbed `gh`, `ssh`, `claude`
+and `openspec`. **Not verified:** Linux, macOS, Node 24, live Claude Code hooks and subagents,
+Codex, live GitHub (pull requests, branch protection, the hosted CI workflow), real ssh, and the
+npm publish. The by-hand quickstart was run literally up to `adlc land`, and an evidence ticket
+to done.
+
+## More
+
+[CONTRIBUTING.md](CONTRIBUTING.md) · [DESIGN.md](docs/design/DESIGN.md) ·
+[decisions](docs/adr/) · [CHANGELOG.md](CHANGELOG.md)
 
 Created in [T3 Code](https://t3.codes).

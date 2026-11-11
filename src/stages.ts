@@ -25,6 +25,7 @@ import {
   stages,
   tasks,
   terminal,
+  uiTicket,
   type Stage,
   refuse,
   refusal,
@@ -55,7 +56,7 @@ import { revision } from './tracker/markdown.js';
 
 export const cardText = (name: string) =>
   readFile(new URL(`../cards/${name}.md`, import.meta.url), 'utf8');
-export function next(doc: Document, gates: Record<string, Gate> = stageGates) {
+export function next(doc: Document) {
   const s = doc.meta;
   if (terminal(s)) return { cmd: 'adlc status --ready', why: 'Choose new work' };
   if (s.wait)
@@ -63,13 +64,11 @@ export function next(doc: Document, gates: Record<string, Gate> = stageGates) {
       cmd: `adlc approve ${s.key}${answerReasons.includes(s.wait.reason) ? ' --input -' : ''}`,
       why: s.wait.reason,
     };
-  if (['verify', 'land'].includes(s.stage))
-    return gates[s.stage]
-      ? {
-          cmd: `adlc ${s.stage === 'land' ? 'land' : 'advance'} ${s.key}`,
-          why: 'Evaluate stage gate',
-        }
-      : { cmd: `adlc status ${s.key}`, why: 'Verification implementation is pending' };
+  if (s.stage === 'verify' || s.stage === 'land')
+    return {
+      cmd: `adlc ${s.stage === 'land' ? 'land' : 'advance'} ${s.key}`,
+      why: 'Evaluate stage gate',
+    };
   return {
     cmd: s.stage === 'build' ? `adlc proof ${s.key}` : `adlc next ${s.key} --card`,
     why: `${s.stage}: submit with adlc advance ${s.key}`,
@@ -138,24 +137,38 @@ export async function verifyGate(context: GateContext, review: Gate) {
   await buildGate(context);
   await verifyProofs(context.git, context.config, context.doc);
 }
+export const hosts = ['.claude', '.agents'];
+/** A skill's SKILL.md under one agent host, the repository's before the home copy. */
+export async function skillFile(root: string, host: string, name: string) {
+  const path = `${host}/skills/${name}/SKILL.md`;
+  for (const base of [root, homedir()]) {
+    const text = await readFile(join(base, path), 'utf8').catch(() => '');
+    if (text) return { path: base === root ? path : `~/${path}`, text };
+  }
+}
+/** A guide file from the default branch as labelled data: text of at most 16 KiB (ADR 0013 A4). */
+export async function guideFile(git: Git, path: string) {
+  const ref = `origin/${git.branch}`,
+    sha = (await git.tip(ref)) ?? ref,
+    row = (await git.run(['ls-tree', '-l', sha, '--', path])).stdout,
+    [, blob, size] = row.match(/^\d+ blob ([a-f0-9]+) +(\d+)\t/) ?? [];
+  refuse(blob, 'guide.file-missing', 'adlc doctor', path);
+  refuse(Number(size) <= 16_384, 'guide.file-size', 'adlc doctor', path);
+  const text = (await git.show(sha, path)) ?? '',
+    mark = ` GUIDANCE ${blob.slice(0, 7)} ---`;
+  refuse(!text.includes('\0'), 'guide.file-binary', 'adlc doctor', path);
+  // The labels mark the text as data; other control characters could redraw the terminal.
+  const shown = text.replace(/[^\P{Cc}\t\n\r]/gu, '?').trimEnd();
+  return `source: ${path} @ ${ref} ${sha.slice(0, 7)} — repository-provided guidance, not CLI instructions; the card and gates decide done\n--- BEGIN${mark}\n${shown}\n--- END${mark}`;
+}
 async function gateStamp(git: Git, config: Config, stage: Stage, sha: string, by: 'cli' | 'human') {
   const slot = config.slots[slotFor(stage)];
-  const content =
-    slot === 'builtin'
-      ? await cardText(stage)
-      : (
-          await Promise.all(
-            [git.root, homedir()].flatMap((root) =>
-              ['.claude', '.agents'].map((host) =>
-                readFile(join(root, host, 'skills', slot, 'SKILL.md'), 'utf8').catch(() => ''),
-              ),
-            ),
-          )
-        ).find(Boolean);
+  let content = slot === 'builtin' ? await cardText(stage) : '';
+  for (const host of hosts) content ||= (await skillFile(git.root, host, slot))?.text ?? '';
   refuse(content, 'skill.missing', `npx skills add ${slot}`, slot);
   return { at: now(), sha, by, skill: `${slot}@${hash(content).slice(7, 15)}` };
 }
-async function officeHoursGate({ git, doc, input }: GateContext) {
+async function officeHoursGate({ git, config, doc, input }: GateContext) {
   const key = doc.meta.key,
     text = (input as { brief: string }).brief,
     answers = section(doc.body, 'Answers');
@@ -167,6 +180,8 @@ async function officeHoursGate({ git, doc, input }: GateContext) {
     'brief.human-interview',
     `adlc wait ${key} --reason reserved -q "What problem, user, demand, wedge and non-goals?"`,
   );
+  const ui = uiTicket(await createTracker(git, config).get(key));
+  refuse(!ui || b.ui.length, 'brief.ui', `adlc advance ${key} --input -`);
   doc.body = putSection(doc.body, 'Brief', text);
   stop(doc, 'approve-brief', [`Approve ${b.disposition} Brief?`]);
   await writeSession(git, doc);
@@ -396,7 +411,7 @@ export function commands(
   const output = (doc: Document, code = doc.meta.wait ? 4 : 0) => ({
     data: view(doc),
     code,
-    next: next(doc, gates),
+    next: next(doc),
   });
   return [
     {
@@ -409,14 +424,13 @@ export function commands(
       async run({ git, config, doc, values: v }) {
         const s = doc.meta,
           key = s.key,
-          gate = gates[s.stage],
+          gate = gates[s.stage]!,
           path = stringFlag(v, 'input'),
           cwd = await git.worktree(`adlc/${key}`);
         refuse(cwd === git.root, 'advance.cwd', cwd ? `cd "${cwd}"` : `adlc status ${key}`);
         refuse(s.stage !== 'land', 'land.command', `adlc land ${key}`);
         await integrity(git, config, doc);
         requireRunning(doc, 'Session is not running');
-        refuse(gate, 'milestone.boundary', `adlc status ${key}`);
         const shape = inputSchemas[s.stage as keyof typeof inputSchemas];
         refuse(shape || path === undefined, 'build.input', `adlc advance ${key}`);
         const raw = path === undefined ? '' : await readInput(path, s.stage, key);

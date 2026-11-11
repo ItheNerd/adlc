@@ -20,6 +20,8 @@ Merge: with `merge` in `human` (the default) it is the human's, `adlc approve <k
 live PR head. With `human: []` land merges itself once doctor's protection checks hold.
 Never run `gh pr merge`.
 
+Friction you met: `adlc ticket new "<title>" --source adlc:<key>#friction-<slug of title> --label factory-repair --label needs-review --body -`.
+
 Exits: 0 landed, run next.cmd (`adlc env down`). 1 a bug: report it, do not retry. 2 fix the
 input shown in the fix line. 3 follow next.cmd (wait for CI, verify again, or regress).
 4 stop for the human. 5 follow next.cmd (a stray PR, a moved head). 7 retry later.

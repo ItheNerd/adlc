@@ -1,6 +1,7 @@
 Demonstrate every AC with proof and independent review.
 
 Read Brief, tasks, proof rows, the real diff, standards and prior findings.
+Before reading ## Handoff or commit messages, write 3-5 failure hypotheses from the Brief and diff; test each.
 Invoke the packet review slot in adlc-reviewer at the packet model/effort rung.
 xs/s: review the plan too. m/l: use high effort and a cold read.
 For [ui] ACs, invoke verify-ui after `adlc env up <key>` and ready hooks.
@@ -16,8 +17,12 @@ withdrawn: []
 ac_confirmed: [{ ac: AC1, cite: '.adlc/evidence/<key>/desktop.png' }]
 ```
 
-Findings use sev, axis, title, cite; blocker/major also need impact.
+Findings use sev, axis (one of the packet's axes), title, cite; blocker/major also need impact.
 Repeat every open ID, close it after its cited path changes, or withdraw with why and resolving cite.
+Disputed blocker/major: the coordinator dispatches a fresh adlc-reviewer given only Brief, diff, standards and the finding.
+It submits adlc review: repeats the ID if it stands, else withdraws it with why and a resolving cite; other open IDs repeat unchanged.
+Accepted risk stays a human waiver. A problem this change introduced is a finding wherever its path is.
+Pre-existing problem outside the change: `adlc ticket new "<title>" --source adlc:<key>#spotted-<cite path:line> --label needs-review --body -`.
 Run `adlc review <key> --stage code --input -`, then `adlc advance <key>`.
 The hook supplies attestation; submit from the reviewer subagent.
 With read-only tools, pipe literal YAML: `printf '%s\n' 'findings: []' | adlc review <key> --stage code --input -`.

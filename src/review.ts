@@ -29,10 +29,8 @@ export const reviewInput = z.strictObject({
   findings: z.array(
     session.sessionSchema.shape.findings.element
       .pick({ id: true, sev: true, axis: true, title: true, cite: true, impact: true, ac: true })
-      .extend({
-        id: id.optional(),
-        axis: session.sessionSchema.shape.findings.element.shape.axis.default('spec'),
-      }),
+      .extend({ id: id.optional() })
+      .partial({ axis: true }),
   ),
   closed: z.array(id).default([]),
   withdrawn: z
@@ -151,7 +149,12 @@ export const commands: Command<Git, Config, session.Document>[] = [
       for (const f of input.findings) {
         check(f.title.trim() && (f.sev === 'minor' || f.impact?.trim()), 'review.impact');
         check(await session.validCite(git, f.cite), 'review.cite');
-        if (!f.id) s.findings.push({ ...f, id: `R${++n}`, sha: head, status: 'open', round });
+        if (f.id) continue; // a repeated ID keeps its stored axis, so a removed axis strands nothing
+        const axes = config.review.axes,
+          axis = f.axis ?? '';
+        if (!axes.includes(axis))
+          throw refusal('review.axis', cmd, axes.join(', '), `axis: ${axes.join(' | ')}`);
+        s.findings.push({ ...f, axis, id: `R${++n}`, sha: head, status: 'open', round });
       }
       for (const id of input.closed) {
         const f = s.findings.find((f) => f.id === id)!;

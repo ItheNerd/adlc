@@ -25,5 +25,28 @@
     "Set roles.reviewer.attest: hook in adlc.yaml; commit and publish"
   ],
   "land": ["codebase", "Land check passed", "adlc doctor"],
-  "ci": ["tests", "CI check passed", "adlc doctor"]
+  "ci": ["tests", "CI check passed", "adlc doctor"],
+  "skill": [
+    "codebase",
+    "skill resolves",
+    "npx skills add",
+    "has disable-model-invocation: a human runs that step"
+  ],
+  "guide": [
+    "codebase",
+    "guide file resolves on the default branch",
+    "Commit the guide file (text, at most 16 KiB) to the default branch or remove the guide; rerun adlc doctor"
+  ],
+  "commands": [
+    "hooks",
+    "protect.commands entries never match (quote or backslash) or block the loop",
+    "Edit protect.commands in adlc.yaml; commit and publish",
+    "adlc next t-1 --card; adlc advance t-1 --input -; adlc proof t-1; git commit -am work; git push origin adlc/t-1"
+  ],
+  "parallel": [
+    "parallel",
+    "no risk tags: shared contracts (schema, API types, config) are undeclared; only file overlap sequences work",
+    "git diff -- adlc.yaml",
+    "sequenced by risk: {}; solo tickets and tickets with no files or scope run alone; other work is admitted when its scope (else files) does not overlap; shared contracts not tagged here are unknown, not parallel-safe"
+  ]
 }

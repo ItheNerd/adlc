@@ -7,6 +7,7 @@ Run `adlc next --json`. Choose a ready ticket if outside a session.
 Outside a worktree you are the orchestrator: `adlc next --card --role orchestrator`; never edit product code, dispatch.
 Run `adlc next <key> --card --json` in its worktree.
 Keep one chat per session. Read the card and its context paths.
+At each new stage or role rerun `adlc next <key> --card`; load each `>` guide with `adlc next <key> --guide <name>` before acting, and any other guide the work needs.
 Dispatch the packet's role, model, effort and slot in the agent host.
 Use `builtin` instructions when the slot has no external skill.
 Submit the card's YAML contract through `adlc advance <key> --input <file|->`.
@@ -27,4 +28,3 @@ On exit 4, stop session work for the human.
 On exit 5, follow `next.cmd`; never force a push or overwrite a claim.
 On exit 7, preserve local commits and retry the unavailable dependency.
 On exit 8, follow the allowed route printed by the CLI.
-Verification and landing commands are pending; ask the human to continue.
