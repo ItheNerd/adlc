@@ -1,7 +1,8 @@
-import { mkdir } from 'node:fs/promises';
+import { mkdir, readFile } from 'node:fs/promises';
 import { createWriteStream } from 'node:fs';
 import { finished } from 'node:stream/promises';
 import { join } from 'node:path';
+import { parseEnv } from 'node:util';
 import { inScope, product, requireThat, Refusal, type Command } from './contracts.js';
 import { command, template, type Config } from './config.js';
 import type { Git } from './git.js';
@@ -85,8 +86,10 @@ async function runProof(git: Git, config: Config, doc: Document, requested: stri
     const check = config.verify.checks[name]!,
       began = Date.now();
     let ready = true;
-    if (check.env === 'ready' && config.env.hooks.ready.length)
-      ready = (await proc(config.env.hooks.ready as [string, ...string[]], { cwd })).code === 0;
+    if (check.env === 'ready' && config.env.hooks.ready.length) {
+      const env = parseEnv(await readFile(join(cwd!, '.adlc.env'), 'utf8').catch(() => ''));
+      ready = (await proc(command(config.env.hooks.ready, key, git.root), { cwd, env })).code === 0;
+    }
     const argv = command(check.run, key, git.root, s.base.sha);
     const dir = join(git.common, 'adlc', 'logs', key);
     await mkdir(dir, { recursive: true });

@@ -630,14 +630,14 @@ adlc/
 | `git.ts` | git exec, plumbing write (one or more files), fetch/push classification, worktrees and clean-worktree adoption, diff, ls-tree, lock, the ref and object snapshot (one `for-each-ref`, one `cat-file --batch`) | 312 |
 | `config.ts` | zod schema (`version`, `x-*`), load from `origin/<default>`, version check, templating, stage → slot | 178 |
 | `session.ts` | Session schema, read/serialise, clone identity, holder and push-first writes, park, human answers, gate and approval types | 286 |
-| `claim.ts` | sync-in; commands `start` (readiness, admission, cap, usage gate, `--spawn`), `take`, `handoff` | 409 |
+| `claim.ts` | sync-in; commands `start` (readiness, admission, cap, usage gate, `--spawn`), `take`, `handoff` (`--to` via env, ADR 0011) | 400 |
 | `proof.ts` | Command `proof`: check runner with before/after guard, selection, freshness, platform labels; M3 adds AC and `[ui]` coverage | 161 |
 | `review.ts` | M3. Command `review`: findings merge, closure and withdrawal-cite rules, waiver, bar, attestation; the verify gate | 118 |
 | `tracker/index.ts` | Adapter interface and factory; command `ticket` | 77 |
 | `tracker/markdown.ts` | Markdown adapter: ticket schema, ranking, `ticket.rev`, source dedupe, skeleton, idempotent split, corrupt-ticket isolation | 287 |
 | `tracker/github.ts` | M4. GitHub adapter: labels and body lines, zod `gh` parsing | 327 |
 | `stages.ts` | Gates office-hours → build and skill stamps; commands `advance`, `regress`, `wait`, `approve`, `drop`, `split`; approval rules; `next`; card text | 661 |
-| `env.ts` | M5. Ports, `.adlc.env`, env hooks, disposable-file removal, ssh handoff | 170 |
+| `env.ts` | M5. Command `env`: ports, `.adlc.env`, env hooks, disposable-file removal; ssh handoff; agent spawn | 170 |
 | `land.ts` | M4. Archive and evidence removal, base merge, verify re-entry, protection read, PR, one CI read, merge, measure follow-up | 193 |
 | `status.ts` | Commands `status` and `next`: ready queue, ranking, preflight problems, `--human`, ticket-level and stage cards, worktrees/ports; M6 adds metrics with top reasons | 237 |
 | `host.ts` | M3. Hook handlers (deny list, `protect`, main checkout, post-edit, pre-commit), attestation rewrite, generated files | 274 |
@@ -666,7 +666,7 @@ envelope; `--help` is generated from the definitions. `review` and `land` also e
 L0  proc, contracts                 (contracts is pure: no I/O)
 L1  git → proc, contracts;  config → git, contracts
 L2  session → git, config, contracts, proc;  tracker/* → git, proc, config, contracts
-L3  claim → session, tracker, config, git, proc;  proof → session, config, proc, git;  review → session, contracts;  env → config, git, proc
+L3  claim → session, tracker, config, git, proc, env (ADR 0011);  proof → session, config, proc, git;  review → session, contracts;  env → session, config, git, proc
 L4  stages → proof, session, tracker, config, git, proc, contracts
 L5  land → stages, claim, proof, tracker;  status → stages, session, tracker, config;  host → config, contracts, git, proc;  setup → config, git, host, tracker
 L6  cli → every owner (composition only)

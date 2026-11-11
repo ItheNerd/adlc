@@ -22,7 +22,7 @@ const layers: Record<string, number> = {
   setup: 5,
   cli: 6,
 };
-const sameLayer: Record<string, string[]> = { config: ['git'], setup: ['host'] };
+const sameLayer: Record<string, string[]> = { config: ['git'], setup: ['host'], claim: ['env'] };
 const ioModules = new Set([
   'fs',
   'child_process',

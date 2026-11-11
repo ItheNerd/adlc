@@ -13,6 +13,8 @@ adlc status --json
 
 Submit changes through workers in their session worktrees; never edit product code here.
 Choose P0 first; at the cap follow the printed handoff command to yield lower work.
+Move a check that needs machine labels with `adlc handoff <key> -m "…" --to <machine>`.
+After merge, `adlc env down <key> --rm` frees the worktree; never force it.
 Read gates and proof, not a worker's unsupported claim of done.
 Send human stops to the human, then continue other admissible work.
 Stop a session on exit 4; follow exit 5 next.cmd; retry queued exit 7 later.
