@@ -38,6 +38,11 @@ own [sdlc-loop skill](../research/sdlc-loop.md). Tooling landscape: [landscape.m
     requirement: every factory capability B1–B32 in the [baseline note](../research/software-factory-baseline.md);
     its technology opinions (B33–B37) are left out. Rulings R37–R49.
 
+18. **Progressive disclosure** (added 2026-11-11): hold several rule sets, guide the agent to load only what
+    is required, and show the other options by name without their detail; design skills such as
+    `impeccable` and `emil-design-eng` usable for UI work. Ruling R57 in
+    [build rulings](decisions/2026-11-11-build-rulings.md).
+
 ## Council
 
 Sol (`gpt-6.1-sol`, high), Opus 5.5 (medium), Spark (`muse-spark-1.3`, max). Fable directs and decides.

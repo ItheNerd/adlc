@@ -37,6 +37,22 @@ Spec defect to fix at the M6 doc sync: DESIGN §16 describes the tracker interfa
 the real one at `adlc@d6a0220` is `list/get/write/done/split/invalid`, and a new tracker also touches
 `config.ts` and the key pattern in `contracts.ts`.
 
+## R57: guides (progressive disclosure), 2026-11-11
+
+On 2026-11-11 the owner asked whether ADLC has progressive disclosure (several rule sets, the agent guided
+to load only what is required, other options visible by name without their detail) and whether design
+skills such as `impeccable` and `emil-design-eng` can be used. As of `adlc@fadb37d` the lifecycle is
+progressively disclosed (30-line skill, one card per stage through `adlc next`), but a slot held exactly
+one skill and nothing selected guidance by ticket. A re-read of the baseline found the requirement is the
+owner's, not the reference's ([addendum](../../research/software-factory-baseline-addendum.md), B51–B55),
+and found four partly met baseline items (B39, B42, B43, B46).
+
+Ruling: add **guides** to `adlc.yaml`. Each guide has a name, a one-line summary, a `when` (ticket labels,
+changed-path globs, stages) and a `skill` or `file`. `adlc next` lists matching guides by name and summary
+only; the agent loads one on demand. `init` proposes guides for installed design skills. A `[ui]`
+acceptance criterion or a `ui` label routes to the `verify-ui` slot and its guide (B42, B43). `doctor`
+reports parallel-safe areas (B46). Recorded as brief requirement 18. Built with M6 and R56.
+
 ## Environment facts learned
 
 - On 2026-11-11 the owner's global git config had `core.fsmonitor=true`; each temporary test repo left a
