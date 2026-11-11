@@ -435,7 +435,7 @@ async function regress(git: Git, doc: Document, target: string, kind: string, re
   return s;
 }
 type AnswerRule = Extract<ApprovalRule, { run: Approval }>;
-async function approve(
+export async function approve(
   git: Git,
   config: Config,
   doc: Document,
@@ -541,7 +541,7 @@ const approvalHandlers: Record<string, Approval> = {
     if (!no) doc.meta.rounds.cap++;
   },
 };
-function drop(doc: Document, reason: string, defer: boolean) {
+export function drop(doc: Document, reason: string, defer: boolean) {
   const s = doc.meta;
   requireThat(
     reason.trim(),
