@@ -82,13 +82,25 @@ proc.stdin = async () => {
   for await (const chunk of process.stdin) text += chunk;
   return text;
 };
+// Windows: a detached child has no console, so a console program it starts (cmd.exe behind a
+// `.cmd` shim, then node) opens a new, visible window. There a detached node launcher starts the
+// command with windowsHide, so the tree shares one hidden console, and waits for it (ADR 0016).
+const launch = `const [c,a,v]=JSON.parse(process.argv[1]);require('child_process').spawn(c,a,{stdio:'inherit',
+windowsHide:true,windowsVerbatimArguments:v}).on('error',()=>process.exit(127)).on('exit',(x)=>process.exit(x??1))`;
+type Parsed = { command: string; args: string[]; options: { windowsVerbatimArguments?: boolean } };
 proc.spawnDetached = async (argv: [string, ...string[]], cwd: string, log: string) => {
   await mkdir(dirname(log), { recursive: true });
   const file = await open(log, 'a');
+  const env = { ...process.env, ADLC_AGENT: '1' };
+  const parse = (spawn as unknown as { _parse: (...a: unknown[]) => Parsed })._parse;
+  const p = parse(argv[0], argv.slice(1), { cwd, env }); // cross-spawn's `.cmd` shim resolution
+  const payload = JSON.stringify([p.command, p.args, p.options.windowsVerbatimArguments]);
+  const [command, ...args] =
+    process.platform === 'win32' ? [process.execPath, '-e', launch, payload] : argv;
   try {
-    const child = spawn(argv[0], argv.slice(1), {
+    const child = spawn(command, args, {
       cwd,
-      env: { ...process.env, ADLC_AGENT: '1' },
+      env,
       detached: true,
       windowsHide: true,
       shell: false,

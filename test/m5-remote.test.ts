@@ -50,7 +50,7 @@ test.concurrent('remote.ssh-stub-take-and-spawn', async () => {
   expect(resolve(remote)).toBe(resolve(w.dir, 'box.wt', 't-1'));
 
   const [ssh] = await w.stubs.calls('ssh');
-  expect(ssh!.argv.slice(0, 4)).toEqual(['-o', 'BatchMode=yes', 'box', '--']);
+  expect(ssh!.argv.slice(0, 4)).toEqual(['-o', 'BatchMode=yes', '--', 'box']);
   expect(ssh!.argv[4]).toMatch(
     /^cd '.+box' && git fetch origin && adlc take t-1 --json && adlc env up t-1 --json$/,
   );
@@ -80,8 +80,8 @@ test.concurrent('remote.agent-log-outside-worktree', async () => {
   );
   expect(existsSync(join(remote, 'agent.log'))).toBe(false);
   expect(await box.git(['status', '--porcelain', '--ignored'], remote)).toBe('!! .adlc.env');
-  // The laptop keeps the ssh launcher's own output outside its tree too.
-  expect(existsSync(join(laptop.cwd, '.git', 'adlc', 'logs', 't-1', 'agent.log'))).toBe(true);
+  // The launch ssh is awaited (its exit acknowledges the launch): no local launcher log remains.
+  expect(existsSync(join(laptop.cwd, '.git', 'adlc', 'logs', 't-1', 'agent.log'))).toBe(false);
 });
 
 test.concurrent('handoff.implement-A-final-test-B (two clones, machines-labelled check passes only on B)', async () => {

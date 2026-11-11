@@ -76,7 +76,9 @@ const configObject = z.strictObject({
     root: z.string(),
     include: z.string().default('.worktreeinclude'),
     disposable: strings.default([]),
-    hooks: z.strictObject({ create: argv, ready: argv, stop: argv }),
+    hooks: z
+      .strictObject({ create: argv, ready: argv, stop: argv })
+      .default({ create: [], ready: [], stop: [] }),
   }),
   machines: z.record(z.string(), machine).default({}),
   verify: z.strictObject({
