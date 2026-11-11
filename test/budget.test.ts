@@ -29,9 +29,11 @@ const overrides: Record<string, number> = {
   'contracts.ts': 330,
   'git.ts': 320,
   'config.ts': 180,
-  'session.ts': 290,
+  'session.ts': 360, // ADR 0009: review schema and atomic evidence publication.
+
+  'review.ts': 280, // ADR 0009: complete findings/review gate, separate from host generation.
   'claim.ts': 410,
-  'proof.ts': 170,
+  'proof.ts': 200, // ADR 0009: escalation and selected-profile gate.
   'stages.ts': 670,
   'status.ts': 240,
   'cli.ts': 170,

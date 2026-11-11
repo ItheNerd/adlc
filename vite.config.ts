@@ -38,7 +38,15 @@ export default defineConfig({
     // its files run after the parallel ones, with nothing else competing for processes.
     projects: [
       { extends: true, test: { name: 'parallel', include: [all], exclude: [timed] } },
-      { extends: true, test: { name: 'timed', include: [timed], sequence: { groupOrder: 1 } } },
+      {
+        extends: true,
+        test: {
+          name: 'timed',
+          include: [timed],
+          fileParallelism: false,
+          sequence: { groupOrder: 1 },
+        },
+      },
     ],
   },
   pack: {

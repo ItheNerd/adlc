@@ -1,5 +1,5 @@
 import type { Config } from './config.js';
-import { readFile } from 'node:fs/promises';
+import { readFile, realpath, stat } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { createHash, randomBytes } from 'node:crypto';
 import { parse, stringify } from 'yaml';
@@ -17,6 +17,7 @@ import {
   splitDoc,
   examples,
   putSection,
+  cite,
 } from './contracts.js';
 import { lock, type Git } from './git.js';
 import { proc } from './proc.js';
@@ -69,6 +70,10 @@ export const sessionSchema = z
         attested: z.enum(['hook', 'self']),
         agent: z.string(),
         at,
+        stage: z.enum(['plan', 'code']).optional(),
+        ac_confirmed: z
+          .array(z.strictObject({ ac: z.string().regex(/^AC\d+$/), cite: z.string().min(1) }))
+          .optional(),
       })
       .nullable(),
     findings: z.array(
@@ -79,9 +84,14 @@ export const sessionSchema = z
         title: z.string(),
         impact: z.string().optional(),
         cite: z.string(),
+        ac: z
+          .string()
+          .regex(/^AC\d+$/)
+          .optional(),
         sha,
         status: z.enum(['open', 'closed', 'withdrawn', 'waived']),
         round: z.number().int().nonnegative(),
+        resolution: z.strictObject({ why: z.string().min(1), cite: z.string().min(1) }).optional(),
       }),
     ),
   })
@@ -91,6 +101,35 @@ export const sessionSchema = z
     'State/wait mismatch',
   );
 export type Session = z.infer<typeof sessionSchema>;
+const findingInput = sessionSchema.shape.findings.element
+  .pick({ id: true, sev: true, axis: true, title: true, cite: true, impact: true, ac: true })
+  .extend({
+    id: z
+      .string()
+      .regex(/^R\d+$/)
+      .optional(),
+    axis: z.enum(['spec', 'standards', 'simplicity', 'security']).default('spec'),
+  });
+export const reviewInput = z.strictObject({
+  findings: z.array(findingInput),
+  closed: z.array(z.string().regex(/^R\d+$/)).default([]),
+  withdrawn: z
+    .array(
+      z.strictObject({
+        id: z.string().regex(/^R\d+$/),
+        why: z.string().min(1),
+        cite: z.string().min(1),
+      }),
+    )
+    .default([]),
+  ac_confirmed: sessionSchema.shape.review.unwrap().shape.ac_confirmed.unwrap().default([]),
+});
+export async function validCite(git: Git, value: string, ref = 'HEAD') {
+  if (/^https?:\/\/\S+$/.test(value)) return true;
+  const location = cite(value),
+    text = location ? await git.show(ref, location.path) : null;
+  return !!location && text !== null && location.line <= text.replace(/\n$/, '').split('\n').length;
+}
 export type Document = { meta: Session; body: string; tip?: string; warnings?: string[] };
 export const now = () => new Date().toISOString();
 export const hash = (text: string) =>
@@ -143,7 +182,12 @@ export function commitSession(git: Git, doc: Document, tip: string, human = fals
     text = serialize(sessionSchema.parse(doc.meta), doc.body);
   return git.commitFiles(tip, { [sessionPath(key)]: text }, key, claim.epoch, human);
 }
-export async function writeSession(git: Git, doc: Document, allowOffline = false) {
+export async function writeSession(
+  git: Git,
+  doc: Document,
+  allowOffline = false,
+  evidence: string[] = [],
+) {
   const s = sessionSchema.parse(doc.meta),
     ref = `adlc/${s.key}`,
     path = sessionPath(s.key);
@@ -174,9 +218,32 @@ export async function writeSession(git: Git, doc: Document, allowOffline = false
       `adlc status ${s.key}`,
       5,
     );
-    const sha = await commitSession(git, doc, tip);
+    const blobs: Record<string, string> = {};
+    for (const path of evidence) {
+      const file = resolve(git.root, path);
+      requireThat(
+        (await realpath(file).catch(() => '')) === file && (await stat(file)).isFile(),
+        'review.evidence',
+        'Screenshot must be a regular file in the evidence directory',
+        `adlc next ${s.key} --card`,
+        2,
+      );
+      blobs[path] = await git.exec(['hash-object', '-w', '--', path]);
+    }
+    const parent = evidence.length
+      ? await git.commitFiles(tip, {}, s.key, s.claim.epoch, false, blobs)
+      : tip;
+    if (s.review && evidence.length) s.review.sha = doc.meta.review!.sha = parent;
+    const sha = await git.commitFiles(
+      parent,
+      { [path]: serialize(s, doc.body) },
+      s.key,
+      s.claim.epoch,
+      false,
+    );
     await git.update(ref, sha, tip);
     await git.refresh(ref, path);
+    for (const file of evidence) await git.refresh(ref, file);
     doc.tip = sha;
     if (!git.stale && !(await git.accepted(sha, ref))) await park(git, doc);
     requireThat(

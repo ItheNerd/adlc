@@ -12,7 +12,6 @@ import {
   type Command,
   type Flags,
   budgets,
-  cite,
   decisions,
   evidence,
   examples,
@@ -32,9 +31,10 @@ import {
 import { command, template, slotFor, type Config } from './config.js';
 import type { Git } from './git.js';
 import { proc } from './proc.js';
-import { fresh } from './proof.js';
+import { fresh, verifyProofs } from './proof.js';
 import {
   hash,
+  validCite,
   loadSession,
   now,
   writeSession,
@@ -110,13 +110,6 @@ export async function integrity(
       `adlc status ${key}`,
     );
 }
-async function validCite(git: Git, value: string) {
-  if (/^https?:\/\/\S+$/.test(value)) return true;
-  const location = cite(value);
-  if (!location) return false;
-  const text = await git.show('HEAD', location.path);
-  return text !== null && location.line <= text.replace(/\n$/, '').split('\n').length;
-}
 /** Runs a contracts parser; its error becomes the stage's input refusal with a full example. */
 function parsed<T>(stage: string, key: string, fn: () => T): T {
   try {
@@ -141,6 +134,15 @@ const stageGates = {
   plan: planGate,
   build: buildGate,
 };
+export async function verifyGate(context: GateContext, review: Gate) {
+  await review(context);
+  await buildGate(context);
+  await verifyProofs(context.git, context.config, context.doc);
+  for (const risk of Object.values(context.config.risk))
+    if ((await context.git.diff(context.doc.meta.base.sha)).some((p) => inScope(p, risk.paths)))
+      for (const gate of risk.human)
+        if (!context.doc.meta.human.includes(gate)) context.doc.meta.human.push(gate);
+}
 async function gateStamp(git: Git, config: Config, stage: Stage, sha: string, by: 'cli' | 'human') {
   const slot = config.slots[slotFor(stage)];
   const content =
@@ -234,7 +236,7 @@ async function planTasks(git: Git, config: Config, doc: Document) {
 async function planGate({ git, config, doc, input }: GateContext) {
   const s = doc.meta,
     key = s.key;
-  const { b } = await planTasks(git, config, doc);
+  await planTasks(git, config, doc);
   s.scope = parsed('plan', key, () => scope((input as { scope: string[] }).scope));
   if (config.plan.validate.length) {
     const result = await proc(command(config.plan.validate, key, git.root, s.base.sha), {
@@ -247,12 +249,6 @@ async function planGate({ git, config, doc, input }: GateContext) {
       `adlc advance ${key} --input -`,
     );
   }
-  requireThat(
-    !['m', 'l'].includes(b.size),
-    'plan.review',
-    'm/l cold-read review ships in M3',
-    `adlc status ${key}`,
-  );
 }
 async function buildGate({ git, config, doc }: GateContext) {
   const s = doc.meta,
@@ -495,9 +491,13 @@ export function commands(
         );
         const raw = path === undefined ? '' : await readInput(path, s.stage, key);
         const input = shape ? parsed(s.stage, key, () => shape.parse(parse(raw))) : null;
-        await gate({ git, config, doc, input });
+        const context = { git, config, doc, input };
+        if (s.stage === 'plan' && gate !== planGate) await planGate(context);
+        if (s.stage === 'verify') await verifyGate(context, gate);
+        else await gate(context);
         s.gates[s.stage] = await gateStamp(git, config, s.stage, (await git.tip('HEAD'))!, 'cli');
-        if (s.stage === 'plan' && s.human.includes('plan')) stop(doc, 'policy', ['Approve plan?']);
+        if ((s.stage === 'plan' || s.stage === 'verify') && s.human.includes(s.stage))
+          stop(doc, 'policy', ['Approve plan?']);
         else s.stage = stages[stages.indexOf(s.stage) + 1]!;
         await writeSession(git, doc);
         if (s.wait) throw new Refusal(4, 'policy.gate', 'Human plan gate', `adlc approve ${key}`);

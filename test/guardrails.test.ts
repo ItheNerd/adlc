@@ -225,8 +225,8 @@ test('guardrail.unused-export (L1): every src export is imported by another src 
 });
 
 // DESIGN §12: one table row per milestone; the acceptance ids are the backticked `area.name` cells.
-const built = ['M0', 'M1', 'M2·0', 'M2'];
-const acceptanceId = /^[a-z0-9]+(?:-[a-z0-9]+)*\.[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*$/;
+const built = ['M0', 'M1', 'M2·0', 'M2', 'M3'];
+const acceptanceId = /^[a-z0-9]+(?:-[a-z0-9]+)*(?:\.[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*)+$/;
 const milestones = new Map(
   readFileSync('docs/design/DESIGN.md', 'utf8')
     .split(/\r?\n/)

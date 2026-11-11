@@ -139,10 +139,10 @@ test.concurrent('build.refuses-binary-product-file-and-product-diff-on-evidence-
   await r.session(at, (d) => void (d.meta.ticket.kind = 'evidence'));
   expect(id(await r.run(['advance', 't-1'], at))).toBe('build.empty-diff');
   expect(await stageOf(r, at)).toBe('build');
-  // No gate is evaluated past build in this milestone.
+  // M3's verify gate also refuses an absent independent review.
   await r.session(at, (d) => void (d.meta.stage = 'verify'));
   const boundary = await r.run(['advance', 't-1'], at);
-  expect([boundary.code, id(boundary)]).toEqual([3, 'milestone.boundary']);
+  expect([boundary.code, id(boundary)]).toEqual([3, 'review.stale']);
 });
 
 test.concurrent('build.refuses-unpublished-product-commits-while-offline', async () => {

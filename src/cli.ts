@@ -104,6 +104,11 @@ async function main() {
     const key = command.key === 'required' || (arg && command.key) ? parseKey(arg) : (arg ?? '');
     requireHuman(command, key);
     const result = await command.bootstrap({ cwd, key, arg, rest, values: v });
+    if (result.output !== undefined) {
+      process.stdout.write(result.output);
+      process.exitCode = result.code ?? 0;
+      return;
+    }
     data = result.data;
     emit(result.code ?? 0, result.next);
     return;
