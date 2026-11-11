@@ -76,6 +76,29 @@ Code runs the sequence, skills judge, git holds the truth, CI is the final witne
   6. Final pass: baseline B1–B32 traceability check test by test, whole-repo audit, docs and README
      polish, a dogfood run of one real ticket through ADLC itself, release notes.
 
+## State as of `adlc@e8cb55d` (2026-11-12) — supersedes the state above
+
+- Done since `43f320a`: simplification pass 1; M3, M4, M5 built in parallel, integrated, reviewed on two
+  lenses each (3 blockers, 30 major found), fixed in three parallel passes and re-integrated; 629 tests,
+  three end-to-end flow tests; council round 5 (deferred features, R56) and round 6 (guides spec grilled
+  and revised, R57–R58); suite-speed pass 2 committed on `infra/suite-speed-2` (not yet merged).
+- Source: 5,128 non-blank lines; hard cap 5,200 (R58). Requirement 18 (progressive disclosure, "guides")
+  added by the owner on 2026-11-11.
+- In flight at this commit: merge of `infra/suite-speed-2` then whole-repo simplification pass 2
+  (target ≤ 4,850); independent re-verification of the M3/M4 and M5 fixes
+  (`docs/reviews/reverify-*.md`).
+- Remaining, in order:
+  1. Commit simplification pass 2; fix whatever the re-verifications report.
+  2. Build guides, the round-5 items and M6 together from
+     [ADR 0013](../adr/0013-guides-and-round5-features.md) and DESIGN §12's M6 row.
+  3. Three-lens review of step 2 (correctness, design, mutation); fix.
+  4. Final pass: traceability check of B1–B32, B38–B48 and the 18 brief requirements test by test;
+     whole-repo audit; fold ADRs 0013–0019 into DESIGN.md; README and docs polish; a dogfood run of one
+     real ticket through ADLC in this repo; release notes; list of unverified items.
+- Known environment hazards: sessions have been cut off twice; delegates resume as a second run. Claude
+  subagents background long test runs and hand back early, then resume; check the worktree before
+  replacing one.
+
 ## Done means
 
 All B1–B32 and all 17 brief requirements are met by a mechanism with a passing named test; every §12
