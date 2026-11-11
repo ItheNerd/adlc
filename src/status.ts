@@ -84,9 +84,10 @@ async function status(git: Git, config: Config, gates: Gates, filter: Filter) {
       !doc?.meta.wait &&
       doc?.meta.stage === 'land' &&
       doc.meta.ticket.kind === 'change' &&
-      doc.meta.human.includes('merge') &&
+      [...config.human, ...doc.meta.human].includes('merge') &&
       (await openPr(git, t.key).catch(() => null));
-    const merge = pr && (await ciRead(git, pr.number, config.land.ci).catch(() => null))?.passed;
+    const ci = pr ? await ciRead(git, pr.number, config.land.ci).catch(() => null) : null;
+    const merge = pr && ci?.state === 'passed';
     const wait =
       doc?.meta.wait ??
       (merge

@@ -352,12 +352,17 @@ test.concurrent('land.branch-kept: the human merges the pinned head; done is der
 });
 
 test.concurrent('land.agent-merge: exit 8 without strict checks or a merge queue', async () => {
+  // Agent merge is the base config's choice (`human: []`), taken by a session started under it.
   const s = await ready({
+    witness: true,
+    config: (c) => {
+      c.human = [];
+    },
     session: (doc) => {
       doc.meta.human = [];
     },
   });
-  const loose = { required_status_checks: { strict: false, contexts: ['ci'] } };
+  const loose = { required_status_checks: { strict: false, contexts: ['adlc', 'ci'] } };
   await s.github({ ...green, protection: loose });
   const denied = await s.run(['land', 't-1'], { env: { ADLC_AGENT: '1' } });
   expect([denied.code, id(denied)]).toEqual([8, 'land.agent-merge']);

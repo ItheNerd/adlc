@@ -1,5 +1,5 @@
 // `gh` stub: a small in-memory GitHub kept in <stubDir>/gh.json. Covers what DESIGN §9/§12 use:
-// pr create/view/list/checks/merge/close, issue create/list/view/edit/close/reopen, `gh api`
+// pr create/view/list/checks/merge/edit/close, issue create/list/view/edit/close/reopen, `gh api`
 // for branches and protection, repo view, auth status. With `origin` set to the bare repo,
 // PR heads are read live from it and `pr merge` really advances the base branch there.
 import { execFileSync } from 'node:child_process';
@@ -30,6 +30,10 @@ function parse(argv) {
   const pos = [];
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
+    if (a === '--') {
+      pos.push(...argv.slice(i + 1));
+      break;
+    }
     if (!a.startsWith('-') || a === '-') {
       pos.push(a);
       continue;
@@ -88,8 +92,11 @@ function github(s, argv) {
     }
   };
   // An open PR follows its branch, as on GitHub; a merged or closed one keeps its last head.
-  const live = (pr) =>
-    pr.state === 'OPEN' ? { ...pr, headRefOid: tip(pr.headRefName) ?? pr.headRefOid } : pr;
+  const live = (pr) => ({
+    isCrossRepository: false,
+    ...pr,
+    ...(pr.state === 'OPEN' ? { headRefOid: tip(pr.headRefName) ?? pr.headRefOid } : {}),
+  });
   const number = (ref) => Number(/(\d+)$/.exec(ref ?? '')?.[1]);
   function findPr(ref) {
     ref ??= execFileSync('git', ['branch', '--show-current'], {
@@ -176,16 +183,24 @@ function github(s, argv) {
       : ok(rows.map((x) => `${x.number}\t${x.title}\t${x.headRefName}\t${x.state}`).join('\n'));
   }
   if (group === 'pr' && verb === 'checks') {
-    const pr = findPr(p.pos[0]);
-    const rows = s.checks.filter((c) => !p.one('required') || c.required !== false);
+    const pr = live(findPr(p.pos[0]));
+    // A check with a `sha` reported on that head only: CI on an older head is not this head's.
+    const rows = s.checks.filter(
+      (c) => (!p.one('required') || c.required !== false) && (!c.sha || c.sha === pr.headRefOid),
+    );
     if (!rows.length)
       throw fail(
         `no ${p.one('required') ? 'required ' : ''}checks reported on the '${pr.headRefName}' branch`,
       );
-    const state = { pass: 'SUCCESS', fail: 'FAILURE', pending: 'PENDING' };
+    const state = { pass: 'SUCCESS', fail: 'FAILURE', pending: 'PENDING', cancel: 'CANCELLED' };
     if (p.one('json'))
       return project(
-        rows.map((c) => ({ name: c.name, bucket: c.bucket, state: state[c.bucket], link: web })),
+        rows.map((c) => ({
+          name: c.name,
+          bucket: c.bucket,
+          state: state[c.bucket],
+          link: `${web}/actions/runs/${c.run ?? 1}/job/1`,
+        })),
         p.one('json'),
       );
     // Exit codes as gh: 0 all passed, 1 any failed, 8 still pending.
@@ -230,6 +245,11 @@ function github(s, argv) {
     }
     Object.assign(pr, { state: 'MERGED', headRefOid: head, mergedAt: new Date().toISOString() });
     return ok(`Merged pull request ${s.repo}#${pr.number} (${pr.title})`);
+  }
+  if (group === 'pr' && verb === 'edit') {
+    const pr = findPr(p.pos[0]);
+    if (p.one('base')) pr.baseRefName = p.one('base');
+    return ok(pr.url);
   }
   if (group === 'pr' && verb === 'close') {
     const pr = findPr(p.pos[0]);

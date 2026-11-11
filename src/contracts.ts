@@ -301,7 +301,7 @@ export type CommandResult = {
 };
 export type Flags = Record<string, string | boolean | (string | boolean)[] | undefined>;
 type CommandInput = { cwd: string; key: string; arg?: string; rest: string[]; values: Flags };
-export type DoctorCheck<G, C> = (git: G, config: C, options?: { ci: boolean }) => Promise<unknown>;
+export type DoctorCheck<G, C> = (git: G, config: C) => Promise<string | void>;
 export type Command<G, C, D = unknown> = {
   name: string;
   synopsis: string;

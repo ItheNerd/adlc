@@ -39,11 +39,11 @@ const overrides: Record<string, number> = {
   'status.ts': 260, // ADR 0012: derived human merge stop.
   'env.ts': 310, // ADR 0016: never touch data outside the worktree; remote protocol.
   'cli.ts': 170,
-  'tracker/index.ts': 80,
-  'tracker/markdown.ts': 290,
-  // ADR 0010: M4 as built; the two rows hold 518 of the 520 lines DESIGN §11 gave them.
-  'land.ts': 320,
-  'tracker/github.ts': 210,
+  // ADR 0015: M4 fix pass, measured size rounded up to ten.
+  'tracker/index.ts': 90, // the documented adapter contract and the registry
+  'tracker/markdown.ts': 250,
+  'land.ts': 330, // still holds the doctor checks DESIGN §11 counts under setup.ts
+  'tracker/github.ts': 240, // gh error classes, stray-PR and strict-flag reads, x-* lines
 };
 const caps = readFileSync('docs/design/DESIGN.md', 'utf8')
   .split(/\r?\n/)
