@@ -1,6 +1,6 @@
 import * as fs from 'node:fs/promises';
 import { join, resolve } from 'node:path';
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { Refusal, requireThat } from './contracts.js';
 import { proc } from './proc.js';
 
@@ -24,12 +24,7 @@ export class Git {
     args: string[],
     options: { env?: NodeJS.ProcessEnv; cwd?: string; input?: string } = {},
   ) {
-    return proc(['git', ...args], {
-      cwd: options.cwd ?? this.root,
-      env: options.env,
-      tailChars: 16_000_000,
-      input: options.input,
-    });
+    return proc(['git', ...args], { cwd: this.root, tailChars: 16_000_000, ...options });
   }
   async exec(args: string[], env?: NodeJS.ProcessEnv) {
     const r = await this.run(args, { env });
@@ -181,28 +176,26 @@ export class Git {
   }
   async refresh(ref: string, path: string) {
     const cwd = await this.worktree(ref);
-    if (cwd) {
-      const r = await this.run(['checkout', ref, '--', path], { cwd });
-      requireThat(
-        r.code === 0,
-        'session.refresh',
-        r.stderr,
-        `git restore --source=${ref} -- ${path}`,
-        7,
-      );
-    }
+    if (!cwd) return;
+    const r = await this.run(['checkout', ref, '--', path], { cwd });
+    requireThat(
+      r.code === 0,
+      'session.refresh',
+      r.stderr,
+      `git restore --source=${ref} -- ${path}`,
+      7,
+    );
   }
   async guardFile(ref: string, path: string) {
     const cwd = await this.worktree(ref);
-    if (cwd) {
-      const result = await this.run(['status', '--porcelain', '--', path], { cwd });
-      requireThat(
-        result.code === 0 && !result.stdout,
-        'session.dirty',
-        'Preserve the edited session file; inspect its diff',
-        `git diff HEAD -- ${path}`,
-      );
-    }
+    if (!cwd) return;
+    const result = await this.run(['status', '--porcelain', '--', path], { cwd });
+    requireThat(
+      result.code === 0 && !result.stdout,
+      'session.dirty',
+      'Preserve the edited session file; inspect its diff',
+      `git diff HEAD -- ${path}`,
+    );
   }
 }
 export async function repository(cwd: string) {
@@ -249,38 +242,47 @@ export async function lock<T>(git: Git, key: string, action: () => Promise<T>): 
     token = `${process.pid} ${randomBytes(8).toString('hex')}`;
   const end = Date.now() + 30_000;
   const candidate = join(dir, `${key}.${randomBytes(8).toString('hex')}`);
+  const read = (file: string) => fs.readFile(file, 'utf8').catch(() => '');
+  // A hard link is an exclusive create of a file that already holds its whole token.
+  const linked = (file: string) =>
+    fs.link(candidate, file).then(
+      () => true,
+      (e: NodeJS.ErrnoException) => {
+        if (e.code !== 'EEXIST') throw e;
+        return false;
+      },
+    );
   await fs.writeFile(candidate, token);
   try {
-    for (;;) {
+    while (!(await linked(path))) {
+      const old = await read(path),
+        pid = Number(old.split(' ')[0]);
+      let dead = false;
       try {
-        await fs.link(candidate, path);
-        break;
+        if (pid > 0) process.kill(pid, 0);
       } catch (e) {
-        if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e;
-        const old = await fs.readFile(path, 'utf8').catch(() => '');
-        const pid = Number(old.split(' ')[0]);
-        let dead = false;
-        if (pid > 0) {
-          try {
-            process.kill(pid, 0);
-          } catch (error) {
-            dead = (error as NodeJS.ErrnoException).code === 'ESRCH';
-          }
-        }
-        if (dead) {
-          if ((await fs.readFile(path, 'utf8').catch(() => '')) === old)
-            await fs.unlink(path).catch(() => {});
-          continue;
-        }
-        requireThat(
-          Date.now() < end,
-          'lock.held',
-          `Lock held: ${path}`,
-          `adlc status${key === 'tickets' ? '' : ` ${key}`}`,
-          5,
-        );
-        await new Promise((resolve) => setTimeout(resolve, 100));
+        dead = (e as NodeJS.ErrnoException).code === 'ESRCH';
       }
+      // Eviction is exclusive too: only the waiter holding the grave named after the stale token
+      // unlinks that token's lock, so a late waiter can never unlink a live successor.
+      // shortcut: a crash while holding a grave keeps that stale lock (exit 5 names it), evict graves if seen.
+      const grave = `${path}.${createHash('sha256').update(old).digest('hex')}`;
+      if (dead && (await linked(grave))) {
+        try {
+          if ((await read(path)) === old) await fs.unlink(path);
+        } finally {
+          await fs.unlink(grave);
+        }
+        continue;
+      }
+      requireThat(
+        Date.now() < end,
+        'lock.held',
+        `Lock held: ${path}`,
+        `adlc status${key === 'tickets' ? '' : ` ${key}`}`,
+        5,
+      );
+      await new Promise((resolve) => setTimeout(resolve, 100));
     }
   } finally {
     await fs.unlink(candidate);
@@ -288,7 +290,7 @@ export async function lock<T>(git: Git, key: string, action: () => Promise<T>): 
   try {
     return await action();
   } finally {
-    if ((await fs.readFile(path, 'utf8').catch(() => '')) === token) await fs.unlink(path);
+    if ((await read(path)) === token) await fs.unlink(path);
   }
 }
 

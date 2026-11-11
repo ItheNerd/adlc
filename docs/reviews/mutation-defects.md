@@ -1,7 +1,7 @@
 # Defects found while hardening the suite against mutants
 
-Commit `46f5d5a` (`bootstrap`), Windows 11, Node 26. Found while writing `test/mutation-*.test.ts`; none of them
-is fixed here. Each has a test that is skipped or marked `test.fails` and names its id.
+Commit `46f5d5a` (`bootstrap`), Windows 11, Node 26. Found while writing `test/mutation-*.test.ts`. Both are
+fixed since; each has a test that names its id.
 
 ## D2 (major): `lock` is not exclusive while a stale lock is evicted
 
@@ -20,6 +20,14 @@ run their action.
   parked write, not a lost one; the session file in the worktree can be refreshed by the loser.
 - Fix direction: evict by `rename` of the stale file to a unique name (atomic, one winner) before linking, or
   re-read after `link` and back off when the token is not ours.
+- **Fixed.** Eviction is exclusive as well: a waiter that finds a dead holder hard-links its own candidate to
+  `<lock>.<sha256 of the stale token>` (the grave). Only the waiter that creates the grave re-reads the lock and
+  unlinks it if it still holds that stale token, then removes the grave; the others wait. A late waiter that gets
+  the grave after the eviction finds another token and unlinks nothing. `rename` was not used: it cannot compare,
+  so a waiter could move a live successor away and a third could link in the gap. Limit: a crash while holding a
+  grave leaves that stale lock in place (`lock.held` names the file). The reproduction now uses a dead-pid token
+  (an empty lock file is no longer evicted at all) and runs as a stress test, 200 of 200 rounds clean; the
+  unfixed code broke 15 of 200.
 
 ## D1 (minor, judgement call): a split child copies the parent's `sources`
 
@@ -33,6 +41,9 @@ identity, and once the parent is dropped, `adlc ticket new … --source <url>` r
   `sources: [https://issues.example/1]`.
 - The same copy carries `labels` (so `needs-review` and `solo`), `files`, `size` and `priority` to the child;
   those look intended.
+- **Fixed in `bcfcf66`** (ADR 0005, safe sync, recovery and admission: "split children inherit files and labels
+  but not source dedupe links"). A child is a new request, not the intake item the parent came from, so
+  dedupe-by-source keeps one ticket per source. The test is a plain test now.
 
 ## Not defects, but worth knowing
 
@@ -63,7 +74,8 @@ Still surviving:
 
 - `session.ts` `git.update(ref, sha, tip)` without the old value (N06): needs a write between two steps inside
   the lock; no seam.
-- `git.ts` re-read before unlinking a stale lock (L6): the guard D2 shows to be insufficient.
+- `git.ts` re-read before unlinking a stale lock (L6): since the D2 fix the re-read happens under the grave, and
+  `lock.stale-eviction-keeps-one-holder` kills its removal.
 - Redundant with a second guard, so removing one changes nothing observable: park in `take` (also parked by
   `pushFirst`), `ticket.missing` inside `write` (also in `get`), `tracker.offline` in `cli.ts` (also in the
   tracker), `session.missing` in `sync` (also in `loadSession`).
