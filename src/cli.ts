@@ -7,11 +7,11 @@ import { repository } from './git.js';
 import { loadConfig } from './config.js';
 import { keySchema, requireThat, commands, options, usage, human } from './contracts.js';
 import { MarkdownTracker } from './tracker/markdown.js';
-import { start, sync, snapshot } from './claim.js';
-import { advance, approve, integrity, next, regress, waitForHuman } from './stages.js';
-import { readInput as text } from './session.js';
+import { start, take, handoff, sync, snapshot } from './claim.js';
+import { advance, approve, drop, integrity, next, regress, waitForHuman } from './stages.js';
+import { readInput as text, pushFirst } from './session.js';
 import { runProof } from './proof.js';
-import { status, warnings, card, triage } from './status.js';
+import { status, card, triage } from './status.js';
 
 let json = false;
 let data: unknown = null;
@@ -24,7 +24,6 @@ function emit(code: number, nextAction: { cmd: string; why: string }, problems: 
   process.exitCode = code;
 }
 async function main() {
-  // --human is boolean only on status; start takes the named gate list.
   const argv = process.argv.slice(2),
     statusHuman = argv.includes('status') && argv.includes('--human');
   const parseOptions = {
@@ -45,7 +44,7 @@ async function main() {
   requireThat(
     command && Object.hasOwn(commands, command),
     'usage',
-    'Choose a supported M1 command',
+    'Choose a supported command',
     'adlc --help',
     2,
   );
@@ -77,27 +76,25 @@ async function main() {
   );
   const tracker = new MarkdownTracker(git, config);
   if (command === 'ticket') {
-    requireThat(
-      arg === 'new' || arg === 'edit',
-      'ticket.usage',
-      'Expected new or edit',
-      'adlc --help',
-      2,
-    );
+    z.enum(['new', 'edit']).parse(arg);
     const fields: Record<string, unknown> = {};
     for (const n of ['kind', 'size', 'title'] as const) if (v[n] !== undefined) fields[n] = v[n];
     if (v.priority !== undefined) fields.priority = Number(v.priority);
     if (v['blocked-by'])
       fields.blocked_by = v['blocked-by'].flatMap((s) => s.split(',').filter(Boolean));
-    if (v.labels !== undefined) fields.labels = v.labels.split(',').filter(Boolean);
+    if (v.labels !== undefined || v.label)
+      fields.labels = [...(v.labels?.split(',').filter(Boolean) ?? []), ...(v.label ?? [])];
+    if (v.files) fields.files = v.files;
     if (arg === 'new') fields.title = rest[0] ?? v.title;
-    const key = await tracker.write(
+    const result = await tracker.write(
       arg === 'new' ? null : keySchema.parse(rest[0]),
       fields,
       v.body === undefined ? undefined : v.body === '-' ? await text('-') : v.body,
+      v.source,
+      v['add-source'],
     );
-    data = { key };
-    emit(0, { cmd: `adlc start ${key}`, why: 'Start sized ticket' });
+    data = result;
+    emit(0, { cmd: `adlc start ${result.key}`, why: 'Start sized ticket' });
     return;
   }
   if (command === 'status') {
@@ -109,30 +106,37 @@ async function main() {
   if (!key && command === 'next')
     key = (await git.exec(['branch', '--show-current'])).match(/^adlc\/(t-\d+)$/)?.[1];
   if (!key && command === 'next') {
-    data = { stale, rows: await status(git, config, undefined, true) };
-    emit(0, { cmd: 'adlc status --ready', why: 'Choose a ready ticket' });
+    data = v.card
+      ? (await triage(git, config, undefined, true, v.role ?? 'orchestrator')).data
+      : { stale, rows: await status(git, config, undefined, true, false, true) };
+    emit(0, { cmd: 'adlc status --ready', why: 'Choose work' });
     return;
   }
   key = keySchema.parse(key);
-  if (command === 'next' && !(await git.tip(`adlc/${key}`))) {
+  if (
+    command === 'next' &&
+    !(await git.tip(`adlc/${key}`)) &&
+    !(await git.tip(`origin/adlc/${key}`))
+  ) {
     const result = await triage(git, config, key, !!v.card);
     data = result.data;
     emit(0, result.next);
     return;
   }
-  if (command === 'start') {
+  if (command === 'start' || command === 'take') {
     requireThat(!stale, 'start.offline', 'Origin unavailable', `adlc start ${key}`, 7);
-    const ticket = await tracker.get(key);
-    data = {
-      ...(await start(
-        git,
-        config,
-        key,
-        ticket,
-        z.array(z.enum(['plan', 'verify'])).parse(v.human ? v.human.split(',') : []),
-      )),
-      warnings: await warnings(git, config, ticket, tracker),
-    };
+    data =
+      command === 'take'
+        ? await take(git, config, key, !!v.steal)
+        : await start(
+            git,
+            config,
+            key,
+            await tracker.get(key),
+            z.array(z.enum(['plan', 'verify'])).parse(v.human ? v.human.split(',') : []),
+            !!v['allow-overlap'],
+            !!v.spawn,
+          );
     const path = (data as { worktree: string }).worktree;
     emit(0, {
       cmd: `cd "${path}" && adlc next ${key} --card`,
@@ -140,7 +144,7 @@ async function main() {
     });
     return;
   }
-  const doc = await sync(git, key, stale, command === 'approve');
+  let doc = await sync(git, key, stale, ['approve', 'drop'].includes(command));
   data = doc.meta;
   if (command === 'next') {
     if (!stale) await integrity(git, config, doc);
@@ -150,6 +154,22 @@ async function main() {
     return;
   }
   if (command === 'advance') await advance(git, config, doc, v.input);
+  if (command === 'handoff') doc = await handoff(git, doc, (v.m ?? []).join('\n'));
+  if (command === 'split') {
+    requireThat(
+      ['office-hours', 'gather', 'grill', 'plan'].includes(doc.meta.stage),
+      'split.stage',
+      'Split before build',
+      `adlc next ${key}`,
+    );
+    data = await tracker.split(
+      key,
+      z.array(z.string().trim().min(1)).min(1).parse(v.into),
+      v.kind === undefined ? undefined : z.enum(['change', 'evidence']).parse(v.kind),
+    );
+    emit(0, { cmd: `adlc status ${key}`, why: 'Children block parent' });
+    return;
+  }
   if (command === 'regress') await regress(git, doc, rest[0] ?? '', v.kind ?? '', v.reason ?? '');
   if (command === 'proof') {
     const result = await runProof(git, config, doc, rest);
@@ -164,8 +184,10 @@ async function main() {
   }
   if (command === 'approve') {
     requireThat(!stale, 'approve.offline', 'Origin unavailable', `adlc approve ${key}`, 7);
-    await approve(git, config, doc, v.m ?? [], !!v.no);
+    doc = await pushFirst(git, key, (d) => approve(git, config, d, v.m ?? [], !!v.no), true);
   }
+  if (command === 'drop')
+    doc = await pushFirst(git, key, (d) => drop(d, v.reason ?? '', !!v.defer), true);
   data = doc.meta;
   emit(doc.meta.wait ? 4 : 0, next(doc));
 }

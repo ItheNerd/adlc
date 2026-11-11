@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { parse } from 'yaml';
 import { basename, resolve } from 'node:path';
 import type { Git } from './git.js';
-import { Refusal, requireThat } from './contracts.js';
+import { Refusal, requireThat, scope } from './contracts.js';
 
 const strings = z.array(z.string());
 const argv = z.array(z.string().min(1));
@@ -31,88 +31,116 @@ const machine = z.strictObject({
   path: z.string().optional(),
   agent: argv.optional(),
 });
-export const configSchema = z
-  .strictObject({
-    requires: z
+const configObject = z.strictObject({
+  version: z.literal(1),
+  requires: z
+    .string()
+    .regex(/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/),
+  tracker: z.strictObject({
+    kind: z.enum(['markdown', 'github']),
+    branch: z
       .string()
-      .regex(/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/),
-    tracker: z.strictObject({
-      kind: z.enum(['markdown', 'github']),
-      branch: z
-        .string()
-        .regex(/^[a-zA-Z0-9/_-]+$/)
-        .default('adlc/tickets'),
-      repo: z.string().optional(),
-    }),
-    slots: z.strictObject({
-      triage: z.string(),
-      'office-hours': z.string(),
-      gather: z.string(),
-      grill: z.string(),
-      plan: z.string(),
-      build: z.string(),
-      debug: z.string(),
-      review: z.string(),
-    }),
-    plan: z.strictObject({ tasks: z.string().min(1), validate: argv }),
-    roles: z.strictObject({ explorer: role, builder: role, reviewer: role }),
-    human: z.array(human).default(['merge']),
-    risk: z
-      .record(
-        z.string(),
-        z.strictObject({ paths: strings, human: z.array(z.enum(['verify', 'merge'])) }),
-      )
-      .default({}),
-    rounds: z.strictObject({ cap: z.number().int().nonnegative() }),
-    concurrency: z.strictObject({ max_live_sessions: z.number().int().positive() }),
-    env: z.strictObject({
-      root: z.string(),
-      include: z.string().default('.worktreeinclude'),
-      disposable: strings.default([]),
-      hooks: z.strictObject({ create: argv, ready: argv, stop: argv }),
-    }),
-    machines: z.record(z.string(), machine).default({}),
-    verify: z.strictObject({
-      checks: z.record(z.string().regex(/^[a-zA-Z0-9_-]+$/), check),
-      profiles: z.record(z.string(), strings),
-      rules: z.array(z.strictObject({ paths: strings, profile: z.string() })),
-      fallback: z.string().optional(),
-    }),
-    land: z.strictObject({
-      method: z.enum(['squash', 'merge', 'rebase']),
-      ci: z.union([z.literal('required'), strings]),
-      archive: argv,
-    }),
-    features: z.strictObject({ codex_hooks: z.boolean() }),
-  })
-  .superRefine((c, ctx) => {
-    const bad = (message: string) => ctx.addIssue({ code: 'custom', message });
-    for (const names of Object.values(c.verify.profiles))
-      if (names.some((n) => !c.verify.checks[n])) bad('Profile names unknown check');
-    if (c.verify.fallback && !c.verify.profiles[c.verify.fallback]) bad('Unknown fallback');
-    if (c.verify.rules.some((r) => !c.verify.profiles[r.profile]))
-      bad('Rule names unknown profile');
-    if (
-      [
-        c.plan.tasks,
-        c.env.root,
-        ...c.plan.validate,
-        ...Object.values(c.verify.checks).flatMap((check) => check.run),
-      ].some((value) =>
-        [...value.matchAll(/\{([A-Za-z_]\w*)\}/g)].some(
-          (m) => !['key', 'repo', 'base'].includes(m[1]!),
+      .regex(/^[a-zA-Z0-9/_-]+$/)
+      .default('adlc/tickets'),
+    repo: z.string().optional(),
+  }),
+  slots: z.strictObject({
+    intake: z.string(),
+    'verify-ui': z.string(),
+    triage: z.string(),
+    'office-hours': z.string(),
+    gather: z.string(),
+    grill: z.string(),
+    plan: z.string(),
+    build: z.string(),
+    debug: z.string(),
+    review: z.string(),
+  }),
+  intake: z.strictObject({ sources: strings }).default({ sources: [] }),
+  protect: z.strictObject({ paths: strings, main_checkout: z.boolean() }),
+  plan: z.strictObject({ tasks: z.string().min(1), validate: argv }),
+  roles: z.strictObject({ explorer: role, builder: role, reviewer: role }),
+  human: z.array(human).default(['merge']),
+  risk: z
+    .record(
+      z.string(),
+      z.strictObject({ paths: strings, human: z.array(z.enum(['verify', 'merge'])) }),
+    )
+    .default({}),
+  rounds: z.strictObject({ cap: z.number().int().nonnegative() }),
+  concurrency: z.strictObject({
+    max_live_sessions: z.number().int().positive(),
+    gate: argv.default([]),
+  }),
+  env: z.strictObject({
+    root: z.string(),
+    include: z.string().default('.worktreeinclude'),
+    disposable: strings.default([]),
+    hooks: z.strictObject({ create: argv, ready: argv, stop: argv }),
+  }),
+  machines: z.record(z.string(), machine).default({}),
+  verify: z.strictObject({
+    checks: z.record(z.string().regex(/^[a-zA-Z0-9_-]+$/), check),
+    profiles: z.record(z.string(), strings),
+    rules: z.array(z.strictObject({ paths: strings, profile: z.string() })),
+    fallback: z.string().optional(),
+    on_edit: z.array(z.strictObject({ paths: strings, run: argv.min(1) })).default([]),
+  }),
+  land: z.strictObject({
+    method: z.enum(['squash', 'merge', 'rebase']),
+    ci: z.union([z.literal('required'), strings]),
+    archive: argv,
+  }),
+});
+export const configSchema = configObject.catchall(z.unknown()).superRefine((c, ctx) => {
+  const bad = (message: string) => ctx.addIssue({ code: 'custom', message });
+  for (const key of Object.keys(c))
+    if (!Object.hasOwn(configObject.shape, key) && !key.startsWith('x-'))
+      bad(`Unknown key: ${key}`);
+  try {
+    if (c.protect.paths.length) scope(c.protect.paths);
+  } catch {
+    bad('Protected paths need a literal segment');
+  }
+  for (const names of Object.values(c.verify.profiles))
+    if (names.some((n) => !c.verify.checks[n])) bad('Profile names unknown check');
+  if (c.verify.fallback && !c.verify.profiles[c.verify.fallback]) bad('Unknown fallback');
+  if (c.verify.rules.some((r) => !c.verify.profiles[r.profile])) bad('Rule names unknown profile');
+  if (
+    [
+      c.plan.tasks,
+      c.env.root,
+      ...c.plan.validate,
+      ...c.concurrency.gate,
+      ...Object.values(c.env.hooks).flat(),
+      ...c.land.archive,
+      ...Object.values(c.machines).flatMap((m) => m.agent ?? []),
+      ...Object.values(c.verify.checks).flatMap((check) => check.run),
+    ].some((value) =>
+      [...value.matchAll(/\{([A-Za-z_]\w*)\}/g)].some(
+        (m) => !['key', 'repo', 'base'].includes(m[1]!),
+      ),
+    )
+  )
+    bad('Unknown template');
+  if (
+    c.verify.on_edit.some((r) =>
+      r.run.some((a) =>
+        [...a.matchAll(/\{([A-Za-z_]\w*)\}/g)].some(
+          (m) => !['key', 'repo', 'base', 'file'].includes(m[1]!),
         ),
-      )
+      ),
     )
-      bad('Unknown template');
-    if (
-      c.plan.tasks.startsWith('/') ||
-      c.plan.tasks.includes('..') ||
-      c.plan.tasks.includes('\\') ||
-      /^[A-Za-z]:/.test(c.plan.tasks)
-    )
-      bad('Tasks path must be repository relative');
-  });
+  )
+    bad('Unknown on_edit template');
+  if (
+    c.plan.tasks.startsWith('/') ||
+    c.plan.tasks.includes('..') ||
+    c.plan.tasks.includes('\\') ||
+    /^[A-Za-z]:/.test(c.plan.tasks)
+  )
+    bad('Tasks path must be repository relative');
+});
 export type Config = z.infer<typeof configSchema>;
 export function template(value: string, key: string, root: string, base = '') {
   return value.replace(

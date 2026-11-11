@@ -1,4 +1,6 @@
 import spawn from 'cross-spawn';
+import { open, mkdir } from 'node:fs/promises';
+import { dirname } from 'node:path';
 
 export function proc(
   argv: [string, ...string[]],
@@ -36,14 +38,12 @@ export function proc(
     let stdout = '';
     let stderr = '';
     let timedOut = false;
-    child.stdout!.setEncoding('utf8').on('data', (chunk: string) => {
-      onOutput?.(chunk);
-      stdout = (stdout + chunk).slice(-tailChars);
-    });
-    child.stderr!.setEncoding('utf8').on('data', (chunk: string) => {
-      onOutput?.(chunk);
-      stderr = (stderr + chunk).slice(-tailChars);
-    });
+    for (const stream of ['stdout', 'stderr'] as const)
+      child[stream]!.setEncoding('utf8').on('data', (chunk: string) => {
+        onOutput?.(chunk);
+        if (stream === 'stdout') stdout = (stdout + chunk).slice(-tailChars);
+        else stderr = (stderr + chunk).slice(-tailChars);
+      });
     const timer = setTimeout(() => {
       timedOut = true;
       if (process.platform === 'win32' && child.pid) {
@@ -69,3 +69,24 @@ export function proc(
     });
   });
 }
+proc.spawnDetached = async (argv: [string, ...string[]], cwd: string, log: string) => {
+  await mkdir(dirname(log), { recursive: true });
+  const file = await open(log, 'a');
+  try {
+    const child = spawn(argv[0], argv.slice(1), {
+      cwd,
+      env: { ...process.env, ADLC_AGENT: '1' },
+      detached: true,
+      windowsHide: true,
+      shell: false,
+      stdio: ['ignore', file.fd, file.fd],
+    });
+    await new Promise<void>((resolve, reject) => {
+      child.once('spawn', resolve);
+      child.once('error', reject);
+    });
+    child.unref();
+  } finally {
+    await file.close();
+  }
+};

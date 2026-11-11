@@ -2,47 +2,70 @@ import { readFile } from 'node:fs/promises';
 import type { Git } from './git.js';
 import { template, type Config } from './config.js';
 import { loadSession, type Document } from './session.js';
-import { MarkdownTracker, type Ticket } from './tracker/markdown.js';
+import { MarkdownTracker, ranked } from './tracker/markdown.js';
 import { next } from './stages.js';
-import { Refusal, requireThat, section } from './contracts.js';
+import { admission } from './claim.js';
+import { Refusal, requireThat, section, verification } from './contracts.js';
 
-export async function warnings(
+export async function status(
   git: Git,
   config: Config,
-  ticket: Ticket,
-  tracker = new MarkdownTracker(git, config),
+  key?: string,
+  ready = false,
+  human = false,
+  released = false,
 ) {
-  const tickets = await tracker.list(),
-    result: string[] = [];
-  if (!ticket.size) result.push(`${ticket.key}: missing size`);
-  const words = (t: string) => new Set(t.toLowerCase().match(/[a-z0-9]+/g) ?? []),
-    a = words(ticket.title);
-  for (const t of tickets.filter((t) => t.key !== ticket.key && t.status === 'open')) {
-    const b = words(t.title),
-      union = new Set([...a, ...b]);
-    if ([...a].filter((w) => b.has(w)).length / union.size >= 0.6)
-      result.push(`${ticket.key}: possible duplicate ${t.key}`);
-    if (
-      ticket.labels.some((l) => t.labels.includes(l)) &&
-      (await git.tip(`origin/adlc/${t.key}`)) &&
-      !(await tracker.done(t.key).catch(() => false))
-    )
-      result.push(`${ticket.key}: labels overlap live ${t.key}`);
-  }
-  return result;
-}
-export async function status(git: Git, config: Config, key?: string, ready = false, human = false) {
   const tracker = new MarkdownTracker(git, config),
-    tickets = (await tracker.list()).filter((t) => !key || t.key === key);
-  const rows = [];
+    all = await tracker.list();
+  const tickets = ranked(all).filter((t) => !key || t.key === key);
+  const rows = [],
+    live: Document[] = [],
+    sessions = new Map<string, Document | Refusal>(),
+    completed = new Map<string, boolean>(),
+    byKey = new Map(all.map((t) => [t.key, t]));
+  // Admission considers every session even when the caller requests one ticket.
+  for (const t of all) {
+    completed.set(t.key, await tracker.done(t.key));
+    try {
+      if (await git.tip(`origin/adlc/${t.key}`)) {
+        const doc = await loadSession(git, t.key, `origin/adlc/${t.key}`);
+        sessions.set(t.key, doc);
+        if (doc.meta.claim.holder && !completed.get(t.key)) live.push(doc);
+      }
+    } catch (error) {
+      if (!(error instanceof Refusal) || error.id !== 'session.invalid') throw error;
+      sessions.set(t.key, error);
+    }
+  }
   for (const t of tickets) {
     try {
       const blocked = [];
-      for (const k of t.blocked_by) if (!(await tracker.done(k))) blocked.push(k);
-      const exists = await git.tip(`origin/adlc/${t.key}`);
-      const doc = exists ? await loadSession(git, t.key, `origin/adlc/${t.key}`) : null;
-      const done = await tracker.done(t.key);
-      if (ready && (blocked.length || !t.size || done || t.status !== 'open' || exists)) continue;
+      for (const k of t.blocked_by)
+        if (!(completed.get(k) ?? (await tracker.done(k)))) blocked.push(k);
+      const doc = sessions.get(t.key);
+      if (doc instanceof Refusal) throw doc;
+      const done = completed.get(t.key)!,
+        terminal = doc && ['done', 'dropped'].includes(doc.meta.state);
+      const conflict = doc ? undefined : admission(config, t, live, byKey);
+      const warnings = [
+        ...(!t.size ? ['missing size'] : []),
+        ...(!verification(t.body) ? ['missing Verification'] : []),
+        ...(t.labels.includes('needs-review') ? ['needs-review'] : []),
+        ...blocked.map((k) => `blocked by ${k}`),
+        ...(conflict ? [`admission conflicts with ${conflict}`] : []),
+        ...(!doc && live.length >= config.concurrency.max_live_sessions
+          ? ['live session cap reached']
+          : []),
+      ].map((msg) => `${t.key}: ${msg}`);
+      if (
+        ready &&
+        (warnings.length ||
+          done ||
+          terminal ||
+          t.status !== 'open' ||
+          (doc && !(released && !doc.meta.claim.holder)))
+      )
+        continue;
       if (human && !doc?.meta.wait) continue;
       rows.push({
         key: t.key,
@@ -54,8 +77,12 @@ export async function status(git: Git, config: Config, key?: string, ready = fal
         size: t.size,
         repair: doc ? `${doc.meta.rounds.repair}/${doc.meta.rounds.cap}` : null,
         wait: doc?.meta.wait ?? null,
-        next: doc ? next(doc) : { cmd: `adlc start ${t.key}`, why: 'Ready ticket' },
-        warnings: await warnings(git, config, t, tracker),
+        next: doc
+          ? terminal || doc.meta.claim.holder
+            ? next(doc)
+            : { cmd: `adlc take ${t.key}`, why: 'Released session' }
+          : { cmd: `adlc start ${t.key}`, why: 'Ready ticket' },
+        warnings,
       });
     } catch (error) {
       if (!(error instanceof Refusal) || error.id !== 'session.invalid') throw error;
@@ -69,10 +96,49 @@ export async function status(git: Git, config: Config, key?: string, ready = fal
       });
     }
   }
-  return rows;
+  const since = new Map(
+    live.map((d) => [
+      d.meta.key,
+      Object.values(d.meta.gates)
+        .map((gate) => gate!.at)
+        .sort()
+        .at(-1) ?? d.meta.claim.at,
+    ]),
+  );
+  const rank = (row: { wait?: unknown; state: string }) =>
+    row.wait ? 0 : row.state === 'running' ? 1 : 2;
+  return rows.sort(
+    (a, b) =>
+      rank(a) - rank(b) ||
+      (a.wait?.at && b.wait?.at ? a.wait.at.localeCompare(b.wait.at) : 0) ||
+      (a.state === 'running' && b.state === 'running'
+        ? (since.get(a.key) ?? '').localeCompare(since.get(b.key) ?? '')
+        : 0),
+  );
 }
 
-export async function triage(git: Git, config: Config, key: string, showCard: boolean) {
+export async function triage(
+  git: Git,
+  config: Config,
+  key: string | undefined,
+  showCard: boolean,
+  role = 'triage',
+) {
+  requireThat(
+    ['orchestrator', 'intake', 'triage'].includes(role),
+    'role.unknown',
+    'Choose orchestrator, intake or triage outside a session',
+    'adlc next --card --role orchestrator',
+    2,
+  );
+  const name = role === 'orchestrator' ? 'orchestrate' : role;
+  if (!key)
+    return {
+      data:
+        (await readFile(new URL(`../cards/${name}.md`, import.meta.url), 'utf8')) +
+        `\nintake sources: ${config.intake.sources.join(', ')}`,
+      next: { cmd: 'adlc status --ready --json', why: 'Read the queue' },
+    };
   const ticket = await new MarkdownTracker(git, config).get(key);
   const packet = [
     `key: ${key}`,

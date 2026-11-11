@@ -1,4 +1,7 @@
 import { parse } from 'yaml';
+import { readFile } from 'node:fs/promises';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
 import {
   brief,
   budgets,
@@ -27,6 +30,8 @@ import { MarkdownTracker, revision } from './tracker/markdown.js';
 
 export function next(doc: Document) {
   const s = doc.meta;
+  if (['done', 'dropped'].includes(s.state))
+    return { cmd: 'adlc status --ready', why: 'Choose new work' };
   if (['verify', 'land'].includes(s.stage) && !s.wait)
     return { cmd: `adlc status ${s.key}`, why: 'M1 ends at verify entry' };
   if (s.wait)
@@ -121,6 +126,23 @@ const stageGates = {
   plan: planGate,
   build: buildGate,
 };
+async function skillStamp(git: Git, config: Config, stage: Document['meta']['stage']) {
+  const slot = config.slots[stage === 'verify' || stage === 'land' ? 'review' : stage];
+  const content =
+    slot === 'builtin'
+      ? await readFile(new URL(`../cards/${stage}.md`, import.meta.url), 'utf8')
+      : (
+          await Promise.all(
+            [git.root, homedir()].flatMap((root) =>
+              ['.claude', '.agents'].map((host) =>
+                readFile(join(root, host, 'skills', slot, 'SKILL.md'), 'utf8').catch(() => ''),
+              ),
+            ),
+          )
+        ).find(Boolean);
+  requireThat(content, 'skill.missing', `Missing skill ${slot}`, `npx skills add ${slot}`);
+  return `${slot}@${hash(content).slice(7, 15)}`;
+}
 async function officeHoursGate({ git, doc, input }: GateContext) {
   const s = doc.meta,
     key = s.key;
@@ -327,7 +349,12 @@ export async function advance(git: Git, config: Config, doc: Document, inputPath
   );
   const input = shape ? parsed(s.stage, key, () => shape.parse(parse(raw ?? ''))) : null;
   await stageGates[s.stage as keyof typeof stageGates]({ git, config, doc, input });
-  s.gates[s.stage] = { at: now(), sha: (await git.tip('HEAD'))!, by: 'cli' };
+  s.gates[s.stage] = {
+    at: now(),
+    sha: (await git.tip('HEAD'))!,
+    by: 'cli',
+    skill: await skillStamp(git, config, s.stage),
+  };
   if (s.stage === 'plan' && s.human.includes('plan')) stop(doc, 'policy', ['Approve plan?']);
   else s.stage = stages[stages.indexOf(s.stage) + 1]!;
   await writeSession(git, doc);
@@ -375,7 +402,7 @@ export async function regress(
     `${section(doc.body, 'Plan')}\nRegression (${kind}): ${reason.replace(/[\r\n]/g, ' ')}`,
   );
   if (s.rounds.repair > s.rounds.cap) stop(doc, 'stuck', ['Repair cap exceeded; provide guidance']);
-  await writeSession(git, doc);
+  await writeSession(git, doc, true);
   return s;
 }
 export async function approve(
@@ -428,7 +455,12 @@ export async function approve(
     );
     s.brief_hash = hash(section(doc.body, 'Brief'));
     s.stage = 'gather';
-    s.gates['office-hours'] = { at: now(), sha: (await git.tip(`adlc/${key}`))!, by: 'human' };
+    s.gates['office-hours'] = {
+      at: now(),
+      sha: doc.tip!,
+      by: 'human',
+      skill: await skillStamp(git, config, 'office-hours'),
+    };
   } else if (wait.reason === 'scope-change') {
     if (no) {
       const ticket = await new MarkdownTracker(git, config).get(key);
@@ -462,7 +494,6 @@ export async function approve(
           s.state = 'running';
           s.wait = null;
         }
-        await writeSession(git, doc, true);
         return s;
       }
     }
@@ -470,6 +501,24 @@ export async function approve(
   else if (wait.reason === 'stuck' && !no) s.rounds.cap++;
   s.state = 'running';
   s.wait = null;
-  await writeSession(git, doc, true);
   return s;
+}
+export function drop(doc: Document, reason: string, defer: boolean) {
+  const s = doc.meta;
+  requireThat(
+    process.env.ADLC_AGENT !== '1',
+    'drop.human',
+    'drop is human-only',
+    `adlc next ${s.key}`,
+    8,
+  );
+  requireThat(
+    reason.trim(),
+    'drop.reason',
+    'Reason required',
+    `adlc drop ${s.key} --reason "<reason>"`,
+    2,
+  );
+  s.state = defer ? 'blocked' : 'dropped';
+  s.wait = defer ? { reason: 'deferred', q: [reason], at: now() } : null;
 }

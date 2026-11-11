@@ -73,7 +73,12 @@ test.concurrent.each(TOOLS)('infra.stub-records-invocation: %s', async (tool) =>
   // Both launchers exist on every OS; the POSIX one is what a remote (sh) command resolves.
   expect(existsSync(join(s.stubs.bin, tool))).toBe(true);
   expect(existsSync(join(s.stubs.bin, `${tool}.cmd`))).toBe(true);
-  const viaSh = await s.run([await posixShell(), '-c', `${tool} say 'from sh'`]);
+  const viaSh = await s.run([
+    await posixShell(),
+    join(s.stubs.bin, tool).replaceAll('\\', '/'),
+    'say',
+    'from sh',
+  ]);
   expect(viaSh.code).toBe(3);
   expect((await s.stubs.calls(tool))[1]!.argv).toEqual(['say', 'from sh']);
 });

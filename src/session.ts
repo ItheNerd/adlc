@@ -18,7 +18,9 @@ import { lock, type Git } from './git.js';
 
 const at = z.string().datetime();
 const sha = z.string().regex(/^[a-f0-9]{40,64}$/);
-const gate = z.strictObject({ at, sha, by: z.enum(['cli', 'human']) });
+const skill = z.string().regex(/^.+@[a-f0-9]{8}$/),
+  by = z.enum(['cli', 'human']);
+const gate = z.strictObject({ at, sha, by, skill });
 const proof = z.strictObject({
   exit: z.number().int(),
   sha,
@@ -129,12 +131,12 @@ export async function loadSession(git: Git, key: string, ref = `adlc/${key}`) {
   }
   return { ...doc, tip: tip! };
 }
-export async function writeSession(git: Git, doc: Document, human = false) {
+export async function writeSession(git: Git, doc: Document, allowOffline = false) {
   const s = sessionSchema.parse(doc.meta),
     ref = `adlc/${s.key}`,
     path = sessionPath(s.key);
   return lock(git, s.key, async () => {
-    const tip = human ? await git.exec(['rev-parse', '--verify', ref]) : await git.tip(ref);
+    const tip = await git.exec(['rev-parse', '--verify', ref]);
     requireThat(tip, 'session.missing', 'Missing session ref', `adlc status ${s.key}`, 5);
     requireThat(
       !doc.tip || doc.tip === tip,
@@ -144,49 +146,83 @@ export async function writeSession(git: Git, doc: Document, human = false) {
       5,
     );
     const previous = await loadSession(git, s.key, tip);
-    if (!human) doc.body = putSection(doc.body, 'Answers', section(previous.body, 'Answers'));
+    doc.body = putSection(doc.body, 'Answers', section(previous.body, 'Answers'));
     await git.guardFile(ref, path);
     requireThat(
-      human ||
-        (previous.meta.claim.holder === (await identity(git)) &&
-          previous.meta.claim.epoch === s.claim.epoch),
+      previous.meta.claim.holder === (await identity(git)) &&
+        previous.meta.claim.epoch === s.claim.epoch,
       'claim.lost',
       'Claim held elsewhere',
       `adlc status ${s.key}`,
       5,
     );
-    const sha = await git.commitFile(
+    const sha = await git.commitFiles(
       tip,
-      path,
-      serialize(s, doc.body),
+      { [path]: serialize(s, doc.body) },
       s.key,
       s.claim.epoch,
-      human,
     );
-    if (human) {
-      const result = await git.push(sha, ref);
-      requireThat(
-        result.code === 0,
-        'publish.failed',
-        result.stderr || result.stdout,
-        `adlc approve ${s.key}`,
-        7,
-      );
-    }
     await git.update(ref, sha, tip);
     await git.refresh(ref, path);
-    if (!human) {
-      const result = await git.push(sha, ref);
-      requireThat(
-        result.code === 0,
-        'publish.failed',
-        result.stderr || result.stdout,
-        `adlc next ${s.key}`,
-        7,
-      );
-    }
     doc.tip = sha;
+    if (!git.stale && !(await git.accepted(sha, ref))) await park(git, doc);
+    requireThat(
+      !git.stale || allowOffline,
+      'publish.offline',
+      'Committed locally; publish when online',
+      `adlc next ${s.key}`,
+      7,
+    );
     return sha;
+  });
+}
+export async function park(git: Git, doc: Document, refuse = true) {
+  const key = doc.meta.key;
+  await git.exec(['update-ref', `refs/adlc-stale/${key}/${doc.meta.claim.epoch}`, doc.tip!]);
+  if (refuse)
+    throw new Refusal(
+      5,
+      'claim.lost',
+      'Claim lost; local commits saved in refs/adlc-stale',
+      `adlc status ${key}`,
+    );
+}
+export async function pushFirst(
+  git: Git,
+  key: string,
+  change: (doc: Document) => unknown,
+  human = false,
+  retry = true,
+  adopt = false,
+) {
+  return lock(git, key, async () => {
+    const ref = `adlc/${key}`,
+      cmd = `adlc status ${key}`;
+    for (let attempt = 0; attempt < (retry ? 3 : 1); attempt++) {
+      requireThat(!git.stale, 'publish.offline', 'Origin unavailable', cmd, 7);
+      const doc = await loadSession(git, key, `origin/${ref}`);
+      await git.guardFile(ref, sessionPath(key));
+      await change(doc);
+      const sha = await git.commitFiles(
+        doc.tip!,
+        { [sessionPath(key)]: serialize(sessionSchema.parse(doc.meta), doc.body) },
+        key,
+        doc.meta.claim.epoch,
+        human,
+      );
+      if (await git.accepted(sha, ref)) {
+        const local = await git.tip(ref);
+        if (local && !(await git.ancestor(local, sha)))
+          await park(git, await loadSession(git, key, local), !adopt);
+        if (local) {
+          await git.update(ref, sha, local);
+          await git.refresh(ref, sessionPath(key));
+        }
+        doc.tip = sha;
+        return doc;
+      }
+    }
+    throw new Refusal(5, 'publish.conflict', 'Remote moved; retry', cmd);
   });
 }
 

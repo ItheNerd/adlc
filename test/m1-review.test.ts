@@ -67,7 +67,15 @@ test.concurrent.each(['directory', 'file'])(
   async (kind) => {
     const r = await repo(),
       path = join(r.dir, 'worktrees/t-1');
-    await r.run(['ticket', 'new', 'Greeting', '--size', 'xs']);
+    await r.run([
+      'ticket',
+      'new',
+      'Greeting',
+      '--size',
+      'xs',
+      '--body',
+      '## Verification\n- `src/app.ts` works',
+    ]);
     await mkdir(join(r.dir, 'worktrees'), { recursive: true });
     if (kind === 'directory') await mkdir(path);
     const dataPath = kind === 'directory' ? join(path, 'keep') : path;
@@ -139,7 +147,8 @@ test.concurrent('reads.git-invocations-do-not-grow-per-ticket', async () => {
     at = await started(r);
   async function trace(args: string[], name: string) {
     const path = join(r.dir, name + '.jsonl');
-    await r.run(args, at, { GIT_TRACE2_EVENT: path.replaceAll('\\', '/') });
+    const rCommand = await r.run(args, at, { GIT_TRACE2_EVENT: path.replaceAll('\\', '/') });
+    expect(rCommand.code, JSON.stringify(rCommand)).toBe(0);
     return (await readFile(path, 'utf8'))
       .split('\n')
       .filter(Boolean)
@@ -148,18 +157,36 @@ test.concurrent('reads.git-invocations-do-not-grow-per-ticket', async () => {
       .map((e) => e.argv);
   }
   const before = await trace(['status'], 'one');
-  await r.run(['ticket', 'new', 'Two', '--size', 'xs']);
-  await r.run(['ticket', 'new', 'Three', '--size', 'xs']);
+  for (const title of ['Two', 'Three'])
+    await r.run([
+      'ticket',
+      'new',
+      title,
+      '--size',
+      'xs',
+      '--body',
+      '## Verification\n- `src/app.ts` works',
+    ]);
   const after = await trace(['status'], 'three');
   const next = await trace(['next', 't-1'], 'next');
   const proof = await trace(['proof', 't-1', 'unit'], 'proof');
+  const split = await trace(['split', 't-1', '--into', 'child'], 'split');
+  const handoff = await trace(['handoff', 't-1', '-m', 'ready'], 'handoff');
+  const take = await trace(['take', 't-1'], 'take');
+  const start = await trace(['start', 't-2', '--allow-overlap'], 'start');
+  const drop = await trace(['drop', 't-2', '--reason', 'cancel'], 'drop');
   await writeFile(
     join(r.dir, 'counts.json'),
-    JSON.stringify({ status1: before, status3: after, next, proof }, null, 2),
+    JSON.stringify(
+      { status1: before, status3: after, next, proof, split, handoff, take, start, drop },
+      null,
+      2,
+    ),
   );
   expect(after.length).toBe(before.length);
-  for (const calls of [before, after, next, proof]) {
+  for (const calls of [before, after, next, proof, split, handoff, take, start, drop]) {
     expect(calls.filter((a) => a.includes('cat-file'))).toHaveLength(1);
     expect(calls.filter((a) => a[1] === 'fetch')).toHaveLength(1);
+    expect(calls.length).toBeLessThanOrEqual(30);
   }
 });

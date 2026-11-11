@@ -1,6 +1,9 @@
+version: 1
 requires: 0.0.0
 tracker: { kind: markdown, branch: adlc/tickets }
 slots:
+  intake: builtin
+  verify-ui: builtin
   triage: builtin
   office-hours: builtin
   gather: builtin
@@ -18,6 +21,8 @@ roles:
   reviewer: { models: [opus], effort: high, attest: hook }
 human: [merge]
 risk: {}
+intake: { sources: [] }
+protect: { paths: [], main_checkout: true }
 rounds: { cap: 2 }
 concurrency: { max_live_sessions: 6 }
 env:
@@ -36,4 +41,3 @@ verify:
   rules: []
   fallback: code
 land: { method: squash, ci: required, archive: [] }
-features: { codex_hooks: false }

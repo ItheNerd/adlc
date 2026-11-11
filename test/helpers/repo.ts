@@ -106,7 +106,15 @@ export type Repo = Awaited<ReturnType<typeof repo>>;
 export const briefText =
   'Problem: Old greeting\nOutcome: New greeting\nNon-goals: Network\nAC1: `src/app.ts` exports `hello`\nSize: xs\nDisposition: proceed';
 export async function started(r: Repo) {
-  const ticket = await r.run(['ticket', 'new', 'New greeting', '--size', 'xs']);
+  const ticket = await r.run([
+    'ticket',
+    'new',
+    'New greeting',
+    '--size',
+    'xs',
+    '--body',
+    '## Verification\n- `src/app.ts` exports `hello`',
+  ]);
   if (!ticket.ok) throw new Error(JSON.stringify(ticket));
   const result = await r.run(['start', 't-1']);
   if (!result.ok) throw new Error(JSON.stringify(result));

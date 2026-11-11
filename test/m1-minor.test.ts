@@ -83,7 +83,7 @@ test.concurrent('git.cas-conflict-and-external-failure-are-classified', async ()
   const doc = await loadSession(git, 't-1');
   const remote = await r.git(['ls-remote', '--heads', 'origin', 'adlc/t-1']);
   await r.git(['commit', '--allow-empty', '-m', 'Concurrent user commit'], at);
-  await expect(writeSession(git, doc, true)).rejects.toMatchObject({
+  await expect(writeSession(git, doc)).rejects.toMatchObject({
     code: 5,
     id: 'session.moved',
   });
@@ -116,7 +116,15 @@ test.concurrent('config.inside-repo-worktree-is-actionable', async () => {
   const path = join(r.cwd, 'adlc.yaml');
   await writeFile(path, (await readFile(path, 'utf8')).replace(/^  root:.*$/m, '  root: ./{key}'));
   await r.commit(r.cwd);
-  await r.run(['ticket', 'new', 'Greeting', '--size', 'xs']);
+  await r.run([
+    'ticket',
+    'new',
+    'Greeting',
+    '--size',
+    'xs',
+    '--body',
+    '## Verification\n- `src/app.ts` works',
+  ]);
   const result = await r.run(['start', 't-1']);
   expect(result.code).toBe(2);
   expect(result.problems[0].id).toBe('config.env-root');
@@ -131,7 +139,15 @@ test.concurrent('start.enforces-live-session-cap', async () => {
   );
   await r.commit(r.cwd);
   await started(r);
-  await r.run(['ticket', 'new', 'Another', '--size', 'xs']);
+  await r.run([
+    'ticket',
+    'new',
+    'Another',
+    '--size',
+    'xs',
+    '--body',
+    '## Verification\n- `src/app.ts` works',
+  ]);
   const result = await r.run(['start', 't-2']);
   expect(result.problems[0].id).toBe('start.cap');
   expect(await r.git(['ls-remote', '--heads', 'origin', 'adlc/t-2'])).toBe('');
@@ -193,7 +209,20 @@ test('sections.preserve-unowned-body-and-refuse-duplicates', () => {
 
 test.concurrent('human-filter-card-size-title-and-json-value', async () => {
   const r = await repo();
-  expect((await r.run(['ticket', 'new', '--title', 'Sized title', '--size', 'xs'])).ok).toBe(true);
+  expect(
+    (
+      await r.run([
+        'ticket',
+        'new',
+        '--title',
+        'Sized title',
+        '--size',
+        'xs',
+        '--body',
+        '## Verification\n- `src/app.ts` works',
+      ])
+    ).ok,
+  ).toBe(true);
   const at = (await r.run(['start', 't-1'])).data.worktree;
   expect((await r.run(['next', 't-1', '--card'], at)).data).toContain('size: xs');
   await r.run(['wait', 't-1', '--reason', 'reserved', '-q', 'Intent?'], at);
@@ -207,7 +236,15 @@ test.concurrent('human-filter-card-size-title-and-json-value', async () => {
 test.concurrent('next.keyless-outside-session-lists-ready-tickets', async () => {
   const r = await repo();
   expect((await r.run(['--unsupported'])).code).toBe(2);
-  await r.run(['ticket', 'new', 'Ready', '--size', 'xs']);
+  await r.run([
+    'ticket',
+    'new',
+    'Ready',
+    '--size',
+    'xs',
+    '--body',
+    '## Verification\n- `src/app.ts` works',
+  ]);
   expect((await r.run(['next'])).data.rows.map((r: { key: string }) => r.key)).toEqual(['t-1']);
   expect((await r.run(['nonsense'], r.cwd, {}, false)).stdout).not.toContain('null');
 });

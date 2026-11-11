@@ -130,7 +130,7 @@ export async function runProof(git: Git, config: Config, doc: Document, requeste
   const diagnostic = !clean || head !== (await git.tip('HEAD')) || !cleanAfter;
   if (!diagnostic) {
     Object.assign(s.proof, rows);
-    await writeSession(git, doc);
+    await writeSession(git, doc, true);
   }
   const failed = Object.values(rows).some((r) => r.exit !== 0);
   const rerun = `adlc proof ${key} ${names.join(' ')}`;

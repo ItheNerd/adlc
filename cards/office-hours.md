@@ -1,6 +1,7 @@
 Define the smallest worthwhile outcome.
 
 Read the ticket and session Brief and Answers.
+Seed ACs one-to-one from ticket Verification; refine each criterion, never silently drop one.
 Invoke the packet slot; dispatch explorer at the packet model/effort rung.
 xs/s: draft from the ticket. m/l: batch a reserved human interview first.
 Submit YAML with a Brief string containing these fields:
@@ -13,6 +14,8 @@ brief: |
   AC1: `src/hello.ts` prints `hello`
   Size: xs
   Disposition: proceed
+  # Optional Measure: metric / baseline / target / check-back date
+  # Mark user-interface criteria AC1: [ui] Given ... When ... Then ...
 # For m/l, cite a recorded H1 answer in the Brief.
 # Disposition: proceed, defer or cancel.
 ```

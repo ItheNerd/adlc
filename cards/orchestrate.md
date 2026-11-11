@@ -1,0 +1,18 @@
+Dispatch ready work and read its gate evidence as the worker report.
+
+Read status --ready --json and session gates, proofs, findings and human stops.
+Act as orchestrator outside session worktrees; workers use configured roles and rungs.
+Keep one chat per session and respect size, admission, usage gate and capacity.
+Repeat this loop through the host:
+
+```text
+adlc status --ready --json
+adlc start <key> --spawn
+adlc status --json
+```
+
+Submit changes through workers in their session worktrees; never edit product code here.
+Choose P0 first; at the cap follow the printed handoff command to yield lower work.
+Read gates and proof, not a worker's unsupported claim of done.
+Send human stops to the human, then continue other admissible work.
+Stop a session on exit 4; follow exit 5 next.cmd; retry queued exit 7 later.

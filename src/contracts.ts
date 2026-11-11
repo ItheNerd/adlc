@@ -80,7 +80,16 @@ export function brief(text: string) {
   )
     throw new Error('Brief needs Problem, Outcome, Non-goals and checkable AC1..n');
   if (new Set(ac.map((m) => m[1])).size !== ac.length) throw new Error('Duplicate AC');
-  return { ac: ac.map((m) => `AC${m[1]}`), size, disposition };
+  const measure = text.match(/^Measure:\s*(.+)$/m)?.[1];
+  if (measure && (measure.split('/').length !== 4 || measure.split('/').some((s) => !s.trim())))
+    throw new Error('Measure needs metric / baseline / target / check-back date');
+  return {
+    ac: ac.map((m) => `AC${m[1]}`),
+    ui: ac.filter((m) => /\[ui\]/.test(m[2]!)).map((m) => `AC${m[1]}`),
+    size,
+    disposition,
+    measure,
+  };
 }
 export function evidence(text: string) {
   const rows = text
@@ -145,6 +154,15 @@ export function scope(globs: string[]) {
     throw new Error('Scope needs globs with a literal segment');
   return globs;
 }
+export const verification = (body: string) =>
+  section(body.replaceAll('\r\n', '\n'), 'Verification');
+export const ticketSkeleton = '## Problem\n\n## Outcome\n\n## Out of scope\n\n## Verification\n';
+export function overlaps(a: string[], b: string[]) {
+  const prefix = (g: string) => g.split(/[?*[{]/)[0]!;
+  return a.some((x) =>
+    b.some((y) => prefix(x).startsWith(prefix(y)) || prefix(y).startsWith(prefix(x))),
+  );
+}
 export function tasks(text: string, ac: string[], checks: string[], size: string) {
   const rows = text.split('\n').filter((l) => /^- \[[ x]\]/.test(l));
   if (!rows.length || (['xs', 's'].includes(size) && rows.length > 5))
@@ -197,11 +215,21 @@ export const examples: Record<string, string> = {
 
 export const commands = {
   ticket: [
-    'new "<title>" | edit <key> [--title --kind --size --priority --blocked-by --body]',
+    'new "<title>" | edit <key> [--title --kind --size --priority --blocked-by --label --files --source --add-source --body]',
     'Create or edit a ticket',
   ],
-  start: ['<key> [--human plan,verify]', 'Claim a ticket and create its worktree'],
-  next: ['[key] [--card] [--role explorer|builder|reviewer]', 'Show the next action or stage card'],
+  start: [
+    '<key> [--human plan,verify] [--spawn] [--allow-overlap]',
+    'Claim a ticket and create its worktree',
+  ],
+  take: ['<key> [--steal]', 'Take a released claim or resume'],
+  handoff: ['<key> -m "<note>"', 'Release the claim'],
+  split: ['<key> --into "<title>"… [--kind evidence]', 'Split into child tickets'],
+  drop: ['<key> --reason "<reason>" [--defer] (human-only)', 'Drop or defer a session'],
+  next: [
+    '[key] [--card] [--role orchestrator|intake|triage|explorer|builder|reviewer]',
+    'Show the next action or stage card',
+  ],
   advance: ['<key> [--input <file|->]', 'Validate the current gate and advance'],
   regress: [
     '<key> <stage> --kind narrow|material --reason "…"',
@@ -231,6 +259,10 @@ export const options = {
   title: { type: 'string' },
   'blocked-by': { type: 'string', multiple: true },
   labels: { type: 'string' },
+  label: { type: 'string', multiple: true },
+  files: { type: 'string', multiple: true },
+  source: { type: 'string' },
+  'add-source': { type: 'string', multiple: true },
   body: { type: 'string' },
   input: { type: 'string' },
   human: { type: 'string' },
@@ -241,6 +273,11 @@ export const options = {
   q: { type: 'string', multiple: true },
   m: { type: 'string', multiple: true },
   no: { type: 'boolean' },
+  spawn: { type: 'boolean' },
+  steal: { type: 'boolean' },
+  'allow-overlap': { type: 'boolean' },
+  into: { type: 'string', multiple: true },
+  defer: { type: 'boolean' },
 } as const;
 
 export function human(value: unknown): string {

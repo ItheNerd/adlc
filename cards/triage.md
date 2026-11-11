@@ -3,10 +3,12 @@ Clarify and size the ticket before starting.
 Read the ticket, related tickets and live sessions.
 Invoke triage slot; dispatch explorer at the configured model/effort rung.
 Choose xs/s/m/l for the smallest useful outcome.
+Set priority P0–P3, files globs, blockers and non-empty Verification criteria.
+Mark migrations, dependency upgrades and large refactors solo; a human clears needs-review.
 Output ticket edits only:
 
 ```text
-adlc ticket edit <key> --size xs
+adlc ticket edit <key> --size xs --files "src/**" --label solo
 adlc status --ready
 adlc start <key>
 ```

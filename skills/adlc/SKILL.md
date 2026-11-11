@@ -4,6 +4,7 @@ description: Drive an ADLC ticket or resume an ADLC session through its gated de
 ---
 
 Run `adlc next --json`. Choose a ready ticket if outside a session.
+Outside a worktree you are the orchestrator: `adlc next --card --role orchestrator`; never edit product code, dispatch.
 Run `adlc next <key> --card --json` in its worktree.
 Keep one chat per session. Read the card and its context paths.
 Dispatch the packet's role, model, effort and slot in the agent host.

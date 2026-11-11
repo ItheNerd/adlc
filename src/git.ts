@@ -11,6 +11,7 @@ export class Git {
   refsLoaded = false;
   worktrees?: Promise<string>;
   identity?: string;
+  stale = false;
   root: string;
   common: string;
   branch: string;
@@ -72,7 +73,9 @@ export class Git {
     this.objects.clear();
     this.trees.clear();
     this.refsLoaded = false;
-    return (await this.run(['fetch', 'origin', '+refs/heads/*:refs/remotes/origin/*'])).code === 0;
+    this.stale =
+      (await this.run(['fetch', 'origin', '+refs/heads/*:refs/remotes/origin/*'])).code !== 0;
+    return !this.stale;
   }
   async push(sha: string, ref: string, absent = false) {
     const args = ['push', '--porcelain', 'origin', `${sha}:refs/heads/${ref}`];
@@ -92,10 +95,9 @@ export class Git {
       ?.match(/^worktree (.+)$/m)?.[1];
     return path ? resolve(path) : null;
   }
-  async commitFile(
+  async commitFiles(
     tip: string | null,
-    path: string,
-    contents: string,
+    files: Record<string, string>,
     key: string,
     epoch: number,
     human = false,
@@ -103,10 +105,13 @@ export class Git {
     const temp = await fs.mkdtemp(join(this.common, 'adlc-index-'));
     const env = { GIT_INDEX_FILE: join(temp, 'index') };
     try {
-      await fs.writeFile(join(temp, 'file'), contents);
       await this.exec(tip ? ['read-tree', tip] : ['read-tree', '--empty'], env);
-      const blob = await this.exec(['hash-object', '-w', join(temp, 'file')]);
-      await this.exec(['update-index', '--add', '--cacheinfo', '100644', blob, path], env);
+      for (const [path, contents] of Object.entries(files)) {
+        const blob = (
+          await this.run(['hash-object', '-w', '--stdin'], { input: contents })
+        ).stdout.trim();
+        await this.exec(['update-index', '--add', '--cacheinfo', '100644', blob, path], env);
+      }
       const tree = await this.exec(['write-tree'], env);
       await fs.writeFile(
         join(temp, 'message'),
@@ -131,6 +136,24 @@ export class Git {
       conflict ? 5 : 7,
     );
     this.refs.set(ref, sha);
+  }
+  async accepted(sha: string, ref: string, absent = false) {
+    const result = await this.push(sha, ref, absent);
+    if (result.code === 0) {
+      this.refs.set(`origin/${ref}`, sha);
+      return true;
+    }
+    if (!(await this.fetch()))
+      throw new Refusal(7, 'publish.offline', result.stderr, `adlc next ${ref.slice(5)}`);
+    if ((await this.tip(`origin/${ref}`)) === sha) return true;
+    requireThat(
+      /\[rejected\]|\[remote rejected\]/.test(result.stdout + result.stderr),
+      'publish.failed',
+      result.stderr || result.stdout,
+      `adlc next ${ref.slice(5)}`,
+      7,
+    );
+    return false;
   }
   async refresh(ref: string, path: string) {
     const cwd = await this.worktree(ref);
@@ -160,19 +183,28 @@ export class Git {
 }
 export async function repository(cwd: string) {
   const location = await proc(
-    ['git', 'rev-parse', '--show-toplevel', '--path-format=absolute', '--git-common-dir'],
+    [
+      'git',
+      'rev-parse',
+      '--show-toplevel',
+      '--path-format=absolute',
+      '--git-common-dir',
+      '--symbolic-full-name',
+      '--verify',
+      'refs/remotes/origin/HEAD',
+    ],
     { cwd },
   );
+  const [root, common, head] = location.stdout.trim().split('\n');
+  // Missing remote HEAD still leaves both repository paths in stdout.
   requireThat(
-    location.code === 0,
+    root && common,
     'git.repository',
     'Run inside a git repository with origin',
     'git status',
   );
-  const [root, common] = location.stdout.trim().split('\n');
-  const head = await proc(['git', 'symbolic-ref', '--short', 'refs/remotes/origin/HEAD'], { cwd });
-  let branch = head.stdout.trim().replace(/^origin\//, '');
-  if (head.code !== 0) {
+  let branch = head?.replace(/^refs\/remotes\/origin\//, '') ?? '';
+  if (!branch) {
     const remote = await proc(['git', 'ls-remote', '--symref', 'origin', 'HEAD'], { cwd });
     branch = remote.stdout.match(/ref: refs\/heads\/(\S+)\s+HEAD/)?.[1] ?? '';
   }
