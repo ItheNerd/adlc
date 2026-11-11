@@ -1,10 +1,10 @@
-***
-
+---
 name: adlc-{role}
 description: Execute the ADLC {role} role in a session worktree.
 model: { model }
 effort: { effort }
-{toolsline}---
+{toolsline}
+---
 
 First run `adlc next <key> --card --role {role}` and follow its output contract.
 Submit through `adlc`; the CLI owns session state.

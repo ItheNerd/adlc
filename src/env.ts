@@ -64,11 +64,12 @@ async function linkAt(root: string, rel: string, seen: Seen = new Map()) {
   }
 }
 /** `<cwd>/.adlc.env`, ADLC-owned (hooks must not append); a link or directory there is refused. */
-async function dotenv(cwd: string) {
+export async function dotenv(cwd: string) {
   const path = join(cwd, '.adlc.env'),
     found = await lstat(path).catch(() => null);
   requireThat(!found || found.isFile(), 'env.linked', `${path} is a link`, `rm "${path}"`);
-  return { path, text: found ? await readFile(path, 'utf8') : '' };
+  const text = found ? await readFile(path, 'utf8') : '';
+  return { path, text, exists: !!found, vars: parseEnv(text) };
 }
 /** A fresh sibling temp file renamed into place: rename replaces a link, never writes through it. */
 async function put(path: string, text: string) {
@@ -86,7 +87,7 @@ const serialize = (vars: Record<string, string>) =>
     requireThat(ok, 'env.value', `${name} cannot be quoted in .adlc.env`, 'git diff -- adlc.yaml');
     return `${name}=${q}${value}${q}\n`;
   });
-type Env = Record<string, string>;
+type Env = NodeJS.Dict<string>;
 type At = { git: Git; config: Config; key: string; cwd: string };
 async function hook(name: 'create' | 'stop', { git, config, key, cwd }: At, env: Env) {
   const argv = config.env.hooks[name],
@@ -124,7 +125,7 @@ async function up(git: Git, config: Config, key: string) {
   const repo = basename(main),
     clone = createHash('sha1').update(git.common).digest('hex').slice(0, 6);
   // A rerun keeps a valid block that came up (its own services hold it) or that is still free.
-  const saved = Number(parseEnv(file.text).ADLC_PORT_BASE);
+  const saved = Number(file.vars.ADLC_PORT_BASE);
   const valid = Number.isInteger(saved) && saved >= 20000 && saved < 30000 && saved % 10 === 0;
   const keep = valid && (file.text.startsWith('# up\n') || (await free(saved)));
   const vars = {
@@ -184,7 +185,7 @@ async function down(git: Git, config: Config, key: string, remove: boolean, forc
   const inside = remove && !here.startsWith('..') && !isAbsolute(here);
   requireThat(!inside, 'env.rm-inside', 'Run --rm from outside its worktree', retry);
   const file = await dotenv(cwd);
-  await hook('stop', { git, config, key, cwd }, parseEnv(file.text) as Env);
+  await hook('stop', { git, config, key, cwd }, file.vars);
   if (file.text.startsWith('# up\n')) await put(file.path, file.text.slice(5));
   if (!remove) return { key, worktree: cwd, removed: false };
   requireThat(!(await isLink(cwd)), 'env.linked', `${cwd} is a link`, 'adlc status');

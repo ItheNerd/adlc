@@ -225,6 +225,12 @@ export const examples: Record<string, string> = {
   grill: 'decisions: |\n  D1 (fact) Q: Entry? A: CLI. by: agent cite: E1',
   plan: 'scope: ["src/**", "test/**"]',
 };
+export const reviewExample =
+  'findings: [{sev: major, axis: spec, title: Incorrect result, cite: "src/app.ts:1", impact: Wrong output}]\nclosed: []\nwithdrawn: []\nac_confirmed: [{ac: AC1, cite: "src/app.ts:1"}]';
+export const evidenceImage = (key: string, path: string) =>
+  path.startsWith(`.adlc/evidence/${key}/`) &&
+  !/[\\]|(?:^|\/)\.\.?(?:\/|$)/.test(path) &&
+  /\.(png|jpe?g|webp|gif)$/i.test(path);
 export function human(value: unknown): string {
   if (typeof value === 'string') return value;
   if (!value || typeof value !== 'object') return 'No state';
@@ -306,6 +312,7 @@ export type Command<G, C, D = unknown> = {
   name: string;
   synopsis: string;
   purpose: string;
+  help?: string;
   humanOnly?: boolean;
   args?: ParseArgsConfig['options'];
   positionals?: number | 'many';

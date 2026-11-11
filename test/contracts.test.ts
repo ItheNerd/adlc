@@ -11,6 +11,7 @@ import {
   putSection,
   product,
   inScope,
+  evidenceImage,
 } from '../src/contracts.js';
 import { configSchema } from '../src/config.js';
 import { sessionSchema, readSession } from '../src/session.js';
@@ -36,6 +37,16 @@ test('contracts.cites', () => {
   expect(cite('src/app.ts:1')).toEqual({ path: 'src/app.ts', line: 1 });
   for (const c of ['../secret:1', '/root:1', 'src/app.ts:0', 'C:\\secret:1'])
     expect(cite(c)).toBeNull();
+});
+test.each([
+  ['.adlc/evidence/t-1/screen.png', true],
+  ['.adlc/evidence/t-2/screen.png', false],
+  ['.adlc/evidence/t-1/../screen.png', false],
+  ['.adlc/evidence/t-1/./screen.png', false],
+  ['.adlc/evidence/t-1/screen.txt', false],
+  ['.adlc/evidence/t-1/sub\\screen.png', false],
+])('contracts.review-image-path %s', (path, valid) => {
+  expect(evidenceImage('t-1', path)).toBe(valid);
 });
 test('contracts.scope', () => {
   expect(scope(['src/**'])).toEqual(['src/**']);

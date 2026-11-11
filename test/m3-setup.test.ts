@@ -70,6 +70,7 @@ test.concurrent('agents-block.lists-checks', async () => {
   expect(settings.env).toEqual({ HUMAN: 'kept', ADLC_AGENT: '1' });
   expect(settings.hooks.Stop[0].hooks[0].command).toBe('echo human');
   const before = await readFile(join(a.cwd, '.claude/agents/adlc-reviewer.md'), 'utf8');
+  expect(before.startsWith('---\n')).toBe(true);
   expect(before).toContain('model: opus');
   expect(before).toContain('tools: Read, Grep, Glob, Bash');
   expect((await a.run(['doctor', '--fix'])).code).toBe(0);

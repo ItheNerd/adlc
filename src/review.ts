@@ -12,6 +12,8 @@ import {
   section,
   stringFlag,
   Refusal,
+  evidenceImage,
+  reviewExample,
   type Command,
 } from './contracts.js';
 import type { Git } from './git.js';
@@ -22,10 +24,6 @@ const open = (doc: session.Document) =>
   doc.meta.findings.some((f) => f.status === 'open' && f.sev !== 'minor');
 const reviewCmd = (key: string, stage = 'code') =>
   `adlc review ${key} --stage ${stage === 'plan' ? stage : 'code'} --input -`;
-const image = (key: string, path: string) =>
-  path.startsWith(`.adlc/evidence/${key}/`) &&
-  !/[\\]|(?:^|\/)\.\.?(?:\/|$)/.test(path) &&
-  /\.(png|jpe?g|webp|gif)$/i.test(path);
 const id = z.string().regex(/^R\d+$/);
 export const reviewInput = z.strictObject({
   findings: z.array(
@@ -94,7 +92,9 @@ export const gates: Record<string, session.Gate> = {
     for (const ac of brief(section(doc.body, 'Brief')).ui) {
       const proof = row.ac_confirmed?.find((p) => p.ac === ac);
       requireThat(
-        proof && image(s.key, proof.cite) && (await git.files(row.sha)).includes(proof.cite),
+        proof &&
+          evidenceImage(s.key, proof.cite) &&
+          (await git.files(row.sha)).includes(proof.cite),
         'review.ui',
         `${ac} needs a committed screenshot`,
         cmd,
@@ -124,7 +124,7 @@ export const commands: Command<Git, Config, session.Document>[] = [
       const stage = stringFlag(values, 'stage'),
         cmd = reviewCmd(key, stage);
       const check = (ok: unknown, id: keyof typeof messages) => {
-        if (!ok) throw new Refusal(2, `review.${id}`, messages[id], cmd, messages.example);
+        if (!ok) throw new Refusal(2, `review.${id}`, messages[id], cmd, reviewExample);
       };
       check(stage === 'plan' || stage === 'code', 'stage');
       session.refuseIfWaiting(doc, 'review');
@@ -156,7 +156,7 @@ export const commands: Command<Git, Config, session.Document>[] = [
           parse(await session.readInput(stringFlag(values, 'input') ?? '-', 'review', key)),
         );
       } catch (error) {
-        throw new Refusal(2, 'review.input', (error as Error).message, cmd, messages.example);
+        throw new Refusal(2, 'review.input', (error as Error).message, cmd, reviewExample);
       }
       const s = doc.meta,
         head = (await git.tip('HEAD'))!,
@@ -198,7 +198,7 @@ export const commands: Command<Git, Config, session.Document>[] = [
       check(new Set(confirmations.map((p) => p.cite)).size === confirmations.length, 'ui');
       for (const p of input.ac_confirmed) {
         check(b.ac.includes(p.ac), 'ac');
-        if (image(key, p.cite)) evidence.push(p.cite);
+        if (evidenceImage(key, p.cite)) evidence.push(p.cite);
         else check(!b.ui.includes(p.ac) && (await session.validCite(git, p.cite)), 'ui');
       }
       s.review = {

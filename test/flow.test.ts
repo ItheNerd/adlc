@@ -6,23 +6,27 @@ import { world, type RunResult } from './helpers/machine.js';
 import { green } from './m4-ready.js';
 
 test.each([
-  ['flow.ticket-to-landed', 'change'],
-  ['flow.evidence-ticket-done', 'evidence'],
+  ['flow.ticket-to-landed', 'change', false],
+  ['flow.evidence-ticket-done', 'evidence', false],
+  ['flow.two-machines-handoff-then-land', 'change', true],
 ])(
   '%s',
-  async (_, kind) => {
+  async (_, kind, two) => {
     const w = await world({
-        config(c) {
-          c.land.archive = ['openspec', 'archive', '{key}', '-y'];
-          c.verify.checks.unit.env = 'ready';
-          c.env.hooks.ready = [
-            process.execPath,
-            '-e',
-            'process.exit(process.env.ADLC_KEY === "t-1" ? 0 : 1)',
-          ];
-        },
-      }),
-      a = w.machines[0]!;
+      machines: two ? ['a', 'b'] : ['a'],
+      config(c) {
+        c.land.archive = ['openspec', 'archive', '{key}', '-y'];
+        c.verify.checks.unit.env = 'ready';
+        if (two) c.verify.checks.unit.machines = ['b'];
+        c.env.hooks.ready = [
+          process.execPath,
+          '-e',
+          'process.exit(process.env.ADLC_KEY === "t-1" ? 0 : 1)',
+        ];
+      },
+    });
+    let a = w.machines[0]!;
+    const first = a;
     const ok = (r: RunResult) => {
       expect(r.code, r.stdout + r.stderr).toBe(0);
       return r.json;
@@ -42,7 +46,7 @@ test.each([
         '## Verification\n- `src/app.ts` is checked',
       ]),
     );
-    const at: string = ok(await a.run(['start', 't-1', '--human', 'verify'])).data.worktree;
+    let at: string = ok(await a.run(['start', 't-1', '--human', 'verify'])).data.worktree;
     const stage = async (expected: string) =>
       expect(ok(await a.run(['next', 't-1'], { at })).data.stage).toBe(expected);
     const submit = (input?: unknown) =>
@@ -70,6 +74,17 @@ test.each([
     await a.commit('complete task', at);
     ok(await a.run(['env', 'up', 't-1']));
     ok(await a.run(['proof', 't-1'], { at }));
+    if (two) {
+      const local = await submit();
+      expect([local.code, local.json.problems[0].id]).toEqual([3, 'proof.stale']);
+      const moved = ok(await a.run(['handoff', 't-1', '-m', 'Final proof on B', '--to', 'b']));
+      at = moved.data.remote.worktree;
+      a = w.machines[1]!;
+      expect((await w.stubs.calls('ssh'))[0]!.argv).toContain('b');
+      const proof = ok(await a.run(['proof', 't-1', 'unit'], { at }));
+      expect(proof.data.rows.unit).toMatchObject({ machine: 'b', epoch: 2, exit: 0 });
+      expect(ok(await a.run(['next', 't-1'], { at })).data.claim.holder).toBe(a.id);
+    }
     ok(await submit());
     await stage('verify');
     const command = 'adlc review t-1 --stage code --input -';
@@ -131,6 +146,7 @@ test.each([
     }
     expect(ok(await a.run(['status', 't-1'])).data.rows[0].state).toBe('done');
     ok(await a.run(['env', 'down', 't-1', '--rm']));
+    if (two) ok(await first.run(['env', 'down', 't-1', '--rm']));
   },
   240_000,
 );

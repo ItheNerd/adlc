@@ -8,6 +8,5 @@
   "withdraw": "Withdrawal needs why and a resolving path:line cite",
   "ui": "Each UI AC needs a distinct screenshot under this session evidence directory",
   "ac": "Unknown acceptance criterion",
-  "stage": "Use --stage plan or code",
-  "example": "findings: [{sev: major, axis: spec, title: Incorrect result, cite: \"src/app.ts:1\", impact: Wrong output}]\nclosed: []\nwithdrawn: []\nac_confirmed: [{ac: AC1, cite: \"src/app.ts:1\"}]"
+  "stage": "Use --stage plan or code"
 }

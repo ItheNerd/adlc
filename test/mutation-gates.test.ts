@@ -232,6 +232,8 @@ test.concurrent('proof.none-red-timeout-and-failed-ready-hook-never-pass', async
   // Only the session file differs from base: nothing is selected, and that is not a pass.
   const none = await r.run(['proof', 't-1'], at);
   expect([none.code, id(none)]).toEqual([3, 'proof.none']);
+  await writeFile(join(r.cwd, '.git/info/exclude'), '\n.adlc.env\n', { flag: 'a' });
+  expect((await r.run(['env', 'up', 't-1'], at)).ok).toBe(true);
   for (const name of ['slow', 'needs-env']) {
     const result = await r.run(['proof', 't-1', name], at);
     expect([name, result.code, result.data.failed, result.data.rows[name].exit]).toEqual([

@@ -306,8 +306,16 @@ export function commands(
             }),
           };
           config = configSchema.parse(parse(await template('adlc.yaml', substitutions)));
-          await writeFile(path, stringify(config), { flag: 'wx' });
         }
+        const base = await git.show(`origin/${git.branch}`, 'adlc.yaml');
+        requireThat(
+          !base || configSchema.parse(parse(base)).tracker.kind === config.tracker.kind,
+          'init.tracker-switch',
+          'Changing tracker reuses t-<n> session keys; use a fresh repository for another tracker',
+          'git restore -- adlc.yaml',
+          2,
+        );
+        if (!existing) await writeFile(path, stringify(config), { flag: 'wx' });
         const tip = await git.tip('HEAD');
         if (tip && config.tracker.kind === 'markdown' && !(await git.tip(config.tracker.branch))) {
           await git.exec(['branch', config.tracker.branch, tip]);

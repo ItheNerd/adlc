@@ -496,7 +496,7 @@ planner = change `slots.plan`, `plan.tasks`, `plan.validate`, `land.archive`. Ou
    saved block that came up (a `# up` first line, written after create succeeds and dropped by `env down`) or is free.
 4. Run `hooks.create` argv (cross-spawn, cwd = worktree, env above). Non-zero → exit 3 with stderr tail; the worktree
    and `.adlc.env` are kept for diagnosis.
-5. Checks with `env: ready` run `hooks.ready` first; non-zero → that proof fails.
+5. Checks with `env: ready` run `hooks.ready` first; non-zero → that proof fails. A configured ready hook requires a regular `.adlc.env` (missing: exit 3, NEXT `adlc env up <key>`); a missing hook binary is exit 7. Proof and environment commands share the same link-refusing dotenv reader (ADR 0018).
 
 `adlc env down <key>` runs `hooks.stop` and nothing else. `--rm` also removes the worktree, only if the tree is clean,
 the local branch equals the remote branch, and every untracked or ignored file (`git status --porcelain --ignored`)
@@ -515,7 +515,7 @@ databases and the `adlc/<key>` branch are never deleted.
    ssh is awaited, so its exit acknowledges the launch.
 A failure after step 1 never strands the claim (ADR 0016): the remote's own refusal (problem and next command, run via
 ssh) is reported; unless `box` holds the claim, this clone takes it back, and the envelope shows the current holder.
-The remote clone runs `git config adlc.machine box` once (doctor `--fix` prompts). Its proof rows carry `machine: box`
+The remote clone runs `git config adlc.machine box` once (doctor `--fix` prompts). Proof records the machine part of the fenced claim holder and refuses a disagreeing `adlc.machine` with exit 5 before running checks (ADR 0018). Its proof rows carry `machine: box`
 and `platform`, so a check with `machines: [linux]` is satisfied only there: "final test on B" is a gate. Coming back is
 the same command in reverse. No provisioning, no file sync, no daemon: git is the transport.
 
@@ -637,7 +637,7 @@ and ends `ok`, `gap` or `unknown` (could not check, e.g. offline; never ok); the
 | 17 | CI | On `origin/<default>`: a workflow triggered on `pull_request_target`, under `protect.paths`, runs `adlc doctor --ci`; the jobs named in `land.ci` run on pull requests | error |
 | `--ci` | — | Runs 2, 3, 8, 11 without network, then the session checks in §9; never 15 or 17 (the runner has no `gh` token) | — |
 
-Fresh origins with no commits use the local symbolic branch while drafting. Init prints the actual configure commit/push/init sequence before creating the tickets branch, then doctor. The static config template protects `.env` and `.env.local`; broader secret patterns remain a human config choice under the literal-segment rule. An absent `.github/workflows/adlc.yml` is drafted from the shipped CI template; an existing file is preserved. Doctor checks bash availability and refuses unsafe or malformed local settings overrides; manual dependency/model choices are printed as manual instructions.
+Init refuses a tracker kind different from the published base configuration before generating files (ADR 0018); a human must use a fresh repository to avoid reusing the session key namespace. Fresh origins with no commits use the local symbolic branch while drafting. Init prints the actual configure commit/push/init sequence before creating the tickets branch, then doctor. The static config template protects `.env` and `.env.local`; broader secret patterns remain a human config choice under the literal-segment rule. An absent `.github/workflows/adlc.yml` is drafted from the shipped CI template; an existing file is preserved. Doctor checks bash availability and refuses unsafe or malformed local settings overrides; manual dependency/model choices are printed as manual instructions.
 
 ## 11. Repository tree and module budgets
 
@@ -674,13 +674,13 @@ adlc/
 | `host.ts` | M3. Hook handlers (deny list, `protect`, main checkout, post-edit, pre-commit), attestation rewrite, generated files | 300 |
 | `setup.ts` | M3/M6. init (+ pre-commit install), 17 doctor checks with areas, `unknown` and audit table, `--ci` | 340 |
 | `cli.ts` | Static composition of the owners' `commands`; argument parsing, bootstrap dispatch, human-only policy, pre-sync guards, envelope, exit codes, help | 161 |
-| **Total** | Target **4,600** (ADR 0006); TEMPORARY ceiling **5,100** (ADR 0012, raised by ADR 0016 for the M5 safety fixes; pending director ruling). M0–M5 integrated measurement; module rows above remain the estimates, with enforced ADR ceilings in `test/budget.test.ts` | **4,925** |
+| **Total** | Hard cap **5,200** (R58, ADR 0018), superseding ADR 0012/0016; measured M0-M5 fix integration. Per-module enforced ceilings are measured size rounded up to ten in test/budget.test.ts | **5,128** |
 
 Shipped agent prose: skill 100 + cards 10 × 40 = 400 + agent template 20 + AGENTS block 20 = 540; hard cap 900 (R24).
 Both caps are tests (`budget.test.ts` counts non-blank lines), and so is every module: a built module's cap is its
 measured size rounded up to ten (the override table in `budget.test.ts`, ADR 0007); an unbuilt module's cap is its
 number above. The total binds independently of the module caps. Raising any of them takes an ADR.
-ADRs 0009–0012 record the integrated ceilings and measurements; ADR 0012 temporarily supersedes the total cap.
+ADRs 0009–0016 record historical ceilings and measurements; R58 and ADR 0018 set the current hard total and measured module ceilings.
 
 **Composition** (ADR 0006). Each owner module exports `commands`: plain definitions (name, synopsis, purpose,
 `humanOnly`, args, positional count, key and session requirements, handler). `cli.ts` only composes them: it parses
@@ -699,7 +699,7 @@ registry. Adding a command, gate, approval rule, doctor check or adapter edits o
 L0  proc, contracts                 (contracts is pure: no I/O)
 L1  git → proc, contracts;  config → git, contracts
 L2  session → git, config, contracts, proc;  tracker/* → git, proc, config, contracts
-L3  claim → session, tracker, config, git, proc, env (ADR 0011);  proof → session, config, proc, git;  review → session, contracts;  env → session, config, git, proc
+L3  claim → session, tracker, config, git, proc, env (ADR 0011);  proof → session, config, proc, git, env (ADR 0018);  review → session, contracts;  env → session, config, git, proc
 L4  stages → proof, session, tracker, config, git, proc, contracts
 L5  land → stages, claim, proof, tracker;  status → stages, session, tracker, config;  host → config, contracts, git, proc;  setup → config, git, host, tracker
 L6  cli → every owner (composition only)
@@ -806,7 +806,7 @@ Each milestone is releasable to npm and usable alone. Tests run the packed CLI a
 | Admission, the cap and the usage gate are check-then-push: two clones starting at the same moment can both pass; two chats in one worktree can drive one session | Each start re-reads live branches first; `status` shows overlaps and the count; the skill says one chat per worktree; the lock serialises writes |
 | `protect` and main-checkout denies cover the edit tools; shell writes meet only the regex list. The usage gate is only as good as the project's command | CI fails a PR touching `protect.paths` without `adlc-protected`; doctor warns when no gate is set |
 | Scripts and pre-existing aliases evade force/default/tickets push matching; shell writes to git internals can bypass any local guard. Hooks cannot provide host branch protection | Protected default and tickets branches on the host; required CI and human merge for PRs. A direct push without host protection has no guaranteed later gate |
-| Non-OS machine labels come from clone config and are self-asserted; only OS labels are bound to the recorded process platform | CI reruns real checks on its own head; claims about physical non-OS hardware still need independent inspection |
+| Non-OS machine labels come from clone config and are self-asserted; only OS labels are bound to the recorded process platform. Binding the row to the claim holder prevents renaming the configured machine mid-claim, but physical-host guarantees require independent CI provenance | CI reruns real checks on its own head; claims about physical non-OS hardware still need independent inspection |
 | A missing bash/binary or a host timeout can prevent a hook from running or make the host fail open. The internal PreToolUse deadline covers a hung handler, not a host that never starts it | Doctor checks shell/binary registration; proof gates and required CI rerun checks; protect labels and human merge remain necessary |
 | A screenshot proves the step was captured, not that it shows what the AC says | Independent reviewer cites it; the PR links it; human merge |
 | No TTL: a crashed clone holding a claim strands the session | `status` shows holder age; human `take --steal` |

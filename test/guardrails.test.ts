@@ -275,6 +275,25 @@ function testTitles() {
   return titles;
 }
 const titles = testTitles();
+test.each(['m3fix-', 'm4fix-', 'm5fix-', 'integration-fix'])(
+  'guardrail.spec-sync: %s regression files are included in the acceptance scan',
+  (prefix) => {
+    const files = glob(`test/${prefix}*.test.ts`);
+    expect(files.length).toBeGreaterThan(0);
+    for (const file of files) {
+      const tree = parse(file);
+      expect(
+        tree.statements.some(
+          (s) =>
+            ts.isExpressionStatement(s) &&
+            ts.isCallExpression(s.expression) &&
+            /^(test|it)\b/.test(s.expression.expression.getText()),
+        ),
+      ).toBe(true);
+      expect(titles.some((title) => readFileSync(file, 'utf8').includes(title))).toBe(true);
+    }
+  },
+);
 // ADR 0001 toolchain/host probes need external binaries or a real host; stubs cannot prove them.
 const manualSpikes: Record<string, string> = {
   'spike.gh-flags':

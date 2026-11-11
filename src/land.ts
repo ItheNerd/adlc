@@ -230,6 +230,7 @@ async function land(git: Git, config: Config, doc: Document, input: unknown) {
 export const commands: Command<Git, Config, Document>[] = [
   {
     name: 'land',
+    help: 'Once a PR is open the branch is frozen. Repair: adlc regress key build --kind narrow --reason "Repair" closes it first. Human merge: adlc approve key. Exits: 0 landed; 1 bug; 2 input; 3 follow NEXT (CI or repair); 4 human stop; 5 conflict; 7 retry; 8 human-only. Full policy: adlc next key --card.',
     synopsis: 'key [--input -]',
     purpose: 'Integrate, open the PR, read CI once, then merge or stop for the human',
     key: 'required',

@@ -1,14 +1,14 @@
 import platforms from '../templates/platforms.json' with { type: 'json' };
-import { mkdir, readFile } from 'node:fs/promises';
+import { mkdir } from 'node:fs/promises';
 import { createWriteStream } from 'node:fs';
 import { finished } from 'node:stream/promises';
 import { join } from 'node:path';
-import { parseEnv } from 'node:util';
 import { inScope, product, requireThat, Refusal, type Command } from './contracts.js';
 import { command, template, type Config } from './config.js';
 import type { Git } from './git.js';
 import { proc } from './proc.js';
 import * as session from './session.js';
+import { dotenv } from './env.js';
 
 export async function taskFile(git: Git, config: Config, doc: session.Document) {
   const s = doc.meta,
@@ -91,14 +91,26 @@ async function runProof(git: Git, config: Config, doc: session.Document, request
   const head = (await git.tip('HEAD'))!,
     clean = await git.clean(),
     rows: session.Session['proof'] = {};
-  const host = (await session.machine(git)) || 'local';
+  const host = s.claim.holder!.split('/')[0]!,
+    configured = await session.machine(git);
+  requireThat(
+    !configured || configured === host,
+    'proof.machine',
+    `adlc.machine ${configured} disagrees with claim holder ${host}`,
+    `git config adlc.machine "${host}"`,
+    5,
+  );
   for (const name of names) {
     const check = config.verify.checks[name]!,
       began = Date.now();
     let ready = true;
     if (check.env === 'ready' && config.env.hooks.ready.length) {
-      const env = parseEnv(await readFile(join(cwd!, '.adlc.env'), 'utf8').catch(() => ''));
-      ready = (await proc(command(config.env.hooks.ready, key, git.root), { cwd, env })).code === 0;
+      const file = await dotenv(cwd!),
+        retry = `adlc env up ${key}`,
+        cmd = command(config.env.hooks.ready, key, git.root);
+      requireThat(file.exists, 'env.not-up', '.adlc.env is missing', retry);
+      requireThat(await proc.available(cmd[0], cwd!), 'env.hook-missing', cmd[0], retry, 7);
+      ready = (await proc(cmd, { cwd, env: file.vars })).code === 0;
     }
     const argv = command(check.run, key, git.root, s.base.sha);
     const dir = join(git.common, 'adlc', 'logs', key);

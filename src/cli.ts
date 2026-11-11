@@ -87,7 +87,11 @@ async function main() {
     positionals: [, arg, ...rest],
   } = parseArgs({ args: argv, options: { ...globals, ...command?.args }, allowPositionals: true });
   if (v.version || v.help) {
-    data = v.version ? pkg.version : usage;
+    data = v.version
+      ? pkg.version
+      : command?.help
+        ? `${command.name} ${command.synopsis}\n${command.help}`
+        : usage;
     if (json) emit(0, { cmd: 'adlc status', why: 'Inspect tickets' });
     else console.log(data);
     return;
