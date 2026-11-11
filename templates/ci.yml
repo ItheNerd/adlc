@@ -1,0 +1,48 @@
+# adlc: CI is the final witness. Copy to .github/workflows/adlc.yml, then require the `ci` job in
+# the default branch's protection (adlc doctor checks both).
+name: adlc
+on:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  ci:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.pull_request.head.sha }} # the PR head, not the merge commit
+          fetch-depth: 0 # doctor reads the approval commit and review.sha
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - name: adlc version from the base adlc.yaml
+        id: adlc
+        shell: bash
+        run: |
+          version=
+          while read -r name value; do
+            if [ "$name" = requires: ]; then version=${value//[\"\']/}; fi
+          done <<EOF
+          $(git show "origin/$GITHUB_BASE_REF:adlc.yaml" 2>/dev/null)
+          EOF
+          if [ -z "$version" ]; then echo "::notice::No adlc.yaml on $GITHUB_BASE_REF yet: adlc checks pass."; fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: Session, config and protected paths, judged by the base's config
+        if: steps.adlc.outputs.version != ''
+        env:
+          ADLC_PR_LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
+        run: npx -y adlc-loop@${{ steps.adlc.outputs.version }} doctor --ci
+      # The project checks on the PR head: one step per `verify.checks` entry in adlc.yaml.
+      - run: npm ci
+      - run: npm test
+  # preview:
+  #   # Deploys the PR head to preview or staging. Add `preview` to `land.ci` in adlc.yaml and
+  #   # adlc waits for this job before it merges.
+  #   runs-on: ubuntu-latest
+  #   steps:
+  #     - uses: actions/checkout@v6
+  #       with:
+  #         ref: ${{ github.event.pull_request.head.sha }}
+  #     - run: ./scripts/deploy-preview.sh

@@ -37,6 +37,9 @@ const overrides: Record<string, number> = {
   'cli.ts': 170,
   'tracker/index.ts': 80,
   'tracker/markdown.ts': 290,
+  // ADR 0010: M4 as built; the two rows hold 518 of the 520 lines DESIGN §11 gave them.
+  'land.ts': 320,
+  'tracker/github.ts': 210,
 };
 const caps = readFileSync('docs/design/DESIGN.md', 'utf8')
   .split(/\r?\n/)

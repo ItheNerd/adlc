@@ -13,7 +13,8 @@
   "files": [
     "dist/cli.js",
     "cards",
-    "skills"
+    "skills",
+    "templates"
   ],
   "type": "module",
   "scripts": {
