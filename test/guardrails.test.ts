@@ -69,8 +69,8 @@ test('guardrail.schemas-at-boundaries (T1): zod object schemas live in the bound
         ts.isCallExpression(node) &&
         ts.isPropertyAccessExpression(node.expression) &&
         /^(object|strictObject|looseObject)$/.test(node.expression.name.text) &&
-        'declare the schema in contracts, config, session or a tracker',
-      /^src\/(contracts|config|session|tracker\/[^/]+)\.ts$/,
+        'declare schemas in contracts, config, session, review, host, setup or a tracker',
+      /^src\/(contracts|config|session|review|host|setup|tracker\/[^/]+)\.ts$/,
     ),
   ).toEqual([]);
 });

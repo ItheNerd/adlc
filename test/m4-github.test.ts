@@ -1,3 +1,4 @@
+import { attest } from './m3fix-attestation.js';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect, test } from 'vite-plus/test';
@@ -147,10 +148,13 @@ test.concurrent('tracker.github.stubbed: a session lands on the GitHub tracker a
   ok(await a.run(['proof', 't-1', 'unit'], { at }));
   ok(await a.run(['advance', 't-1'], { at }));
   ok(
-    await a.run(['review', 't-1', '--stage', 'code', '--attest', 'adlc-reviewer', '--input', '-'], {
-      at,
-      input: 'findings: []',
-    }),
+    await a.run(
+      ['review', 't-1', '--stage', 'code', '--attest', await attest(at), '--input', '-'],
+      {
+        at,
+        input: 'findings: []',
+      },
+    ),
   );
   ok(await a.run(['advance', 't-1'], { at }));
   await w.stubs.script('gh', { ...(await w.stubs.read('gh')), ...green });

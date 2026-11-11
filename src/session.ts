@@ -101,29 +101,6 @@ export const sessionSchema = z
     'State/wait mismatch',
   );
 export type Session = z.infer<typeof sessionSchema>;
-const findingInput = sessionSchema.shape.findings.element
-  .pick({ id: true, sev: true, axis: true, title: true, cite: true, impact: true, ac: true })
-  .extend({
-    id: z
-      .string()
-      .regex(/^R\d+$/)
-      .optional(),
-    axis: z.enum(['spec', 'standards', 'simplicity', 'security']).default('spec'),
-  });
-export const reviewInput = z.strictObject({
-  findings: z.array(findingInput),
-  closed: z.array(z.string().regex(/^R\d+$/)).default([]),
-  withdrawn: z
-    .array(
-      z.strictObject({
-        id: z.string().regex(/^R\d+$/),
-        why: z.string().min(1),
-        cite: z.string().min(1),
-      }),
-    )
-    .default([]),
-  ac_confirmed: sessionSchema.shape.review.unwrap().shape.ac_confirmed.unwrap().default([]),
-});
 export async function validCite(git: Git, value: string, ref = 'HEAD') {
   if (/^https?:\/\/\S+$/.test(value)) return true;
   const location = cite(value),
@@ -135,12 +112,10 @@ export const now = () => new Date().toISOString();
 export const hash = (text: string) =>
   'sha256:' + createHash('sha256').update(text.replaceAll('\r\n', '\n').trim()).digest('hex');
 export const sessionPath = (key: string) => `.adlc/sessions/${key}.md`;
-/** A session as command data: its frontmatter, plus warnings only when a write left some. */
 export const view = (doc: Document) => ({
   ...doc.meta,
   ...(doc.warnings ? { warnings: doc.warnings } : {}),
 });
-/** `git config adlc.machine`: this clone's machine name, empty when unset. */
 export const machine = async (git: Git) =>
   (await git.run(['config', '--get', 'adlc.machine'])).stdout.trim();
 export function readSession(text: string): Document {
@@ -221,8 +196,14 @@ export async function writeSession(
     const blobs: Record<string, string> = {};
     for (const path of evidence) {
       const file = resolve(git.root, path);
+      const bytes = await readFile(file).catch(() => Buffer.alloc(0));
+      const signature = bytes.subarray(0, 12).toString('hex');
       requireThat(
-        (await realpath(file).catch(() => '')) === file && (await stat(file)).isFile(),
+        (await realpath(file).catch(() => '')) === file &&
+          (await stat(file).catch(() => null))?.isFile() &&
+          bytes.length >= 24 &&
+          (/^89504e470d0a1a0a|^ffd8ff|^474946383[79]61/.test(signature) ||
+            (signature.startsWith('52494646') && signature.slice(16) === '57454250')),
         'review.evidence',
         'Screenshot must be a regular file in the evidence directory',
         `adlc next ${s.key} --card`,
@@ -354,4 +335,14 @@ export function recordAnswers(doc: Document, messages: string[], no: boolean) {
   for (const message of messages)
     answers += `\nH${++n}: ${no ? 'Refused: ' : ''}${message.replace(/[\r\n]/g, ' ')}`;
   doc.body = putSection(doc.body, 'Answers', answers);
+  return `H${n}`;
+}
+export function refuseIfWaiting(doc: Document, command: string) {
+  requireThat(
+    !doc.meta.wait,
+    `${command}.wait`,
+    'Resolve the human stop',
+    `adlc approve ${doc.meta.key}${command === 'review' ? ' --input -' : ' -m "Guidance"'}`,
+    4,
+  );
 }

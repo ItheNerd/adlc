@@ -101,7 +101,13 @@ test.concurrent('ci.ui-cite-resolves: each [ui] AC needs its own evidence file p
     review: { findings: [], ac_confirmed: [{ ac: 'AC1', cite: image }] },
     before: async (_r, at) => {
       await mkdir(join(at, '.adlc/evidence/t-1'), { recursive: true });
-      await writeFile(join(at, image), 'png');
+      await writeFile(
+        join(at, image),
+        Buffer.from(
+          'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aL1kAAAAASUVORK5CYII=',
+          'base64',
+        ),
+      );
     },
   });
   const cite = (path: string, ac = 'AC1') =>

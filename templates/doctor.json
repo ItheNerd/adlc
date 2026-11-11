@@ -1,0 +1,29 @@
+{
+  "origin": ["codebase", "origin reachable", "git fetch origin"],
+  "version": ["codebase", "installed version equals requires", ""],
+  "checks": [
+    "tests",
+    "checks and fallback configured",
+    "Configure verify.checks and fallback in adlc.yaml; commit and publish"
+  ],
+  "models": [
+    "parallel",
+    "builder and reviewer models differ",
+    "Choose different role models in adlc.yaml; commit and publish"
+  ],
+  "generated": ["hooks", "generated files match", "adlc doctor --fix"],
+  "fallback": ["hooks", "pre-commit fallback", "adlc doctor --fix"],
+  "executable": ["codebase", "executable", ""],
+  "local": [
+    "hooks",
+    "settings.local.json must preserve agent guards",
+    "Edit .claude/settings.local.json to preserve ADLC_AGENT=1 and hooks; rerun adlc doctor"
+  ],
+  "self": [
+    "parallel",
+    "Claude is available; reviewer attestation is self-reported",
+    "Set roles.reviewer.attest: hook in adlc.yaml; commit and publish"
+  ],
+  "land": ["codebase", "Land check passed", "adlc doctor"],
+  "ci": ["tests", "CI check passed", "adlc doctor"]
+}

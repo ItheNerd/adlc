@@ -1,3 +1,4 @@
+import { attest } from './m3fix-attestation.js';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect, test } from 'vite-plus/test';
@@ -121,7 +122,7 @@ test.concurrent('land.base-merge-reenters-verify: a product change on the base',
   expect(
     (
       await s.run(
-        ['review', 't-1', '--stage', 'code', '--attest', 'adlc-reviewer', '--input', '-'],
+        ['review', 't-1', '--stage', 'code', '--attest', await attest(s.at), '--input', '-'],
         { input: 'findings: []' },
       )
     ).ok,
@@ -215,7 +216,13 @@ test.concurrent('land.evidence-removed-before-pr: linked at review.sha instead',
     review: { findings: [], ac_confirmed: [{ ac: 'AC1', cite: image }] },
     before: async (r, at) => {
       await mkdir(join(at, '.adlc/evidence/t-1'), { recursive: true });
-      await writeFile(join(at, image), 'png');
+      await writeFile(
+        join(at, image),
+        Buffer.from(
+          'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aL1kAAAAASUVORK5CYII=',
+          'base64',
+        ),
+      );
     },
   });
   await s.github(green);
@@ -426,7 +433,7 @@ test.concurrent('evidence.done-without-pr: Result on stdin, state done, no PR', 
   await writeFile(review, 'findings: []\n');
   ok(
     await r.run(
-      ['review', 't-1', '--stage', 'code', '--attest', 'adlc-reviewer', '--input', review],
+      ['review', 't-1', '--stage', 'code', '--attest', await attest(at), '--input', review],
       at,
     ),
   );

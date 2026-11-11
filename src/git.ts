@@ -190,7 +190,7 @@ export class Git {
 /** Every CLI commit's message: the subject and the DESIGN §2 trailers. */
 export const commitMessage = (key: string, epoch: number, human = false) =>
   `adlc: ${key}\n\nAdlc-Key: ${key}\nAdlc-Epoch: ${epoch}\nAdlc-By: ${human ? 'human' : 'cli'}\n`;
-export async function repository(cwd: string) {
+export async function repository(cwd: string, empty = false) {
   const location = await proc(
     [
       'git',
@@ -217,6 +217,8 @@ export async function repository(cwd: string) {
     const remote = await proc(['git', 'ls-remote', '--symref', 'origin', 'HEAD'], { cwd });
     branch = remote.stdout.match(/ref: refs\/heads\/(\S+)\s+HEAD/)?.[1] ?? '';
   }
+  if (!branch && empty)
+    branch = (await proc(['git', 'branch', '--show-current'], { cwd })).stdout.trim();
   requireThat(
     branch,
     'git.default',

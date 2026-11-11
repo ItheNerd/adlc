@@ -134,13 +134,13 @@ const stageGates = {
   build: buildGate,
 };
 export async function verifyGate(context: GateContext, review: Gate) {
-  await review(context);
-  await buildGate(context);
-  await verifyProofs(context.git, context.config, context.doc);
   for (const risk of Object.values(context.config.risk))
     if ((await context.git.diff(context.doc.meta.base.sha)).some((p) => inScope(p, risk.paths)))
       for (const gate of risk.human)
         if (!context.doc.meta.human.includes(gate)) context.doc.meta.human.push(gate);
+  await review(context);
+  await buildGate(context);
+  await verifyProofs(context.git, context.config, context.doc);
 }
 async function gateStamp(git: Git, config: Config, stage: Stage, sha: string, by: 'cli' | 'human') {
   const slot = config.slots[slotFor(stage)];
@@ -504,8 +504,15 @@ export function commands(
         const input = shape ? parsed(s.stage, key, () => shape.parse(parse(raw))) : null;
         const context = { git, config, doc, input };
         if (s.stage === 'plan' && gate !== planGate) await planGate(context);
-        if (s.stage === 'verify') await verifyGate(context, gate);
-        else await gate(context);
+        try {
+          if (s.stage === 'verify') await verifyGate(context, gate);
+          else await gate(context);
+        } catch (error) {
+          if (!(error instanceof Refusal) || error.id !== 'review.repair') throw error;
+          regressTo(doc, 4, 'narrow', error.message);
+          await writeSession(git, doc, true);
+          throw new Refusal(s.wait ? 4 : 3, error.id, error.message, next(doc).cmd);
+        }
         s.gates[s.stage] = await gateStamp(git, config, s.stage, (await git.tip('HEAD'))!, 'cli');
         if ((s.stage === 'plan' || s.stage === 'verify') && s.human.includes(s.stage))
           stop(doc, 'policy', [`Approve ${s.stage}?`]);

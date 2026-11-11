@@ -1,0 +1,7 @@
+{
+  "windows": "win32",
+  "win32": "win32",
+  "macos": "darwin",
+  "darwin": "darwin",
+  "linux": "linux"
+}

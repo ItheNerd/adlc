@@ -225,11 +225,11 @@ export const examples: Record<string, string> = {
   grill: 'decisions: |\n  D1 (fact) Q: Entry? A: CLI. by: agent cite: E1',
   plan: 'scope: ["src/**", "test/**"]',
 };
-
 export function human(value: unknown): string {
   if (typeof value === 'string') return value;
   if (!value || typeof value !== 'object') return 'No state';
   const d = value as Record<string, unknown>;
+  if (typeof d.area === 'string') return [d.area, d.state, d.detail, '|', d.fix].join(' ');
   if (Array.isArray(d.rows)) return d.rows.map(human).join('\n') || 'No matching tickets';
   if (d.rows && typeof d.rows === 'object')
     return Object.entries(d.rows)

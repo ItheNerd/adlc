@@ -1,0 +1,32 @@
+version: 1
+requires: __requires__
+tracker: { kind: __tracker__ }
+slots:
+  intake: builtin
+  triage: builtin
+  office-hours: builtin
+  gather: builtin
+  grill: builtin
+  plan: builtin
+  build: builtin
+  debug: builtin
+  review: builtin
+  verify-ui: builtin
+protect:
+  paths: [.env, .env.local, migrations/**, .github/workflows/**]
+  main_checkout: true
+plan:
+  tasks: openspec/changes/{key}/tasks.md
+  validate: []
+roles:
+  explorer: { models: [haiku], effort: low }
+  builder: { models: [sonnet], effort: medium }
+  reviewer: { models: [opus], effort: high, attest: __attest__ }
+human: [merge]
+rounds: { cap: 2 }
+concurrency: { max_live_sessions: 6 }
+env:
+  root: ../{repo}.wt/{key}
+  hooks: { create: [], ready: [], stop: [] }
+verify: __checks__
+land: { method: squash, ci: required, archive: [] }

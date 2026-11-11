@@ -1,13 +1,39 @@
+import { z } from 'zod';
+import policy from '../templates/host.json' with { type: 'json' };
 import { existsSync, statSync, readFileSync, realpathSync } from 'node:fs';
-import { realpath, mkdir, writeFile, rename } from 'node:fs/promises';
-import { dirname, join, relative, resolve, isAbsolute } from 'node:path';
+import { realpath } from 'node:fs/promises';
+import { dirname, join, relative, resolve, isAbsolute, posix } from 'node:path';
+import { createHash } from 'node:crypto';
+import { inflateSync } from 'node:zlib';
 import { parse } from 'yaml';
 import { command, configSchema, type Config } from './config.js';
 import { repository, Git } from './git.js';
 import { inScope, requireThat, Refusal, type Command } from './contracts.js';
+import { attest } from './review.js';
 import { proc } from './proc.js';
 
-const owned = ['.claude/agents/', '.claude/skills/adlc/', '.agents/skills/adlc/'];
+export const owned = policy.owned;
+const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const managed = new RegExp(
+  Object.values(owned)
+    .map((p) => escape(p).replaceAll('\\*', '[^\\s]*'))
+    .join('|'),
+  'i',
+);
+const fold = (s: string) => (['win32', 'darwin'].includes(process.platform) ? s.toLowerCase() : s);
+const hookPayload = z.looseObject({
+  tool_name: z.enum(['Bash', 'PowerShell', 'Edit', 'Write', 'MultiEdit', 'NotebookEdit']),
+  tool_input: z.record(z.string(), z.unknown()),
+  agent_type: z.string().optional(),
+});
+
+const read = (path: string) => readFileSync(path, 'utf8').trim();
+const shellTools = ['Bash', 'PowerShell'],
+  editTools = ['Edit', 'Write', 'MultiEdit', 'NotebookEdit'];
+const passed = { data: null, output: '', next: { cmd: 'adlc next', why: 'Guard passed' } };
+function guard(ok: unknown, id: keyof typeof policy.why, cmd = 'adlc next'): asserts ok {
+  requireThat(ok, `hook.${id}`, policy.why[id], cmd, 2);
+}
 function hookGit(cwd: string) {
   let root = resolve(cwd);
   while (!existsSync(join(root, '.git'))) {
@@ -16,78 +42,122 @@ function hookGit(cwd: string) {
     root = parent;
   }
   try {
-    const entry = join(root, '.git');
-    const dir = statSync(entry).isDirectory()
-      ? entry
-      : resolve(
-          root,
-          readFileSync(entry, 'utf8')
-            .trim()
-            .replace(/^gitdir: /, ''),
-        );
-    const commonFile = join(dir, 'commondir');
+    const dir = gitDir(root);
     const common = realpathSync(
-      resolve(dir, existsSync(commonFile) ? readFileSync(commonFile, 'utf8').trim() : '.'),
+      resolve(dir, existsSync(join(dir, 'commondir')) ? read(join(dir, 'commondir')) : '.'),
     );
-    const branch = readFileSync(join(common, 'refs/remotes/origin/HEAD'), 'utf8')
-      .trim()
-      .replace(/^ref: refs\/remotes\/origin\//, '');
+    const branch = read(join(common, 'refs/remotes/origin/HEAD')).replace(
+      /^ref: refs\/remotes\/origin\//,
+      '',
+    );
     const git = new Git(root, common, branch),
-      refFile = join(common, 'refs/remotes/origin', branch);
-    if (existsSync(refFile)) {
-      const tip = readFileSync(refFile, 'utf8').trim();
-      if (/^[a-f0-9]{40,64}$/.test(tip)) git.refs.set(`origin/${branch}`, tip);
-    }
+      ref = `origin/${branch}`;
+    const tip = read(join(common, 'refs/remotes', ref));
+    if (!/^[a-f0-9]{40,64}$/.test(tip)) return repository(cwd);
+    git.refs.set(ref, tip);
     return git;
   } catch {
     return repository(cwd);
   }
 }
-function guard(ok: unknown, id: string, msg: string): asserts ok {
-  requireThat(ok, `hook.${id}`, msg, 'adlc next', 2);
+function gitDir(root: string) {
+  const file = join(root, '.git');
+  return statSync(file).isDirectory() ? file : resolve(root, read(file).replace(/^gitdir: /, ''));
 }
-const shellTools = ['Bash', 'PowerShell'];
-const editTools = ['Edit', 'Write', 'MultiEdit', 'NotebookEdit'];
+const head = (git: Git) => read(join(gitDir(git.root), 'HEAD')).replace(/^ref: refs\/heads\//, '');
+async function baseConfig(git: Git) {
+  const ref = `origin/${git.branch}`,
+    tip = git.refs.get(ref);
+  try {
+    if (!tip) return await git.show(ref, owned.config);
+    const object = (id: string) => {
+      const raw = inflateSync(
+        readFileSync(join(git.common, 'objects', id.slice(0, 2), id.slice(2))),
+      );
+      if (
+        createHash(id.length === 40 ? 'sha1' : 'sha256')
+          .update(raw)
+          .digest('hex') !== id
+      )
+        return null;
+      return raw.subarray(raw.indexOf(0) + 1);
+    };
+    const tree = object(tip)
+      ?.toString()
+      .match(/^tree ([a-f0-9]+)\n/)?.[1];
+    const entries = tree && object(tree);
+    if (!entries) return await git.show(tip, owned.config);
+    for (let i = 0; i < entries.length;) {
+      const end = entries.indexOf(0, i),
+        size = tip.length / 2;
+      if (end < 0) break;
+      const name = entries.subarray(i, end).toString().split(' ')[1];
+      const id = entries.subarray(end + 1, end + 1 + size).toString('hex');
+      if (name === owned.config)
+        return object(id)?.toString('utf8') ?? (await git.show(tip, owned.config));
+      i = end + 1 + size;
+    }
+    return null;
+  } catch {
+    return git.show(tip ?? ref, owned.config);
+  }
+}
 const inside = (root: string, path: string) => {
   const p = relative(root, path);
-  return (
-    !isAbsolute(p) && p !== '..' && !p.startsWith(`..${process.platform === 'win32' ? '\\' : '/'}`)
-  );
+  return !isAbsolute(p) && !/^\.\.(?:[/\\]|$)/.test(p);
 };
-const managed = (path: string) =>
-  path === 'adlc.yaml' ||
-  path === 'AGENTS.md' ||
-  path === 'CLAUDE.md' ||
-  path === '.claude/settings.json' ||
-  path.startsWith('.adlc/sessions/') ||
-  owned.some((p) => path.startsWith(p));
 async function paths(input: Record<string, unknown>, cwd: string) {
   const value = input.file_path ?? input.notebook_path;
-  guard(typeof value === 'string' && value.length, 'path', 'Edit payload needs a path');
-  const path = resolve(cwd, value);
-  const parent = await realpath(dirname(path)).catch(() => dirname(path));
-  guard(parent === dirname(path), 'symlink', 'Edit through the canonical path');
-  return path;
+  guard(typeof value === 'string' && value.trim() && !value.includes('\0'), 'path');
+  const path = resolve(cwd, value),
+    canonical = await realpath(path).catch(async () => {
+      let parent = dirname(path);
+      while (!existsSync(parent)) parent = dirname(parent);
+      return resolve(await realpath(parent), relative(parent, path));
+    });
+  guard(fold(canonical) === fold(path), 'symlink');
+  return canonical;
 }
 async function feedback(git: Git, config: Config, files: string[]) {
   for (const file of files)
     for (const rule of config.verify.on_edit)
       if (inScope(file, rule.paths)) {
         const r = await proc(
-          command(rule.run, '', git.root).map((a) => a.replaceAll('{file}', file)) as [
-            string,
-            ...string[],
-          ],
+          command(rule.run, '', git.root).map((a) =>
+            a.replaceAll('{file}', file.startsWith('-') ? `./${file}` : file),
+          ) as [string, ...string[]],
           { cwd: git.root, timeoutMs: 60_000 },
         );
-        requireThat(
-          r.code === 0 && !r.timedOut,
-          'hook.feedback',
-          (r.stdout + r.stderr).split('\n').slice(-40).join('\n'),
-          'git diff HEAD',
-          2,
-        );
+        if (r.code !== 0 || r.timedOut)
+          throw new Refusal(
+            2,
+            'hook.feedback',
+            (r.stdout + r.stderr).split('\n').slice(-40).join('\n'),
+            'git diff HEAD',
+          );
       }
+}
+const denies = policy.denies.map(([pattern, why]) => [new RegExp(pattern!, 'i'), why!] as const);
+function normalize(text: string) {
+  return text
+    .replace(/["'`^]/g, '')
+    .replace(/\\(?=[\w-])/g, '/')
+    .replace(/\\(?=\s)/g, '')
+    .replace(/(?:[^\s;&|]*\/)?git(?:\.exe|\.cmd)?\b/gi, 'git')
+    .replace(
+      /\bStart-Process\s+git\s+-ArgumentList\s+([^\r\n;&|]+)/gi,
+      (_, args: string) => 'git ' + args.replaceAll(',', ' '),
+    )
+    .replace(/\bgit\s+((?:-(?:c|C)\s+\S+\s+)+)/g, 'git ')
+    .replace(/[^\s;&|,]+\/[^\s;&|,]*/g, (p) => posix.normalize(p))
+    .replace(/[^\S\r\n]+/g, ' ')
+    .trim();
+}
+function unavailable() {
+  process.stderr.write(
+    'ADLC feedback unavailable until config is published and the required CLI installed; gates and CI still apply.\n',
+  );
+  return passed;
 }
 export const commands: Command<Git, Config>[] = [
   {
@@ -95,176 +165,137 @@ export const commands: Command<Git, Config>[] = [
     synopsis: 'event',
     purpose: 'Run fail-closed host guards and edit feedback',
     async bootstrap({ cwd, arg: event }) {
+      const deadline =
+        event === 'PreToolUse'
+          ? setTimeout(() => {
+              process.stderr.write('Hook deadline exceeded; retry\nNEXT: adlc next\n');
+              process.exit(2);
+            }, 8_000).unref()
+          : undefined;
       try {
-        const git = await hookGit(cwd),
-          ref = `origin/${git.branch}`,
-          tip = git.refs.get(ref);
-        const cache = tip ? join(git.common, 'adlc', 'host', `${tip}.yaml`) : '';
-        const cached = cache && existsSync(cache) ? readFileSync(cache, 'utf8') : '';
-        const raw = cached || (await git.show(tip ?? ref, 'adlc.yaml'));
-        requireThat(
-          raw,
-          'hook.config',
-          'Publish adlc.yaml on the default branch',
-          'git push origin HEAD',
-          2,
+        guard(
+          ['PreToolUse', 'PostToolUse', 'SessionStart', 'pre-commit'].includes(event ?? ''),
+          'event',
         );
+        let payload: Record<string, unknown> = {},
+          input: Record<string, unknown> = {},
+          tool = '',
+          text = '',
+          path = '';
+        if (event === 'PreToolUse' || event === 'PostToolUse') {
+          const raw = await proc.stdin();
+          guard(raw.length < 2_000_000, 'payload');
+          payload = hookPayload.parse(JSON.parse(raw));
+          tool = payload.tool_name as string;
+          input = payload.tool_input as Record<string, unknown>;
+          guard(event !== 'PostToolUse' || editTools.includes(tool), 'tool');
+          if (shellTools.includes(tool)) {
+            guard(
+              typeof input.command === 'string' &&
+                input.command.trim() &&
+                !input.command.includes('\0'),
+              'command',
+            );
+            text = normalize(input.command);
+            const unescaped = normalize(input.command.replaceAll('\\', ''));
+            guard(
+              !/\badlc\s+review\b/i.test(unescaped) || /\badlc\s+review\b/i.test(text),
+              'review-command',
+            );
+            for (const [pattern, why] of denies)
+              requireThat(
+                ![text, unescaped, input.command].some((s) => pattern.test(s)),
+                'hook.deny',
+                why,
+                'adlc next',
+                2,
+              );
+            guard(!managed.test(text), 'managed');
+          } else path = await paths(input, cwd);
+        }
+        const git = await hookGit(cwd),
+          raw = await baseConfig(git);
+        if (event === 'pre-commit' && !raw) return unavailable();
+        guard(raw, 'config');
         const config = configSchema.parse(parse(raw));
         const pkg = JSON.parse(
           readFileSync(new URL('../package.json', import.meta.url), 'utf8'),
         ) as { version: string };
-        requireThat(
-          config.requires === pkg.version,
-          'hook.version',
-          'Install required CLI',
-          `npm i -g adlc-loop@${config.requires}`,
-          2,
-        );
-        if (cache && !cached) {
-          await mkdir(dirname(cache), { recursive: true });
-          const tmp = `${cache}.${process.pid}.tmp`;
-          await writeFile(tmp, raw);
-          await rename(tmp, cache);
+        if (event === 'pre-commit' && config.requires !== pkg.version) return unavailable();
+        guard(config.requires === pkg.version, 'version', `npm i -g adlc-loop@${config.requires}`);
+        if (event === 'SessionStart') {
+          const r = await proc([process.execPath, process.argv[1]!, 'next'], { cwd });
+          return { ...passed, output: r.stdout.split('\n').slice(0, 15).join('\n') };
         }
         if (event === 'pre-commit') {
           const files = (await git.exec(['diff', '--no-renames', '--cached', '--name-only', '-z']))
             .split('\0')
             .filter(Boolean);
-          requireThat(
-            process.env.ADLC_AGENT !== '1' || !files.some((p) => inScope(p, config.protect.paths)),
-            'hook.protected',
-            'protected: ask a human',
-            'git diff --cached',
-            2,
+          guard(
+            process.env.ADLC_AGENT !== '1' ||
+              !files.some((p) => inScope(fold(p), config.protect.paths.map(fold))),
+            'protected',
           );
           await feedback(git, config, files);
-        } else if (event === 'SessionStart') {
-          const r = await proc([process.execPath, process.argv[1]!, 'next'], { cwd });
-          return {
-            data: null,
-            output: r.stdout.split('\n').slice(0, 15).join('\n'),
-            code: r.code ?? 2,
-            next: { cmd: 'adlc next', why: 'Resume' },
-          };
+        } else if (event === 'PostToolUse') {
+          if (!config.verify.on_edit.length) return passed;
+          guard(inside(git.root, path), 'outside');
+          await feedback(git, config, [relative(git.root, path).replaceAll('\\', '/')]);
+        } else if (shellTools.includes(tool)) {
+          for (const push of text.matchAll(/\bgit push\b([^\r\n;&|]*)/gi))
+            guard(
+              !/--all|--mirror/i.test(push[1]!) &&
+                !new RegExp(
+                  `(?:^|[\\s:/])(?:${escape(git.branch)}|${escape(config.tracker.branch)})(?:$|\\s)`,
+                  'i',
+                ).test(push[1]!) &&
+                (head(git) !== git.branch || /adlc\/t-[1-9]\d*/.test(push[1]!)),
+              'default',
+            );
+          if (/\badlc\s+review\b/i.test(text)) {
+            guard(payload.agent_type === 'adlc-reviewer', 'attestation');
+            const match =
+              /^(?:(?:cat [\w./-]+|printf '%s\\n' '[^'`$<>;&|\r\n]*'|echo '[^'`$<>;&|\r\n]*') \| )?adlc review (t-[1-9]\d*) --stage (plan|code) --input (-|[\w./-]+)$/.exec(
+                input.command as string,
+              );
+            guard(match, 'review-command');
+            const token = await attest(git, match[1]!, match[2]!);
+            return {
+              ...passed,
+              output: JSON.stringify({
+                hookSpecificOutput: {
+                  hookEventName: 'PreToolUse',
+                  permissionDecision: 'ask',
+                  updatedInput: {
+                    ...input,
+                    command: `${input.command as string} --attest ${token}`,
+                  },
+                },
+              }),
+            };
+          }
         } else {
-          const payload = JSON.parse(await proc.stdin()) as Record<string, unknown>;
+          const name = fold(relative(git.root, path).replaceAll('\\', '/'));
+          guard(inside(git.root, path), 'outside');
+          guard(!inScope(name, Object.values(owned).map(fold)), 'managed');
+          guard(!inScope(name, config.protect.paths.map(fold)), 'protected');
           guard(
-            payload &&
-              typeof payload === 'object' &&
-              typeof payload.tool_name === 'string' &&
-              payload.tool_input &&
-              typeof payload.tool_input === 'object' &&
-              !Array.isArray(payload.tool_input),
-            'payload',
-            'Invalid hook payload',
+            !config.protect.main_checkout ||
+              (/^adlc\/t-[1-9]\d*$/.test(head(git)) && resolve(git.root, '.git') !== git.common),
+            'main-checkout',
+            'adlc status --ready',
           );
-          const tool = payload.tool_name,
-            input = payload.tool_input as Record<string, unknown>;
-          guard(
-            shellTools.includes(tool) || editTools.includes(tool),
-            'tool',
-            'Unsupported tool payload',
-          );
-          if (event === 'PreToolUse') {
-            if (shellTools.includes(tool)) {
-              guard(
-                typeof input.command === 'string' && input.command.trim(),
-                'command',
-                'Shell payload needs command',
-              );
-              const text = input.command;
-              const deny =
-                /--force(?:\b|-)|(?:^|\s)-f(?:\s|$)|--no-verify|\bgh\s+pr\s+merge\b|\badlc\s+(?:approve|drop)\b|\btake\b[^\r\n]*--steal\b|--allow-overlap\b|--attest\b|ADLC_AGENT|\bgit\s+config\b[^\r\n]*adlc\.|\bgit\s+worktree\s+(?:add|remove)\b|\bgit\s+push\b[^\r\n]*\s\+\S+/i;
-              guard(!deny.test(text), 'deny', 'Agent command denied; use the session workflow');
-              const normalized = text.replaceAll('\\', '/');
-              guard(
-                !/\.adlc\/sessions\/|adlc\.yaml|\.claude\/(?:settings\.json|agents\/|skills\/adlc\/)|\.agents\/skills\/adlc\/|AGENTS\.md|CLAUDE\.md/i.test(
-                  normalized,
-                ),
-                'managed',
-                'Generated and session files are CLI-owned',
-              );
-              const push = text.match(/\bgit\s+push\b([^\r\n]*)/i);
-              if (push)
-                guard(
-                  !/--all|--mirror/.test(push[1]!) &&
-                    ((await git.exec(['branch', '--show-current'])) !== git.branch ||
-                      /adlc\/t-[1-9]\d*/.test(push[1]!)),
-                  'default',
-                  'Push only the session branch',
-                );
-              requireThat(
-                !push ||
-                  !new RegExp(
-                    `(?:^|[\\s:/])${git.branch.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:$|[\\s;])`,
-                  ).test(push[1]!),
-                'hook.default',
-                'Push only the session branch',
-                'adlc next',
-                2,
-              );
-              if (/\badlc\s+review\b/.test(text)) {
-                requireThat(
-                  payload.agent_type === 'adlc-reviewer',
-                  'hook.attestation',
-                  'Dispatch adlc-reviewer',
-                  'adlc next --card',
-                  2,
-                );
-                requireThat(
-                  /\badlc\s+review\b[^\r\n;&|`<>]*$/.test(text) && !/\$\(/.test(text),
-                  'hook.review-command',
-                  'Run review last in the pipeline',
-                  'adlc next --card',
-                  2,
-                );
-                return {
-                  data: null,
-                  output: JSON.stringify({
-                    hookSpecificOutput: {
-                      hookEventName: 'PreToolUse',
-                      permissionDecision: 'allow',
-                      updatedInput: { ...input, command: `${text} --attest adlc-reviewer` },
-                    },
-                  }),
-                  next: { cmd: 'adlc next', why: 'Attested' },
-                };
-              }
-            } else {
-              const path = await paths(input, cwd),
-                name = relative(git.root, path).replaceAll('\\', '/');
-              guard(inside(git.root, path), 'outside', 'Edit in the session worktree');
-              guard(!managed(name), 'managed', 'Session and generated files are CLI-owned');
-              guard(!inScope(name, config.protect.paths), 'protected', 'protected: ask a human');
-              const branch = await git.exec(['branch', '--show-current']);
-              requireThat(
-                !config.protect.main_checkout ||
-                  (/^adlc\/t-[1-9]\d*$/.test(branch) && resolve(git.root, '.git') !== git.common),
-                'hook.primary',
-                'edit in a session worktree',
-                'adlc status --ready',
-                2,
-              );
-            }
-          } else if (event === 'PostToolUse') {
-            guard(editTools.includes(tool), 'tool', 'PostToolUse needs an edit tool');
-            const path = await paths(input, cwd);
-            guard(inside(git.root, path), 'outside', 'Edit in the session worktree');
-            await feedback(git, config, [relative(git.root, path).replaceAll('\\', '/')]);
-          } else throw new Refusal(2, 'hook.event', 'Unknown hook event', 'adlc next');
         }
-        return { data: null, output: '', next: { cmd: 'adlc next', why: 'Guard passed' } };
+        return passed;
       } catch (error) {
-        const e = error as Error;
+        if (event === 'pre-commit' && error instanceof Refusal && error.id === 'git.default')
+          return unavailable();
         process.stderr.write(
-          `${e.message}\nNEXT: ${error instanceof Refusal ? error.cmd : 'adlc doctor --fix'}\n`,
+          `${(error as Error).message}\nNEXT: ${error instanceof Refusal ? error.cmd : 'adlc doctor --fix'}\n`,
         );
-        return {
-          data: null,
-          output: '',
-          code: 2,
-          next: { cmd: 'adlc doctor --fix', why: 'Repair hook setup' },
-        };
+        return { ...passed, code: 2 };
+      } finally {
+        clearTimeout(deadline);
       }
     },
   },
