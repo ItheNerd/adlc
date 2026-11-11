@@ -11,11 +11,17 @@ import { gates } from '../src/review.js';
 import { green } from './m4-ready.js';
 
 async function doctorWorld() {
-  const w = await world();
+  // ADR 0015: the witness workflow is read from origin's default branch, under protect.paths.
+  const w = await world({
+    config: (c) => {
+      c.protect.paths = ['.github/workflows/**'];
+    },
+  });
   await w.stubs.script('gh', { ...(await w.stubs.read('gh')), ...green });
   const dir = join(w.machines[0]!.cwd, '.github/workflows');
   await mkdir(dir, { recursive: true });
   await writeFile(join(dir, 'adlc.yml'), await readFile('templates/ci.yml', 'utf8'));
+  await w.machines[0]!.commit('witness workflow');
   return w;
 }
 

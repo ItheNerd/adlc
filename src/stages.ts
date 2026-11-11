@@ -91,16 +91,15 @@ export async function integrity(
     s.ticket.rev !== revision(ticket) ||
     (s.brief_hash && s.brief_hash !== hash(section(doc.body, 'Brief')))
   ) {
-    if (s.wait?.reason !== 'scope-change') {
+    // At land a change session takes no more writes (its PR may be open): regress closes it.
+    const frozen = s.stage === 'land' && s.ticket.kind === 'change';
+    if (!frozen && s.wait?.reason !== 'scope-change') {
       stop(doc, 'scope-change', ['Approve the changed Brief or ticket?']);
       await writeSession(git, doc);
     }
-    throw new Refusal(
-      4,
-      'scope.changed',
-      'Approved Brief or ticket changed',
-      `adlc approve ${s.key}`,
-    );
+    const out = `adlc regress ${s.key} grill --kind material --reason "Brief or ticket changed"`;
+    const cmd = frozen ? out : `adlc approve ${s.key}`;
+    throw new Refusal(4, 'scope.changed', 'Approved Brief or ticket changed', cmd);
   }
   for (const key of ticket.blocked_by)
     requireThat(
@@ -417,6 +416,17 @@ export async function approve(
   await action?.run({ git, config, doc, no, values, wait });
   return s;
 }
+/** The one regression transition: later gates cleared, a narrow repair counted, the cap kept. */
+export function regressTo(doc: Document, index: number, kind: string, reason: string) {
+  const s = doc.meta;
+  if (kind === 'narrow') s.rounds.repair++;
+  for (const stage of stages.slice(kind === 'material' ? index : 5)) delete s.gates[stage];
+  if (!index) s.brief_hash = null;
+  s.stage = stages[index]!;
+  const note = `Regression (${kind}): ${reason.replace(/[\r\n]/g, ' ')}`;
+  doc.body = putSection(doc.body, 'Plan', `${section(doc.body, 'Plan')}\n${note}`);
+  if (s.rounds.repair > s.rounds.cap) stop(doc, 'stuck', ['Repair cap exceeded; provide guidance']);
+}
 /** What `drop` hands to `pushFirst`. */
 export function drop(doc: Document, reason: string, defer: boolean) {
   const s = doc.meta;
@@ -436,6 +446,8 @@ export function commands(
     gates?: Record<string, Gate>;
     approvals?: ApprovalRule[];
     args?: import('node:util').ParseArgsConfig['options'];
+    /** Runs after a regress or drop is validated and before it writes (land closes its PR). */
+    leave?: (git: Git, doc: Document) => Promise<void>;
   } = {},
 ): Command<Git, Config, Document>[] {
   const gates: Record<string, Gate> = { ...stageGates, ...extension.gates },
@@ -541,17 +553,8 @@ export function commands(
           `adlc next ${s.key}`,
           2,
         );
-        if (kind === 'narrow') s.rounds.repair++;
-        for (const stage of stages.slice(kind === 'narrow' ? 5 : index)) delete s.gates[stage];
-        if (target === 'office-hours') s.brief_hash = null;
-        s.stage = stages[index]!;
-        doc.body = putSection(
-          doc.body,
-          'Plan',
-          `${section(doc.body, 'Plan')}\nRegression (${kind}): ${reason.replace(/[\r\n]/g, ' ')}`,
-        );
-        if (s.rounds.repair > s.rounds.cap)
-          stop(doc, 'stuck', ['Repair cap exceeded; provide guidance']);
+        await extension.leave?.(git, doc);
+        regressTo(doc, index, kind!, reason);
         await writeSession(git, doc, true);
         return output(doc);
       },
@@ -627,7 +630,11 @@ export function commands(
       args: { reason: { type: 'string' }, defer: { type: 'boolean' } },
       async run({ git, key, values: v }) {
         const reason = stringFlag(v, 'reason') ?? '';
-        return output(await pushFirst(git, key, (d) => drop(d, reason, !!v.defer), true), 0);
+        const change = async (d: Document) => {
+          drop(d, reason, !!v.defer);
+          await extension.leave?.(git, d);
+        };
+        return output(await pushFirst(git, key, change, true), 0);
       },
     },
     {

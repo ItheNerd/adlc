@@ -112,7 +112,7 @@ export class Git {
       }
       const tree = await this.exec(['write-tree'], { env });
       // The message goes through stdin: a `.cmd` shim cuts an argument at its first newline.
-      const input = `adlc: ${key}\n\nAdlc-Key: ${key}\nAdlc-Epoch: ${epoch}\nAdlc-By: ${human ? 'human' : 'cli'}\n`;
+      const input = commitMessage(key, epoch, human);
       return await this.exec(['commit-tree', tree, ...(tip ? ['-p', tip] : [])], { env, input });
     } finally {
       await fs.rm(temp, { recursive: true, force: true });
@@ -187,6 +187,9 @@ export class Git {
     );
   }
 }
+/** Every CLI commit's message: the subject and the DESIGN §2 trailers. */
+export const commitMessage = (key: string, epoch: number, human = false) =>
+  `adlc: ${key}\n\nAdlc-Key: ${key}\nAdlc-Epoch: ${epoch}\nAdlc-By: ${human ? 'human' : 'cli'}\n`;
 export async function repository(cwd: string) {
   const location = await proc(
     [
@@ -293,12 +296,12 @@ export async function snapshot(git: Git, tracker: string) {
   const files = git.refs.has(`origin/${tracker}`)
     ? await git.files(`origin/${tracker}`, 'tickets/')
     : [];
-  const keys = files.filter((p) => /^tickets\/t-[1-9]\d*\.md$/.test(p)).map((p) => p.slice(8, -3));
   const objects = new Set(files.map((p) => `${git.refs.get(`origin/${tracker}`)}:${p}`));
-  for (const key of keys)
-    for (const ref of [`adlc/${key}`, `origin/adlc/${key}`, `origin/${git.branch}`]) {
-      if (git.refs.has(ref)) objects.add(`${git.refs.get(ref)}:.adlc/sessions/${key}.md`);
-    }
+  // Session files are found by their branches, so every tracker adapter gets the same batch.
+  for (const [ref, sha] of git.refs) {
+    const key = ref.match(/^(?:origin\/)?adlc\/(t-[1-9]\d*)$/)?.[1];
+    if (key) objects.add(`${sha}:.adlc/sessions/${key}.md`);
+  }
   if (!objects.size) return;
   const result = await git.run(['cat-file', '--batch'], {
     input: [...objects].join('\n') + '\n',

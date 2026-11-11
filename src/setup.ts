@@ -5,6 +5,7 @@ import { configSchema, loadConfig, type Config } from './config.js';
 import { repository, type Git } from './git.js';
 import { identity } from './session.js';
 import { proc } from './proc.js';
+import { adapters } from './tracker/index.js';
 import { requireThat, Refusal, stringFlag, type Command, type DoctorCheck } from './contracts.js';
 
 const read = (path: string) =>
@@ -132,7 +133,9 @@ async function fallback(git: Git, fix: boolean) {
   }
   return fix ? 'installed' : 'missing';
 }
-export function commands(checks: DoctorCheck<Git, Config>[]): Command<Git, Config>[] {
+export function commands(
+  checks: Record<'local' | 'ci', DoctorCheck<Git, Config>[]>,
+): Command<Git, Config>[] {
   const doctor: Command<Git, Config> = {
     name: 'doctor',
     synopsis: '[--fix] [--ci]',
@@ -203,15 +206,15 @@ export function commands(checks: DoctorCheck<Git, Config>[]): Command<Git, Confi
             `adlc doctor --fix`,
           );
       }
-      for (const [index, check] of checks.entries()) {
-        if (index === 2 && !values.ci) continue;
-        const area = index === 2 ? 'tests' : 'codebase';
+      // `--ci` runs the PR session checks with no network; a local doctor runs the others.
+      const area = values.ci ? 'tests' : 'codebase';
+      for (const check of checks[values.ci ? 'ci' : 'local']) {
         try {
-          const warning = await check(git, config, { ci: !!values.ci });
+          const warning = await check(git, config);
           rows.push({
             area,
             state: warning ? 'warning' : 'ok',
-            detail: typeof warning === 'string' ? warning : 'Land check passed',
+            detail: warning || 'Land check passed',
             fix: 'adlc doctor',
           });
         } catch (error) {
@@ -239,7 +242,7 @@ export function commands(checks: DoctorCheck<Git, Config>[]): Command<Git, Confi
   return [
     {
       name: 'init',
-      synopsis: '[--tracker markdown|github] [--yes]',
+      synopsis: `[--tracker ${Object.keys(adapters).join('|')}] [--yes]`,
       purpose: 'Draft config and install host guards',
       args: { tracker: { type: 'string' }, yes: { type: 'boolean' } },
       async bootstrap(c) {
@@ -262,9 +265,9 @@ export function commands(checks: DoctorCheck<Git, Config>[]): Command<Git, Confi
           );
           const tracker = stringFlag(c.values, 'tracker') ?? 'markdown';
           requireThat(
-            ['markdown', 'github'].includes(tracker),
+            Object.hasOwn(adapters, tracker),
             'init.tracker',
-            'Use markdown or github tracker',
+            `Use a registered tracker: ${Object.keys(adapters).join(', ')}`,
             'adlc init --tracker markdown --yes',
             2,
           );

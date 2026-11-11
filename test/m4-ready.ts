@@ -1,4 +1,4 @@
-import { readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { parse, stringify } from 'yaml';
 import { readSession, reviewInput, serialize, type Document } from '../src/session.js';
@@ -9,7 +9,7 @@ import { exec, installStubs, pathKey } from './helpers/stubs.js';
 
 /** Branch protection and CI as a repository ready to land has them. */
 export const green = {
-  protection: { required_status_checks: { strict: true, contexts: ['ci'] } },
+  protection: { required_status_checks: { strict: true, contexts: ['adlc', 'ci'] } },
   checks: [{ name: 'ci', bucket: 'pass' }],
 };
 type Options = {
@@ -20,6 +20,8 @@ type Options = {
   before?: (r: Repo, at: string) => Promise<unknown>;
   brief?: string;
   review?: z.input<typeof reviewInput>;
+  /** The shipped witness workflow is on main, under `protect.paths`: what an agent merge needs. */
+  witness?: boolean;
   /** Intentional post-verify mutations for negative fixtures and PR rendering cases. */
   session?: (doc: Document, head: string) => void;
 };
@@ -44,10 +46,16 @@ export async function ready(o: Options = {}) {
     at = await toStage(r, 'build'),
     bin = await packedCli(),
     stubs = await installStubs(join(r.dir, 'stubs'));
-  if (o.config) {
+  if (o.config || o.witness) {
     // The snapshot's session started from the old base: merge the new config in and start there.
     const config = parse(await readFile(join(r.cwd, 'adlc.yaml'), 'utf8'));
-    o.config(config);
+    o.config?.(config);
+    if (o.witness) {
+      config.protect.paths = [...config.protect.paths, '.github/workflows/**'];
+      await mkdir(join(r.cwd, '.github/workflows'), { recursive: true });
+      const flow = await readFile('templates/ci.yml', 'utf8');
+      await writeFile(join(r.cwd, '.github/workflows/adlc.yml'), flow);
+    }
     await writeFile(join(r.cwd, 'adlc.yaml'), stringify(config));
     await r.commit(r.cwd, 'config');
     await r.git(['fetch', '-q', 'origin'], at);

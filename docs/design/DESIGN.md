@@ -120,9 +120,11 @@ created: 2026-11-11
 
 `ticket new` without `--body` writes the four-heading skeleton. `ticket.rev` hashes title, kind and body, so frontmatter
 edits never drift a live session; editing `## Verification` after start does. "Touches same files as" derives from
-`files`. GitHub adapter (R9): key `gh-<n>`; title/body from the issue; `kind:evidence`, `size:<s>`, `p0..p3`, `solo`,
-`needs-review` labels; `blocked-by: #9`, `parent: #12`, `source: <url>`, `files: <glob>, …` body lines, stripped from
-`ticket.rev` (native relations are unverified across `gh` versions); `gh --json` output is zod-parsed. Done = change:
+`files`. Frontmatter keys named `x-*` are kept and ignored, as in `adlc.yaml` (R56); any other unknown key is refused.
+GitHub adapter (R9): key `t-<n>` for issue `<n>` (ADR 0010); title/body from the issue; `kind:evidence`, `size:<s>`,
+`p0..p3`, `solo`, `needs-review` labels; `blocked-by: #9, #10`, `parent: #12`, `source: <id>`, `files: <glob>, …` and
+`x-<name>: <value>` body lines (lower-case names; a reference that is not `#<n>` makes the issue an invalid row),
+stripped from `ticket.rev` (native relations are unverified across `gh` versions); `gh --json` output is zod-parsed. Done = change:
 `origin/<default>` has `.adlc/sessions/<key>.md`; evidence: the branch file has `state: done`. Dropped is terminal.
 
 ## 3. Writes, claim, handoff, take protocol
@@ -539,7 +541,14 @@ resolving `cite`; what the agent can neither fix nor refute is a human `approve 
 `adlc-reviewer` (`attested: hook`); `attested: self` only when `attest: self` (Codex-only repos). Doctor checks the
 reviewer's and builder's rung-0 models differ.
 
-**Land, change ticket** (R16, R43): requires `gh`; without it `land` exits 7. Steps 1–3 run only while no PR is open:
+**Land, change ticket** (R16, R43): requires `gh`; without it `land` exits 7. The invariant (ADR 0015): the merged
+commit is exactly the reviewed and verified head, merged into the intended base, with required CI green on that exact
+head, and nothing is written to the session branch once the PR exists. So at land a changed Brief or ticket is refused
+without a write (exit 4, `NEXT: adlc regress <key> grill --kind material`); `regress`, `drop` and `approve --no` close
+every open PR of the branch before they write (the PR is read strictly: `gh` down → exit 7, nothing written); `proof`,
+`review`, `wait`, `handoff`, `take` and `advance` refuse (exit 3) while it is open. Steps 1–3 run only while no PR is
+open; an open PR whose head still holds `.adlc/evidence/<key>` or an unarchived plan was not opened by these steps and
+is closed and redone:
 1. Verify gate holds at HEAD; brief/ticket hashes intact; tree clean.
 2. Integrate: run `land.archive` unless `openspec/changes/<key>` is already archived, and `git rm -r -q --ignore-unmatch
    .adlc/evidence/<key>` so binaries never reach the default branch; commit (the diff must touch only `openspec/**` and
@@ -553,23 +562,33 @@ reviewer's and builder's rung-0 models differ.
    a reviewer cite, waived findings, or `none`), minor and withdrawn findings, `Closes #n` (github). A Brief `Measure:`
    files `ticket new "check: <metric>" --kind evidence --source adlc:<key>#measure --blocked-by <key>` (idempotent).
    **From here the CLI writes nothing to `adlc/<key>`.**
-4. Read the PR live: `gh pr view adlc/<key> --json number,headRefOid,state`. Its head must equal the published tip and
-   satisfy the verify gate; otherwise exit 3, `NEXT: adlc regress <key> build --kind narrow` (closes the PR).
+4. Read the PR live: `gh pr list --head adlc/<key> --state open --json number,baseRefName,headRefOid,isCrossRepository`.
+   There must be exactly one, into `<default>`, from this repository; any other is refused (exit 5, `NEXT: gh pr close
+   <n>`). Its head must equal the published tip and hold the verify gate: no product change since `gates.verify.sha`
+   or `review.sha`, no open blocker or major; otherwise exit 3, `NEXT: adlc regress <key> build --kind narrow` (closes
+   the PR).
 5. Required checks on that head: `gh pr checks <n> --required`, read once. Pending → exit 3, `NEXT: gh pr checks <n>
-   --required --watch && adlc land <key>` (the wait is `gh`'s, R43). Failed → exit 3, NEXT regress narrow.
-6. `merge` ∈ `human` → `awaiting-human(merge)` (derived), exit 4; the human runs `adlc approve <key>` (or merges in
-   the UI). Otherwise (agent merge) `doctor` must have confirmed branch protection with required checks and either
-   strict up-to-date or a merge queue; else exit 8.
+   --required --watch && adlc land <key>` (the wait is `gh`'s, R43); nothing reported yet → exit 3, `NEXT: adlc land
+   <key>`; cancelled → exit 3, `NEXT: gh run rerun <id> && adlc land <key>`. Failed → exit 3, NEXT regress narrow.
+6. `merge` ∈ config `human` ∪ session `human` → `awaiting-human(merge)` (derived), exit 4; the human runs `adlc
+   approve <key>` (or merges in the UI). Otherwise (agent merge) the repository must be safe for an unattended merge:
+   the base branch has the witness workflow below under `protect.paths`, its job is a required check, and the branch
+   needs strict up-to-date checks or a merge queue; else exit 8 (exit 7 when the token cannot read the setting).
 7. `gh pr merge <n> --<method> --match-head-commit <headRefOid>` (enters the merge queue where configured; the host
    covers later base movement; no merge lock, R16). Done is derived once merged; the branch is kept.
    `NEXT: adlc env down <key> --rm`.
 
-**CI is the final witness.** `templates/ci.yml` reads `requires` from the base `adlc.yaml`, runs `npx -y adlc@<v>
-doctor --ci` and the project checks on the PR head with the base's config: session schema valid, `brief_hash` equals
-the Brief's hash, approval commit `Adlc-By: human`, gates office-hours…verify recorded, no open blocker/major, `[ui]`
-cites resolve at `review.sha`, `adlc.yaml` unchanged unless labelled `adlc-config`, `protect.paths` untouched unless
-labelled `adlc-protected` (R45). No base config yet → pass with a notice. A commented `preview` job deploys the PR
-head to preview/staging; adding its name to `land.ci` makes it a required witness before merge (B28).
+**CI is the final witness.** `templates/ci.yml` is one job, `adlc`, on `pull_request_target`: GitHub runs that event
+from the base branch's copy of the workflow, so a PR cannot edit or remove the job that judges it (ADR 0015). It
+checks the PR head out as data (no step runs PR code), reads `requires` from the base `adlc.yaml` and runs `npx -y
+adlc-loop@<v> -C <checkout> doctor --ci` from outside the checkout, with the base's config and no network: session
+schema valid, `brief_hash` equals the Brief's hash, approval commit `Adlc-By: human`, gates office-hours…verify
+recorded and still holding at the head (step 4's rule), each `[ui]` AC's own `ac_confirmed` image present at
+`review.sha`, `adlc.yaml` unchanged unless labelled `adlc-config`, `protect.paths` untouched unless labelled
+`adlc-protected` (R45). No base config yet → pass with a notice; an unusable `requires` → fail. The project checks run
+PR code, so they are the adopter's own `pull_request` workflow (one step per `verify.checks` entry), required in branch
+protection; the template shows it, and a `preview` job, as comments. Adding a job's name to `land.ci` makes it a
+required witness before merge (B28).
 
 ## 10. Onboarding
 
@@ -603,10 +622,10 @@ and ends `ok`, `gap` or `unknown` (could not check, e.g. offline; never ok); the
 | 12 | hooks | Claude hooks (SessionStart, PreToolUse, PostToolUse) registered with `\|\| exit 2`; top-level `ADLC_AGENT=1`; `.gitignore` lines | fix |
 | 13 | parallel | `env.root` resolves outside the repo and is writable; Windows: `core.longpaths` true or root ≤ 60 chars | error/warn |
 | 14 | parallel | Each machine with `ssh`: `ssh -o BatchMode=yes <alias> adlc --version` equals `requires`; every `agent` argv has a permission-mode flag | error/warn |
-| 15 | CI | `gh` present; default branch requires status checks (any merge mode); agent merge → also strict or merge queue; auto-delete of merged branches off | error/warn |
+| 15 | CI | `gh` present; default branch requires status checks (any merge mode); agent merge → also the witness job among them, and strict or merge queue; auto-delete of merged branches off | error/warn |
 | 16 | parallel | No local `adlc/*` ahead of remote (prints `adlc take <key>` to publish) | warn |
-| 17 | CI | A workflow triggered on `pull_request` runs `adlc doctor --ci` (and the checks named in `land.ci`) | error |
-| `--ci` | — | Runs 2, 3, 8, 11 without network, then the session checks in §9 | — |
+| 17 | CI | On `origin/<default>`: a workflow triggered on `pull_request_target`, under `protect.paths`, runs `adlc doctor --ci`; the jobs named in `land.ci` run on pull requests | error |
+| `--ci` | — | Runs 2, 3, 8, 11 without network, then the session checks in §9; never 15 or 17 (the runner has no `gh` token) | — |
 
 ## 11. Repository tree and module budgets
 
@@ -656,8 +675,9 @@ ADRs 0009–0012 record the integrated ceilings and measurements; ADR 0012 tempo
 with the definition's own args, enforces human-only once, syncs the session the definition asks for and prints the
 envelope; `--help` is generated from the definitions. `review` and `land` also export `gates` (keyed by stage),
 `approvals` and `approveArgs`, which `stages` composes into `advance`, `approve`, `next` and `status`; `land` exports
-`doctorChecks` (handed to `setup`) and `beforeCommands` (guards run before session sync); `tracker/github` exports
-`adapters`. Adding a command, gate, approval rule, doctor check or adapter edits only its owner, never `cli.ts`,
+`doctorChecks` (`local` and `ci` lists, handed to `setup`), `beforeCommands` (guards run before session sync) and
+`leave` (run by `regress` and `drop` after validation, before their write); `tracker/index` holds the `adapters`
+registry. Adding a command, gate, approval rule, doctor check or adapter edits only its owner, never `cli.ts`,
 `contracts.ts` or another owner's table. Ownership: M3 `review.ts`, `host.ts`, `setup.ts`; M4 `land.ts`,
 `tracker/github.ts`; M5 `env.ts` and the handoff routing in `claim.ts`.
 
@@ -764,6 +784,8 @@ Each milestone is releasable to npm and usable alone. Tests run the packed CLI a
 | An agent with a raw shell can edit and `git commit` the session file through a path the regexes miss, or unset `ADLC_AGENT` and run a human-only command: the fence is `ADLC_AGENT=1` + deny hook, not identity, and on Codex v1 (no hooks) the env plus the git fallback, which a raw `--no-verify` skips. No signature (cut) | Every state change is a visible commit; `doctor --ci` re-checks consistency from the base config; required CI reruns real checks on the exact head; human merge is the default |
 | Reviewer independence on Codex (`attest: self`) is self-reported; on Claude it rests on the hook. Allowed models are advisory: the agent host chooses | `attested` shown in status and the PR body; subagents pin rung 0; doctor checks reviewer ≠ builder model; human merge |
 | A test can be weakened to pass; a scope can list every directory | Reviewer reads the diff; size budget; CI runs the base branch's config |
+| The witness job runs from the base branch and cannot be edited by a PR, but classic branch protection binds a required check to a name, not to a workflow file: a PR-added workflow can report a check of the same name, and labels (`adlc-protected`, `adlc-config`) can be set by anyone with triage rights, an agent's `gh` token included. The project checks are the PR's own workflow. Not verified against GitHub: how two same-named check runs are judged | The base-run witness fails any PR that touches `protect.paths` without the label; doctor #17 requires the witness file under `protect.paths`; land refuses agent merge (exit 8) unless the witness is required and checks are strict or queued; an organisation ruleset "require workflows to pass" binds the file; human merge is the default |
+| A PR's base can be retargeted between land's read and `gh pr merge` (`gh` cannot pin the base); a GitHub repository that once used the markdown tracker keeps `.adlc/sessions/t-<n>.md` files on the default branch that mark the issue with the same number done | The window is one command; `adlc status` shows the issue as done before anyone starts it: use a fresh repository or remove those files in a human PR |
 | Secrets in commits reach the remote session branch on push, before verify | The `secrets` check at verify and in CI; host push protection (e.g. GitHub secret scanning) |
 | A proof's before/after guard misses files changed and restored during the run; `openspec/**` edits never stale proofs | CI reruns every check on the PR head; reviewer reads the PR |
 | A busy base can send land back to verify repeatedly; base movement after the PR opens is integrated by the host (merge queue, strict up-to-date, `gh pr update-branch`) without re-review | Required CI on the exact merged head; `doctor` refuses agent merge without that protection |
@@ -790,7 +812,8 @@ What a third party can add without touching core (R49), and what needs a core PR
 | Policy | `risk` tags, `protect`, `human` gates, `roles` models and escalation | No |
 | Intake sources and schedules | Whatever the host exposes (MCP, `gh`, files) plus the host's scheduler | No |
 | Tools around adlc | Read `--json` envelopes and `status --json`; `x-*` keys in `adlc.yaml` are kept and ignored by adlc | No |
-| Tracker adapter | Implement `src/tracker/index.ts`: `list`, `get`, `create` (with source lookup), `edit`, `split`, `isDone`; register one line | Yes (adapter file) |
+| Tracker adapter | One file in `src/tracker/` plus one line in the `adapters` registry of `src/tracker/index.ts`. The contract is the `Tracker` type there: `list`, `invalid`, `get`, `write` (create or edit, with source dedupe), `split`, `done`, optional `closing`. Extend `MarkdownTracker` and override `readTickets` and `mutate` to keep the shared rules. Keys stay `t-<n>`; `tracker.kind` and `init --tracker` accept any registered name | Yes (adapter file) |
+| Ticket metadata | `x-*` frontmatter keys (markdown) or `x-<name>: <value>` body lines (GitHub) are kept and ignored by adlc | No |
 | Agent host adapter | A generator in `host.ts` for that host's hooks, agents and skill path, after a conformance run of the §7 hook contract | Yes |
 | Config schema | `version` is the schema major; adlc refuses others (exit 2). A breaking release ships a migration `doctor --fix` applies to the working copy for a human PR, and one CHANGELOG note | Yes (release) |
 | Plugins | None: no plugin loader, no runtime code loading. Extension is configuration, argv and skills; code is a PR | — |

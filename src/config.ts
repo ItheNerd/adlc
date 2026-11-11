@@ -37,7 +37,7 @@ const configObject = z.strictObject({
     .string()
     .regex(/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/),
   tracker: z.strictObject({
-    kind: z.enum(['markdown', 'github']),
+    kind: z.string().min(1), // any registered adapter: src/tracker/index.ts refuses the rest
     branch: z
       .string()
       .regex(/^[a-zA-Z0-9/_-]+$/)

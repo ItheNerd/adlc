@@ -28,7 +28,8 @@ const definitions: Command<Git, Config, Document>[] = [
   ...stageCommands({
     gates: { ...review.gates, ...land.gates },
     approvals: [...review.approvals, ...land.approvals],
-    args: { ...review.approveArgs, ...land.approveArgs },
+    args: review.approveArgs,
+    leave: land.leave,
   }),
   ...review.commands,
   ...land.commands,

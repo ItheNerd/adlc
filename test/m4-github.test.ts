@@ -47,7 +47,7 @@ test.concurrent('tracker.github.stubbed: issues are tickets; labels and body lin
   );
   // Labels exist before an issue uses them, and the body never rides in argv.
   const calls = (await w.stubs.calls('gh')).map((call) => call.argv);
-  expect(calls).toContainEqual(['label', 'create', 'size:s', '--force']);
+  expect(calls).toContainEqual(['label', 'create', '--force', '--', 'size:s']);
   expect(calls.find((argv) => argv[1] === 'create' && argv[0] === 'issue')).toContain(
     '--body-file',
   );

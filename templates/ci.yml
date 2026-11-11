@@ -1,18 +1,23 @@
-# adlc: CI is the final witness. Copy to .github/workflows/adlc.yml, then require the `ci` job in
-# the default branch's protection (adlc doctor checks both).
+# adlc: CI is the final witness. Merge this file to the default branch as .github/workflows/adlc.yml,
+# keep `.github/workflows/**` in `protect.paths`, and require the `adlc` job (and your own checks)
+# in the default branch's protection. `adlc doctor` checks all three.
 name: adlc
 on:
-  pull_request:
+  # pull_request_target runs this file as the base branch has it: a pull request cannot edit or
+  # remove the job that judges it. Never add a step here that runs code from the pull request.
+  pull_request_target:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
 permissions:
   contents: read
 jobs:
-  ci:
+  adlc:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 10
     steps:
+      # The PR head is checked out as data: adlc reads it with git, nothing in it is executed.
       - uses: actions/checkout@v6
         with:
-          ref: ${{ github.event.pull_request.head.sha }} # the PR head, not the merge commit
+          ref: ${{ github.event.pull_request.head.sha }}
           fetch-depth: 0 # doctor reads the approval commit and review.sha
       - uses: actions/setup-node@v6
         with:
@@ -21,28 +26,47 @@ jobs:
         id: adlc
         shell: bash
         run: |
+          if ! config=$(git show "origin/$GITHUB_BASE_REF:adlc.yaml" 2>/dev/null); then
+            echo "::notice::No adlc.yaml on $GITHUB_BASE_REF yet: adlc checks pass."
+            exit 0
+          fi
           version=
-          while read -r name value; do
+          while read -r name value _; do
             if [ "$name" = requires: ]; then version=${value//[\"\']/}; fi
           done <<EOF
-          $(git show "origin/$GITHUB_BASE_REF:adlc.yaml" 2>/dev/null)
+          $config
           EOF
-          if [ -z "$version" ]; then echo "::notice::No adlc.yaml on $GITHUB_BASE_REF yet: adlc checks pass."; fi
+          case "$version" in
+            '' | *[!0-9A-Za-z.+-]*)
+              echo "::error::adlc.yaml on $GITHUB_BASE_REF has no usable requires: $version"
+              exit 1
+              ;;
+          esac
+          git remote set-head origin "$GITHUB_BASE_REF" # doctor reads the base without the network
           echo "version=$version" >> "$GITHUB_OUTPUT"
       - name: Session, config and protected paths, judged by the base's config
         if: steps.adlc.outputs.version != ''
+        # Outside the checkout, so npm never reads an .npmrc that came with the pull request.
+        working-directory: ${{ runner.temp }}
         env:
           ADLC_PR_LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
-        run: npx -y adlc-loop@${{ steps.adlc.outputs.version }} doctor --ci
-      # The project checks on the PR head: one step per `verify.checks` entry in adlc.yaml.
-      - run: npm ci
-      - run: npm test
-  # preview:
-  #   # Deploys the PR head to preview or staging. Add `preview` to `land.ci` in adlc.yaml and
-  #   # adlc waits for this job before it merges.
-  #   runs-on: ubuntu-latest
-  #   steps:
-  #     - uses: actions/checkout@v6
-  #       with:
-  #         ref: ${{ github.event.pull_request.head.sha }}
-  #     - run: ./scripts/deploy-preview.sh
+        run: npx -y adlc-loop@${{ steps.adlc.outputs.version }} -C "$GITHUB_WORKSPACE" doctor --ci
+# Your project checks run the pull request's code, so they belong in a separate workflow file on
+# `pull_request` (never here). Wire one step per `verify.checks` entry of adlc.yaml and require the
+# job in branch protection:
+#
+#   # .github/workflows/ci.yml
+#   on: { pull_request: }
+#   jobs:
+#     ci:
+#       runs-on: ubuntu-latest
+#       steps:
+#         - uses: actions/checkout@v6
+#         - run: <the argv of each verify.checks entry>
+#     preview:
+#       # Deploys the PR head to preview or staging. Add `preview` to `land.ci` in adlc.yaml and
+#       # adlc waits for this job before it merges.
+#       runs-on: ubuntu-latest
+#       steps:
+#         - uses: actions/checkout@v6
+#         - run: ./scripts/deploy-preview.sh
