@@ -15,7 +15,7 @@ import {
 import { configSchema } from '../src/config.js';
 import { sessionSchema, readSession } from '../src/session.js';
 import { ticketSchema } from '../src/tracker/markdown.js';
-import { briefText } from './helpers/repo.js';
+import { briefText } from './helpers/brief.js';
 
 test('contracts.brief', () => {
   expect(brief(briefText).ac).toEqual(['AC1']);

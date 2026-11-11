@@ -1,0 +1,292 @@
+import { globSync, readFileSync } from 'node:fs';
+import { posix } from 'node:path';
+import ts from 'typescript';
+import { expect, test } from 'vite-plus/test';
+import { strict } from './helpers/strict.js';
+
+// Mechanical review rules as source scans (CODING_STANDARDS ids in the titles). A rule the
+// current code breaks is `pending`: skipped, with its violations in
+// docs/reviews/guardrail-violations.md. ADLC_GUARDRAILS_ALL=1 runs those too.
+const pending = test.skipIf(!strict);
+const glob = (pattern: string) =>
+  globSync(pattern)
+    .map((file) => file.replaceAll('\\', '/'))
+    .sort();
+const parse = (file: string) =>
+  ts.createSourceFile(file, readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true);
+const sources = glob('src/**/*.ts').map(parse);
+const line = (node: ts.Node) =>
+  `${node.getSourceFile().fileName}:${node.getSourceFile().getLineAndCharacterOfPosition(node.getStart()).line + 1}`;
+/** `file:line what` for every node `match` names, outside the `allowed` files. */
+function find(match: (node: ts.Node) => string | false | undefined, allowed: RegExp = /^$/) {
+  const hits: string[] = [];
+  const visit = (node: ts.Node) => {
+    const hit = match(node);
+    if (hit) hits.push(`${line(node)} ${hit}`);
+    ts.forEachChild(node, visit);
+  };
+  for (const tree of sources) if (!allowed.test(tree.fileName)) visit(tree);
+  return hits;
+}
+const called = (node: ts.Node, name: string): node is ts.CallExpression | ts.NewExpression =>
+  (ts.isCallExpression(node) || ts.isNewExpression(node)) && node.expression.getText() === name;
+/** Text of every string or template literal under `node`. */
+function strings(node: ts.Node | undefined): string[] {
+  if (!node) return [];
+  if (ts.isStringLiteralLike(node)) return [node.text];
+  if (ts.isTemplateExpression(node)) return [node.getText().slice(1, -1)];
+  const found: string[] = [];
+  ts.forEachChild(node, (child) => void found.push(...strings(child)));
+  return found;
+}
+
+test('guardrail.no-shell (W1): nothing in src spawns through a shell', () => {
+  expect(
+    find(
+      (node) =>
+        ts.isPropertyAssignment(node) &&
+        node.name.getText() === 'shell' &&
+        node.initializer.kind !== ts.SyntaxKind.FalseKeyword &&
+        'shell must be false',
+    ),
+  ).toEqual([]);
+});
+
+test('guardrail.no-error-assign (M4): a refusal is a Refusal, not Object.assign(new Error)', () => {
+  expect(
+    find(
+      (node) =>
+        called(node, 'Object.assign') &&
+        node.arguments?.[0] !== undefined &&
+        ts.isNewExpression(node.arguments[0]) &&
+        node.arguments[0].expression.getText().endsWith('Error') &&
+        'use Refusal',
+    ),
+  ).toEqual([]);
+});
+
+test('guardrail.schemas-at-boundaries (T1): zod object schemas live in the boundary modules', () => {
+  expect(
+    find(
+      (node) =>
+        ts.isCallExpression(node) &&
+        ts.isPropertyAccessExpression(node.expression) &&
+        /^(object|strictObject|looseObject)$/.test(node.expression.name.text) &&
+        'declare the schema in contracts, config, session or a tracker',
+      /^src\/(contracts|config|session|tracker\/[^/]+)\.ts$/,
+    ),
+  ).toEqual([]);
+});
+
+test('guardrail.plain-error (M4): `throw new Error` only in pure parsers whose callers wrap it', () => {
+  expect(
+    find(
+      (node) =>
+        ts.isThrowStatement(node) &&
+        called(node.expression, 'Error') &&
+        'throw a Refusal with an id and a next command',
+      /^src\/(contracts|session)\.ts$/,
+    ),
+  ).toEqual([]);
+});
+
+const diffArgv = (node: ts.Node): node is ts.ArrayLiteralExpression =>
+  ts.isArrayLiteralExpression(node) &&
+  node.elements[0] !== undefined &&
+  ts.isStringLiteralLike(node.elements[0]) &&
+  node.elements[0].text === 'diff';
+const twoDot = /(?<!\.)\.\.(?!\.)/;
+
+test('guardrail.diff-no-renames (G1): every git diff argv passes --no-renames', () => {
+  expect(sources.flatMap((tree) => (tree.getText().includes("'diff'") ? [1] : []))).not.toEqual([]);
+  expect(
+    find(
+      (node) =>
+        diffArgv(node) && !strings(node).includes('--no-renames') && 'diff without --no-renames',
+    ),
+  ).toEqual([]);
+});
+
+pending('guardrail.diff-three-dot (G1): no git diff uses a two-dot range (PENDING)', () => {
+  expect(
+    find((node) =>
+      (diffArgv(node) && strings(node).some((text) => twoDot.test(text))) ||
+      // The range also travels as an argument: git.diff(from, to, '..').
+      (ts.isCallExpression(node) &&
+        /\bdiff$/.test(node.expression.getText()) &&
+        node.arguments.some((a) => ts.isStringLiteralLike(a) && a.text === '..'))
+        ? 'two-dot range'
+        : false,
+    ),
+  ).toEqual([]);
+});
+
+/** Argument `index` of every `new Refusal(code, id, msg, cmd)` / `requireThat(ok, id, msg, cmd)`. */
+const refusalArgument = (node: ts.Node, index: number) =>
+  called(node, 'Refusal') || called(node, 'requireThat') ? node.arguments?.[index] : undefined;
+
+pending('guardrail.problem-id (N1): literal problem ids are <area>.<name> (PENDING)', () => {
+  expect(
+    find((node) => {
+      const id = refusalArgument(node, 1);
+      const literals = !id
+        ? []
+        : ts.isConditionalExpression(id)
+          ? [id.whenTrue, id.whenFalse]
+          : [id];
+      const bad = literals
+        .filter(ts.isStringLiteralLike)
+        .map((literal) => literal.text)
+        .filter((text) => !/^[a-z-]+\.[a-z-]+$/.test(text));
+      return bad.length > 0 && `problem id ${bad.join(', ')}`;
+    }),
+  ).toEqual([]);
+});
+
+pending('guardrail.next-not-help (O1): no next command is `adlc --help` (PENDING)', () => {
+  expect(
+    find((node) => ts.isStringLiteralLike(node) && node.text === 'adlc --help' && 'adlc --help'),
+  ).toEqual([]);
+});
+
+pending('guardrail.next-no-placeholder (O1): no next command has a <placeholder> (PENDING)', () => {
+  expect(
+    find(
+      (node) =>
+        (ts.isStringLiteralLike(node) || ts.isTemplateExpression(node)) &&
+        !ts.isStringLiteralLike(node.parent) &&
+        strings(node).some((text) => /^(adlc|git|npm|cd) .*<[a-z-]+>/.test(text)) &&
+        'placeholder in a printed command',
+    ),
+  ).toEqual([]);
+});
+
+/** Exported names per src file, and the names every src and test file imports from it. */
+function exportsAndImports() {
+  const exported = new Map<string, Map<string, ts.Node>>();
+  const used = new Map<string, Set<string>>();
+  const use = (file: string, name: string) =>
+    used.set(file, (used.get(file) ?? new Set()).add(name));
+  for (const tree of [...sources, ...glob('test/**/*.ts').map(parse)]) {
+    const names = new Map<string, ts.Node>();
+    for (const statement of tree.statements) {
+      const specifier =
+        (ts.isImportDeclaration(statement) || ts.isExportDeclaration(statement)) &&
+        statement.moduleSpecifier &&
+        ts.isStringLiteralLike(statement.moduleSpecifier)
+          ? statement.moduleSpecifier.text
+          : undefined;
+      if (specifier?.startsWith('.')) {
+        const target = posix
+          .normalize(posix.join(posix.dirname(tree.fileName), specifier))
+          .replace(/\.js$/, '.ts');
+        const bindings = ts.isImportDeclaration(statement)
+          ? statement.importClause?.namedBindings
+          : (statement as ts.ExportDeclaration).exportClause;
+        if (bindings && (ts.isNamedImports(bindings) || ts.isNamedExports(bindings)))
+          for (const element of bindings.elements)
+            use(target, (element.propertyName ?? element.name).text);
+        else use(target, '*');
+      }
+      if (ts.isExportDeclaration(statement)) {
+        if (statement.exportClause && ts.isNamedExports(statement.exportClause))
+          for (const element of statement.exportClause.elements)
+            names.set(element.name.text, element);
+        continue;
+      }
+      if (
+        !ts.canHaveModifiers(statement) ||
+        !ts.getModifiers(statement)?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword)
+      )
+        continue;
+      if (ts.isVariableStatement(statement)) {
+        for (const declaration of statement.declarationList.declarations)
+          if (ts.isIdentifier(declaration.name)) names.set(declaration.name.text, declaration);
+      } else {
+        const name = (statement as ts.FunctionDeclaration).name;
+        if (name) names.set(name.text, statement);
+      }
+    }
+    if (tree.fileName.startsWith('src/')) exported.set(tree.fileName, names);
+  }
+  return { exported, used };
+}
+
+test('guardrail.unused-export (L1): every src export is imported by another src or test file', () => {
+  const { exported, used } = exportsAndImports();
+  expect([...exported.values()].reduce((total, names) => total + names.size, 0)).toBeGreaterThan(
+    20,
+  );
+  const unused = [...exported].flatMap(([file, names]) =>
+    used.get(file)?.has('*')
+      ? []
+      : [...names]
+          .filter(([name]) => !used.get(file)?.has(name))
+          .map(([name, node]) => `${line(node)} ${name}`),
+  );
+  expect(unused).toEqual([]);
+});
+
+// DESIGN §12: one table row per milestone; the acceptance ids are the backticked `area.name` cells.
+const built = ['M0', 'M1'];
+const acceptanceId = /^[a-z0-9]+(?:-[a-z0-9]+)*\.[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*$/;
+const milestones = new Map(
+  readFileSync('docs/design/DESIGN.md', 'utf8')
+    .split(/\r?\n/)
+    .flatMap((row) => {
+      const cells = row.split(/(?<!\\)\|/);
+      const name = cells[1]?.match(/^\s*\*\*(M\d+(?:·\d+)?)\*\*/)?.[1];
+      if (!name || cells.length < 5) return [];
+      const ids = [
+        ...cells
+          .slice(3)
+          .join('|')
+          .matchAll(/`([^`]+)`/g),
+      ]
+        .map((m) => m[1]!)
+        .filter((id) => acceptanceId.test(id) && !/\.(ts|md|ya?ml|json)$/.test(id));
+      return [[name, [...new Set(ids)]] as const];
+    }),
+);
+/** Titles of every test, `test.each(...)(title)` included, in test/ and scripts/. */
+function testTitles() {
+  const titles: string[] = [];
+  const visit = (node: ts.Node) => {
+    if (
+      ts.isCallExpression(node) &&
+      /^(test|it|describe)\b/.test(node.expression.getText()) &&
+      node.arguments[0] &&
+      (ts.isStringLiteralLike(node.arguments[0]) || ts.isTemplateExpression(node.arguments[0]))
+    )
+      titles.push(...strings(node.arguments[0]));
+    ts.forEachChild(node, visit);
+  };
+  for (const file of glob('test/**/*.test.ts')) visit(parse(file));
+  return titles;
+}
+const titles = testTitles();
+const missing = (milestone: string) =>
+  (milestones.get(milestone) ?? []).filter((id) => !titles.some((title) => title.includes(id)));
+
+test('guardrail.spec-sync: DESIGN §12 lists milestones M0 to M6 with acceptance ids', () => {
+  expect([...milestones.keys()]).toEqual(['M0', 'M1', 'M2·0', 'M2', 'M3', 'M4', 'M5', 'M6']);
+  for (const ids of milestones.values()) expect(ids.length).toBeGreaterThan(5);
+  const later = [...milestones.keys()].filter((name) => !built.includes(name));
+  // Reported, not failed: milestones that are not built yet.
+  process.stdout.write(
+    `spec-sync: ${later.map((name) => `${name} ${milestones.get(name)!.length - missing(name).length}/${milestones.get(name)!.length}`).join(', ')} acceptance ids have a test\n` +
+      (strict
+        ? later.map((name) => `  ${name} missing: ${missing(name).join(' ')}\n`).join('')
+        : ''),
+  );
+});
+
+test('guardrail.spec-sync: every M1 acceptance id in DESIGN §12 names a test (Q1)', () => {
+  expect(built).toContain('M1');
+  expect(missing('M1')).toEqual([]);
+});
+
+pending('guardrail.spec-sync: every M0 acceptance id in DESIGN §12 names a test (PENDING)', () => {
+  expect(built).toContain('M0');
+  expect(missing('M0')).toEqual([]);
+});
