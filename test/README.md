@@ -10,6 +10,7 @@ PATH stubs that record every call and answer from a per-test scenario. No networ
 | `helpers/net.ts`                     | `occupy` / `isFree` (ports), `readEnvFile`, `clock` (fake time)         |
 | `stubs/{gh,openspec,ssh,claude}.mjs` | the stub implementations; `core.mjs` is the shared engine               |
 | `stubs/wrap.mjs`, `stubs/clock.mjs`  | pass-through wrapper for a real tool (git); `Date` preload              |
+| `helpers/memory.ts`                  | `memoryGit` (no git process), fixtures, `run` (an owner's command)      |
 | `infra.*.test.ts`                    | self-tests for all of the above; read them for more examples            |
 
 `helpers/repo.ts` is the single-clone helper used by the M1 tests; `helpers/cli.ts` builds what

@@ -99,9 +99,10 @@ test('cite.rejects-backslash-path', () => {
 
 test.each(['/src/**', 'src\\x/lib/**', './**', './*'])('scope.rejects: %s', (glob) => {
   expect(() => scope([glob])).toThrow();
-  expect(ticketSchema.safeParse({ ...ticket(), body: undefined, files: [glob] }).success).toBe(
-    false,
-  );
+  // The body is not frontmatter: leave it out, so only `files` can fail the strict schema.
+  const { body: _body, ...meta } = ticket();
+  expect(ticketSchema.safeParse({ ...meta, files: ['src/**'] }).success).toBe(true);
+  expect(ticketSchema.safeParse({ ...meta, files: [glob] }).success).toBe(false);
 });
 
 test.each(['../bad', 't-0', 't-01', 't-1/../x', 'T-1', ''])('key.rejects: %j', (key) => {
@@ -331,6 +332,17 @@ test.each([
     new Map([[other.key, other]]),
   );
   expect(found).toBe(conflict ? 't-2' : undefined);
+});
+test('admission.own-planned-scope-replaces-the-ticket-files', () => {
+  // Retaking a released session: its planned scope, not its ticket's likely files, is compared.
+  const other = ticket({ key: 't-2', files: ['src/**'] }),
+    tickets = new Map([[other.key, other]]),
+    mine = ticket({ key: 't-3', files: ['docs/**'] });
+  expect(admission(risky, mine, [live('t-2')], tickets)).toBeUndefined();
+  expect(admission(risky, mine, [live('t-2')], tickets, ['src/a/**'])).toBe('t-2');
+  expect(
+    admission(risky, { ...mine, files: ['src/a/**'] }, [live('t-2')], tickets, ['docs/**']),
+  ).toBe(undefined);
 });
 
 const proofRow = { exit: 0, sha, ms: 1, machine: 'box', platform: 'linux', epoch: 1, at };

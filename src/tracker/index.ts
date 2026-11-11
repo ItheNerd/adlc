@@ -1,6 +1,7 @@
 import type { Git } from '../git.js';
 import type { Config } from '../config.js';
 import { requireThat, parseKey, stringFlag, listFlag, type Command } from '../contracts.js';
+import { proc } from '../proc.js';
 import { MarkdownTracker } from './markdown.js';
 import { adapters, commands as githubCommands } from './github.js';
 
@@ -64,15 +65,10 @@ const ticketCommands: Command<Git, Config>[] = [
       if (v.files) fields.files = v.files;
       if (arg === 'new') fields.title = rest[0] ?? v.title;
       const body = stringFlag(v, 'body');
-      let text = body;
-      if (body === '-') {
-        text = '';
-        for await (const chunk of process.stdin) text += chunk;
-      }
       const result = await createTracker(git, config).write(
         arg === 'new' ? null : parseKey(rest[0]),
         fields,
-        text,
+        body === '-' ? await proc.stdin() : body,
         stringFlag(v, 'source'),
         listFlag(v, 'add-source'),
       );

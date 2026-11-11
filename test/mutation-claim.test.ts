@@ -238,7 +238,7 @@ test.concurrent('publish.human-write-retries-agent-write-parks-offline-refuses',
   expect([calls, (await published(r)).meta.rounds.plan]).toEqual([2, 2]);
   // A claim change (handoff, take) does not retry: the claim it read may be gone.
   calls = 0;
-  expect(await refusal(async () => pushFirst(await open(r.cwd), 't-1', racing, false, false))).toBe(
+  expect(await refusal(async () => pushFirst(await open(r.cwd), 't-1', racing, false))).toBe(
     '5 publish.conflict',
   );
   expect(calls).toBe(1);

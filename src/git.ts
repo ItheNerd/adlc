@@ -26,8 +26,8 @@ export class Git {
   ) {
     return proc(['git', ...args], { cwd: this.root, tailChars: 16_000_000, ...options });
   }
-  async exec(args: string[], env?: NodeJS.ProcessEnv) {
-    const r = await this.run(args, { env });
+  async exec(args: string[], options?: Parameters<Git['run']>[1]) {
+    const r = await this.run(args, options);
     if (r.code !== 0)
       throw new Refusal(7, 'git.failed', `git ${args[0]}: ${r.stderr.trim()}`, 'git status');
     return r.stdout.trimEnd();
@@ -56,20 +56,12 @@ export class Git {
     return files;
   }
   async diff(from: string, to = 'HEAD', trees = false) {
-    return (
-      await this.exec([
-        'diff',
-        '--no-renames',
-        '--name-only',
-        '-z',
-        ...(trees ? [from, to] : [`${from}...${to}`]),
-      ])
-    )
-      .split('\0')
-      .filter(Boolean);
+    const range = trees ? [from, to] : [`${from}...${to}`];
+    const paths = await this.exec(['diff', '--no-renames', '--name-only', '-z', ...range]);
+    return paths.split('\0').filter(Boolean);
   }
-  async clean() {
-    return !(await this.exec(['status', '--porcelain']));
+  async clean(cwd = this.root) {
+    return !(await this.exec(['status', '--porcelain'], { cwd }));
   }
   async fetch() {
     this.refs.clear();
@@ -108,22 +100,15 @@ export class Git {
     const temp = await fs.mkdtemp(join(this.common, 'adlc-index-'));
     const env = { GIT_INDEX_FILE: join(temp, 'index') };
     try {
-      await this.exec(tip ? ['read-tree', tip] : ['read-tree', '--empty'], env);
-      for (const [path, contents] of Object.entries(files)) {
-        const blob = (
-          await this.run(['hash-object', '-w', '--stdin'], { input: contents })
-        ).stdout.trim();
-        await this.exec(['update-index', '--add', '--cacheinfo', '100644', blob, path], env);
+      await this.exec(tip ? ['read-tree', tip] : ['read-tree', '--empty'], { env });
+      for (const [path, input] of Object.entries(files)) {
+        const blob = await this.exec(['hash-object', '-w', '--stdin'], { input });
+        await this.exec(['update-index', '--add', '--cacheinfo', '100644', blob, path], { env });
       }
-      const tree = await this.exec(['write-tree'], env);
-      await fs.writeFile(
-        join(temp, 'message'),
-        `adlc: ${key}\n\nAdlc-Key: ${key}\nAdlc-Epoch: ${epoch}\nAdlc-By: ${human ? 'human' : 'cli'}\n`,
-      );
-      return await this.exec(
-        ['commit-tree', tree, ...(tip ? ['-p', tip] : []), '-F', join(temp, 'message')],
-        env,
-      );
+      const tree = await this.exec(['write-tree'], { env });
+      // The message goes through stdin: a `.cmd` shim cuts an argument at its first newline.
+      const input = `adlc: ${key}\n\nAdlc-Key: ${key}\nAdlc-Epoch: ${epoch}\nAdlc-By: ${human ? 'human' : 'cli'}\n`;
+      return await this.exec(['commit-tree', tree, ...(tip ? ['-p', tip] : [])], { env, input });
     } finally {
       await fs.rm(temp, { recursive: true, force: true });
     }
@@ -143,9 +128,8 @@ export class Git {
   async adopt(ref: string, sha: string, old: string | null, parked = false) {
     const cwd = await this.worktree(ref);
     if (!cwd) return this.update(ref, sha, old ?? undefined);
-    const status = await this.run(['status', '--porcelain'], { cwd });
     requireThat(
-      status.code === 0 && !status.stdout,
+      await this.clean(cwd),
       'sync.dirty',
       'Preserve worktree edits before syncing incoming commits',
       `git -C "${cwd}" diff HEAD`,

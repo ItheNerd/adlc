@@ -22,21 +22,21 @@ test('budget.prose: at most 900 non-blank shipped agent prose lines', () => {
   ].filter(existsSync);
   expect(lines(paths)).toBeLessThanOrEqual(900);
 });
-// ADR 0004 baseline; ADR 0006 owns changes for protocol repairs and module-owned dispatch.
+// ADR 0007: a built module's cap is its measured size rounded up to ten. A module no milestone
+// has built yet (review, env, land, host, setup, tracker/github) keeps its DESIGN §11 budget.
 const overrides: Record<string, number> = {
-  'proc.ts': 115,
-  'contracts.ts': 340,
-  'git.ts': 330,
-  'config.ts': 190,
-  'session.ts': 310,
-  'claim.ts': 460,
-  'proof.ts': 190,
-  'stages.ts': 730,
-  'status.ts': 290,
+  'proc.ts': 110,
+  'contracts.ts': 330,
+  'git.ts': 320,
+  'config.ts': 180,
+  'session.ts': 290,
+  'claim.ts': 410,
+  'proof.ts': 170,
+  'stages.ts': 670,
+  'status.ts': 240,
   'cli.ts': 170,
-  'tracker/index.ts': 100,
-  'tracker/markdown.ts': 300,
-  'tracker/github.ts': 327,
+  'tracker/index.ts': 80,
+  'tracker/markdown.ts': 290,
 };
 const caps = readFileSync('docs/design/DESIGN.md', 'utf8')
   .split(/\r?\n/)

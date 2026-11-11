@@ -8,7 +8,7 @@ import {
   ticketBody,
   requireThat,
   splitDoc,
-  scope,
+  literalGlobs,
   ticketSkeleton,
   Refusal,
 } from '../contracts.js';
@@ -23,17 +23,7 @@ export const ticketSchema = z.strictObject({
   size: sizeSchema.nullable(),
   labels: z.array(z.string()),
   sources: z.array(z.string().min(1)).default([]),
-  files: z
-    .array(z.string())
-    .refine((g) => {
-      try {
-        if (g.length) scope(g);
-        return true;
-      } catch {
-        return false;
-      }
-    }, 'Files need a literal segment')
-    .default([]),
+  files: z.array(z.string()).refine(literalGlobs, 'Files need a literal segment').default([]),
   blocked_by: z.array(keySchema),
   parent: keySchema.nullable(),
   status: z.enum(['open', 'dropped']),
@@ -164,7 +154,6 @@ export class MarkdownTracker {
     const expected = key ? JSON.stringify(await this.get(key)) : null;
     return this.mutate<{ key: string; merged_into?: string }>((tickets) => {
       const old = tickets.find((t) => t.key === key);
-      requireThat(!key || old, 'ticket.missing', `No ticket ${key}`, 'adlc status');
       requireThat(
         !key || JSON.stringify(old) === expected,
         'ticket.conflict',
@@ -196,9 +185,7 @@ export class MarkdownTracker {
           `adlc status ${key}`,
           8,
         );
-      const target =
-        key ??
-        `t-${Math.max(0, ...[...tickets.map((t) => t.key), ...this.invalid.keys()].map((k) => Number(k.slice(2)))) + 1}`;
+      const target = key ?? `t-${this.last(tickets) + 1}`;
       const { body: previousBody, ...previous } = old ?? { body: '' };
       const ticket = ticketSchema.parse({
         ...(old
@@ -233,6 +220,11 @@ export class MarkdownTracker {
       };
     });
   }
+  /** The highest ticket number in use; a corrupt ticket file keeps its number reserved. */
+  private last(tickets: Ticket[]) {
+    const keys = [...tickets.map((t) => t.key), ...this.invalid.keys()];
+    return Math.max(0, ...keys.map((k) => Number(k.slice(2))));
+  }
   private async mutate<T>(
     apply: (tickets: Ticket[]) => { key: string; files: Record<string, string>; result: T },
   ) {
@@ -249,12 +241,12 @@ export class MarkdownTracker {
           0,
           process.env.ADLC_AGENT !== '1',
         );
-        if (await this.git.accepted(sha, ref)) {
+        const accepted = await this.git.accepted(sha, ref);
+        this.tickets = undefined;
+        if (accepted) {
           await this.git.update(ref, sha);
-          this.tickets = undefined;
           return result;
         }
-        this.tickets = undefined;
       }
       throw new Refusal(5, 'tracker.conflict', 'Remote moved; retry', 'adlc status');
     });
@@ -263,10 +255,7 @@ export class MarkdownTracker {
     return this.mutate((tickets) => {
       const parent = tickets.find((t) => t.key === key)!;
       requireThat(parent, 'ticket.missing', `No ticket ${key}`, 'adlc status');
-      let n = Math.max(
-        0,
-        ...[...tickets.map((t) => t.key), ...this.invalid.keys()].map((k) => Number(k.slice(2))),
-      );
+      let n = this.last(tickets);
       const files: Record<string, string> = {},
         children = [];
       for (const title of new Set(titles)) {

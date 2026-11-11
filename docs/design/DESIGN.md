@@ -144,7 +144,8 @@ with trailers. Staged agent files therefore never enter a state commit. Two mode
   to the new tip: new tickets are renumbered, edits keep their key and refuse (exit 5) if that ticket changed since read.
 
 **Lock.** `O_EXCL` file holding `pid token`; stale only when that pid is dead (age never evicts); deleted only by the
-holder of its token. Held by a live pid for >30 s → exit 5 naming the file.
+holder of its token, or, once stale, by the one waiter that exclusively creates `<lock>.<sha256 of the stale token>`
+and still finds that token in the lock (ADR 0007). Held by a live pid for >30 s → exit 5 naming the file.
 
 **Sync-in** (every command that names a key):
 1. `git fetch origin refs/heads/adlc/<key>`. Network failure → local refs, `stale: true`; only local commands run.
@@ -624,37 +625,51 @@ adlc/
 
 | Module | Purpose | Lines |
 |---|---|---|
-| `proc.ts` | cross-spawn wrapper: argv, cwd, env, timeout, tail capture; `spawnDetached` (moved from `env.ts`) | 80 |
-| `contracts.ts` | Pure parsers/validators: Brief (+`Measure:`, `[ui]`), Evidence, Decisions, tasks + box-flip diff, findings, cites, ticket sections, scope/`files` globs, literal-prefix overlap, size table | 312 |
-| `git.ts` | git exec, plumbing write (one or more files), fetch/push classification, worktrees, diff, ls-tree, cat-file batch | 246 |
-| `config.ts` | zod schema (`version`, `x-*`), load from `origin/<default>`, version check, JSON Schema emit, templating | 206 |
-| `session.ts` | Frontmatter/body read-write, lock, holder and push-first writes | 210 |
-| `claim.ts` | sync-in, publish, start (readiness, admission, usage gate, `--spawn`), take, handoff, live count | 263 |
-| `proof.ts` | Check runner with before/after guard, selection, freshness, platform, AC and `[ui]` coverage | 198 |
-| `review.ts` | Findings merge, closure and withdrawal-cite rules, waiver, bar, attestation | 118 |
-| `tracker/{index,markdown,github}.ts` | Adapter interface + two adapters, source dedupe, skeleton, idempotent split, zod `gh` parsing | 327 |
-| `stages.ts` | Stage table, gate predicates and skill stamps, advance, regress, split, rounds, human stops and waive, `next` and ticket-level cards | 536 |
-| `env.ts` | Ports, `.adlc.env`, env hooks, disposable-file removal, ssh handoff | 170 |
-| `land.ts` | Archive and evidence removal, base merge, verify re-entry, protection read, PR, one CI read, merge, measure follow-up | 193 |
-| `status.ts` | Ready queue, ranking, preflight problems, `--human`, metrics with top reasons, worktrees/ports | 172 |
-| `host.ts` | Hook handlers (deny list, `protect`, main checkout, post-edit, pre-commit), attestation rewrite, generated files | 274 |
-| `setup.ts` | init (+ pre-commit install), 17 doctor checks with areas, `unknown` and audit table, `--ci` | 384 |
-| `cli.ts` | Dispatcher, envelope, exit codes, refusal printing, help from the command table | 192 |
-| **Total** | Hard cap 4,000 (R24); round 4 added ~307 and deleted ~126 (no-`gh` land, `--watch`, Codex generation, Jaccard and label warnings, doctor 10, `features`) | **3,881** |
+| `proc.ts` | cross-spawn wrapper: argv, cwd, env, timeout with tree kill, tail capture, stdin; executable lookup; `spawnDetached` | 104 |
+| `contracts.ts` | Pure parsers/validators: Brief (+`Measure:`, `[ui]`), Evidence, Decisions, tasks + box-flip diff, cites, sections, scope/`files` globs, size table; `Refusal`; admission and readiness; envelope text; the `Command` definition types | 323 |
+| `git.ts` | git exec, plumbing write (one or more files), fetch/push classification, worktrees and clean-worktree adoption, diff, ls-tree, lock, the ref and object snapshot (one `for-each-ref`, one `cat-file --batch`) | 312 |
+| `config.ts` | zod schema (`version`, `x-*`), load from `origin/<default>`, version check, templating, stage → slot | 178 |
+| `session.ts` | Session schema, read/serialise, clone identity, holder and push-first writes, park, human answers, gate and approval types | 286 |
+| `claim.ts` | sync-in; commands `start` (readiness, admission, cap, usage gate, `--spawn`), `take`, `handoff` | 409 |
+| `proof.ts` | Command `proof`: check runner with before/after guard, selection, freshness, platform labels; M3 adds AC and `[ui]` coverage | 161 |
+| `review.ts` | M3. Command `review`: findings merge, closure and withdrawal-cite rules, waiver, bar, attestation; the verify gate | 118 |
+| `tracker/index.ts` | Adapter interface and factory; command `ticket` | 77 |
+| `tracker/markdown.ts` | Markdown adapter: ticket schema, ranking, `ticket.rev`, source dedupe, skeleton, idempotent split, corrupt-ticket isolation | 287 |
+| `tracker/github.ts` | M4. GitHub adapter: labels and body lines, zod `gh` parsing | 327 |
+| `stages.ts` | Gates office-hours → build and skill stamps; commands `advance`, `regress`, `wait`, `approve`, `drop`, `split`; approval rules; `next`; card text | 661 |
+| `env.ts` | M5. Ports, `.adlc.env`, env hooks, disposable-file removal, ssh handoff | 170 |
+| `land.ts` | M4. Archive and evidence removal, base merge, verify re-entry, protection read, PR, one CI read, merge, measure follow-up | 193 |
+| `status.ts` | Commands `status` and `next`: ready queue, ranking, preflight problems, `--human`, ticket-level and stage cards, worktrees/ports; M6 adds metrics with top reasons | 237 |
+| `host.ts` | M3. Hook handlers (deny list, `protect`, main checkout, post-edit, pre-commit), attestation rewrite, generated files | 274 |
+| `setup.ts` | M3/M6. init (+ pre-commit install), 17 doctor checks with areas, `unknown` and audit table, `--ci` | 384 |
+| `cli.ts` | Static composition of the owners' `commands`; argument parsing, bootstrap dispatch, human-only policy, pre-sync guards, envelope, exit codes, help | 161 |
+| **Total** | Hard cap **4,600** (ADR 0006). Built through M2: twelve modules, 3,196 lines measured after the ADR 0007 simplification pass, plus 38 lines of wired interface in the six unbuilt modules (rows marked M3–M6: their number is the budget, 1,466 in all) | **3,234** |
 
 Shipped agent prose: skill 100 + cards 10 × 40 = 400 + agent template 20 + AGENTS block 20 = 540; hard cap 900 (R24).
-Both caps are tests (`budget.test.ts` counts non-blank lines). Estimates are re-measured at the end of M1.
+Both caps are tests (`budget.test.ts` counts non-blank lines), and so is every module: a built module's cap is its
+measured size rounded up to ten (the override table in `budget.test.ts`, ADR 0007); an unbuilt module's cap is its
+number above. The total binds independently of the module caps. Raising any of them takes an ADR.
+
+**Composition** (ADR 0006). Each owner module exports `commands`: plain definitions (name, synopsis, purpose,
+`humanOnly`, args, positional count, key and session requirements, handler). `cli.ts` only composes them: it parses
+with the definition's own args, enforces human-only once, syncs the session the definition asks for and prints the
+envelope; `--help` is generated from the definitions. `review` and `land` also export `gates` (keyed by stage),
+`approvals` and `approveArgs`, which `stages` composes into `advance`, `approve`, `next` and `status`; `land` exports
+`doctorChecks` (handed to `setup`) and `beforeCommands` (guards run before session sync); `tracker/github` exports
+`adapters`. Adding a command, gate, approval rule, doctor check or adapter edits only its owner, never `cli.ts`,
+`contracts.ts` or another owner's table. Ownership: M3 `review.ts`, `host.ts`, `setup.ts`; M4 `land.ts`,
+`tracker/github.ts`; M5 `env.ts` and the handoff routing in `claim.ts`.
 
 **Dependency direction** (a module imports only lower layers; enforced by `layers.test.ts` reading imports):
 
 ```
 L0  proc, contracts                 (contracts is pure: no I/O)
-L1  git → proc;  config → git
-L2  session → git, config, contracts;  tracker/* → git, proc, config, contracts
+L1  git → proc, contracts;  config → git, contracts
+L2  session → git, config, contracts, proc;  tracker/* → git, proc, config, contracts
 L3  claim → session, tracker, config, git, proc;  proof → session, config, proc, git;  review → session, contracts;  env → config, git, proc
-L4  stages → claim, proof, review, tracker, contracts
-L5  land → stages, claim, proof, tracker;  status → session, tracker, stages;  host → config, contracts, git, proc;  setup → config, git, host, tracker
-L6  cli → anything (runs commands hooks ask for)
+L4  stages → proof, session, tracker, config, git, proc, contracts
+L5  land → stages, claim, proof, tracker;  status → stages, session, tracker, config;  host → config, contracts, git, proc;  setup → config, git, host, tracker
+L6  cli → every owner (composition only)
 ```
 
 ## 12. Build plan

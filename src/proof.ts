@@ -3,10 +3,10 @@ import { createWriteStream } from 'node:fs';
 import { finished } from 'node:stream/promises';
 import { join } from 'node:path';
 import { inScope, product, requireThat, Refusal, type Command } from './contracts.js';
-import { template, type Config } from './config.js';
+import { command, template, type Config } from './config.js';
 import type { Git } from './git.js';
 import { proc } from './proc.js';
-import { now, writeSession, type Document, type Session } from './session.js';
+import { machine, now, writeSession, type Document, type Session } from './session.js';
 
 async function selected(git: Git, config: Config, doc: Document) {
   const paths = (await git.diff(doc.meta.base.sha)).filter((p) => !p.startsWith('.adlc/'));
@@ -80,17 +80,14 @@ async function runProof(git: Git, config: Config, doc: Document, requested: stri
   const head = (await git.tip('HEAD'))!,
     clean = await git.clean(),
     rows: Session['proof'] = {};
-  const machine = (await git.run(['config', '--get', 'adlc.machine'])).stdout.trim() || 'local';
+  const host = (await machine(git)) || 'local';
   for (const name of names) {
     const check = config.verify.checks[name]!,
       began = Date.now();
     let ready = true;
     if (check.env === 'ready' && config.env.hooks.ready.length)
       ready = (await proc(config.env.hooks.ready as [string, ...string[]], { cwd })).code === 0;
-    const argv = check.run.map((a) => template(a, key, git.root, s.base.sha)) as [
-      string,
-      ...string[],
-    ];
+    const argv = command(check.run, key, git.root, s.base.sha);
     const dir = join(git.common, 'adlc', 'logs', key);
     await mkdir(dir, { recursive: true });
     const log = createWriteStream(join(dir, `${name}.log`));
@@ -120,7 +117,7 @@ async function runProof(git: Git, config: Config, doc: Document, requested: stri
       exit,
       sha: head,
       ms: Date.now() - began,
-      machine,
+      machine: host,
       platform: process.platform,
       epoch: s.claim.epoch,
       at: now(),

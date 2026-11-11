@@ -3,31 +3,20 @@ import { open, mkdir, access, stat } from 'node:fs/promises';
 import { constants } from 'node:fs';
 import { dirname, delimiter, resolve } from 'node:path';
 
+type Options = {
+  cwd?: string;
+  env?: NodeJS.ProcessEnv;
+  timeoutMs?: number;
+  tailChars?: number;
+  onOutput?: (chunk: string) => void;
+  input?: string;
+};
+type Result = { code: number | null; stdout: string; stderr: string; timedOut: boolean };
 export function proc(
   argv: [string, ...string[]],
-  {
-    cwd,
-    env,
-    timeoutMs = 600_000,
-    tailChars = 65_536,
-    onOutput,
-    input,
-  }: {
-    cwd?: string;
-    env?: NodeJS.ProcessEnv;
-    timeoutMs?: number;
-    tailChars?: number;
-    onOutput?: (chunk: string) => void;
-    input?: string;
-  } = {},
-): Promise<{
-  code: number | null;
-  signal: NodeJS.Signals | null;
-  stdout: string;
-  stderr: string;
-  timedOut: boolean;
-}> {
-  return new Promise((resolve, reject) => {
+  { cwd, env, timeoutMs = 600_000, tailChars = 65_536, onOutput, input }: Options = {},
+) {
+  return new Promise<Result>((resolve, reject) => {
     const child = spawn(argv[0], argv.slice(1), {
       cwd,
       env: { ...process.env, ...env },
@@ -36,14 +25,12 @@ export function proc(
       stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'],
     });
     if (input !== undefined) child.stdin!.end(input);
-    let stdout = '';
-    let stderr = '';
+    const tail = { stdout: '', stderr: '' };
     let timedOut = false;
     for (const stream of ['stdout', 'stderr'] as const)
       child[stream]!.setEncoding('utf8').on('data', (chunk: string) => {
         onOutput?.(chunk);
-        if (stream === 'stdout') stdout = (stdout + chunk).slice(-tailChars);
-        else stderr = (stderr + chunk).slice(-tailChars);
+        tail[stream] = (tail[stream] + chunk).slice(-tailChars);
       });
     const timer = setTimeout(() => {
       timedOut = true;
@@ -64,9 +51,9 @@ export function proc(
       clearTimeout(timer);
       reject(error);
     });
-    child.on('close', (code, signal) => {
+    child.on('close', (code) => {
       clearTimeout(timer);
-      resolve({ code, signal, stdout, stderr, timedOut });
+      resolve({ code, ...tail, timedOut });
     });
   });
 }
@@ -88,6 +75,12 @@ proc.available = async (binary: string, cwd: string) => {
         return true;
     }
   return false;
+};
+/** This process's whole standard input (`--input -`, `--body -`). */
+proc.stdin = async () => {
+  let text = '';
+  for await (const chunk of process.stdin) text += chunk;
+  return text;
 };
 proc.spawnDetached = async (argv: [string, ...string[]], cwd: string, log: string) => {
   await mkdir(dirname(log), { recursive: true });

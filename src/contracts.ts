@@ -11,6 +11,7 @@ export const stages = [
   'verify',
   'land',
 ] as const;
+export type Stage = (typeof stages)[number];
 export const keySchema = z.string().regex(/^t-[1-9]\d*$/);
 export const kindSchema = z.enum(['change', 'evidence']);
 export const answerReasons = ['reserved', 'irreversible', 'credentials', 'external', 'stuck'];
@@ -148,21 +149,20 @@ export function cite(value: string) {
     ? { path: m[1]!, line: Number(m[2]) }
     : null;
 }
+/** Repository-relative globs that each name a literal segment, so none covers the root. */
+export const literalGlobs = (globs: string[]) =>
+  globs.every(
+    (g) =>
+      !g.startsWith('/') &&
+      !g.includes('\\') &&
+      !g.split('/').includes('..') &&
+      g.split('/').some((s) => /^[a-zA-Z0-9_.-]+$/.test(s) && s !== '.'),
+  );
 export function scope(globs: string[]) {
-  if (
-    !globs.length ||
-    globs.some(
-      (g) =>
-        g.startsWith('/') ||
-        g.includes('\\') ||
-        g.split('/').includes('..') ||
-        !g.split('/').some((s) => /^[a-zA-Z0-9_.-]+$/.test(s) && s !== '.'),
-    )
-  )
+  if (!globs.length || !literalGlobs(globs))
     throw new Error('Scope needs globs with a literal segment');
   return globs;
 }
-const verification = (body: string) => section(body.replaceAll('\r\n', '\n'), 'Verification');
 const ticketSections = ['Problem', 'Outcome', 'Out of scope', 'Verification'];
 export const ticketSkeleton = ticketSections.map((n) => `## ${n}\n\n`).join('');
 export function ticketBody(text: string) {
@@ -255,7 +255,10 @@ export function admission(
   ticket: { key: string; parent: string | null; files: string[]; labels: string[] },
   live: { meta: { key: string; scope: string[] } }[],
   tickets: Map<string, { parent: string | null; files: string[]; labels: string[] }>,
+  scope: string[] = [],
 ) {
+  // Once planned, a session's scope replaces its ticket's likely files (DESIGN §3 Admission).
+  const mine = scope.length ? scope : ticket.files;
   const ancestors = new Set<string>();
   let parent = ticket.parent;
   while (parent && !ancestors.has(parent)) {
@@ -267,14 +270,12 @@ export function admission(
     const other = tickets.get(meta.key),
       files = meta.scope.length ? meta.scope : (other?.files ?? []);
     return (
-      !ticket.files.length ||
+      !mine.length ||
       !files.length ||
       ticket.labels.includes('solo') ||
       other?.labels.includes('solo') ||
-      overlaps(ticket.files, files) ||
-      Object.values(config.risk).some(
-        (r) => overlaps(ticket.files, r.paths) && overlaps(files, r.paths),
-      )
+      overlaps(mine, files) ||
+      Object.values(config.risk).some((r) => overlaps(mine, r.paths) && overlaps(files, r.paths))
     );
   })?.meta.key;
 }
@@ -287,7 +288,7 @@ export function readiness(t: {
 }) {
   return [
     ...(!t.size || t.status !== 'open' ? ['missing size or ticket not open'] : []),
-    ...(!verification(t.body) ? ['missing Verification'] : []),
+    ...(!section(t.body.replaceAll('\r\n', '\n'), 'Verification') ? ['missing Verification'] : []),
     ...(t.labels.includes('needs-review') ? ['needs-review'] : []),
   ];
 }

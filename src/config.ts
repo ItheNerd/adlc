@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { parse } from 'yaml';
 import { basename, resolve } from 'node:path';
 import type { Git } from './git.js';
-import { Refusal, requireThat, scope } from './contracts.js';
+import { Refusal, requireThat, literalGlobs, type Stage } from './contracts.js';
 
 const strings = z.array(z.string());
 const argv = z.array(z.string().min(1));
@@ -97,39 +97,29 @@ export const configSchema = configObject.catchall(z.unknown()).superRefine((c, c
   for (const key of Object.keys(c))
     if (!Object.hasOwn(configObject.shape, key) && !key.startsWith('x-'))
       bad(`Unknown key: ${key}`);
-  try {
-    if (c.protect.paths.length) scope(c.protect.paths);
-  } catch {
-    bad('Protected paths need a literal segment');
-  }
+  if (!literalGlobs(c.protect.paths)) bad('Protected paths need a literal segment');
   for (const names of Object.values(c.verify.profiles))
     if (names.some((n) => !c.verify.checks[n])) bad('Profile names unknown check');
   if (c.verify.fallback && !c.verify.profiles[c.verify.fallback]) bad('Unknown fallback');
   if (c.verify.rules.some((r) => !c.verify.profiles[r.profile])) bad('Rule names unknown profile');
+  const templates = ['key', 'repo', 'base'];
+  const unknownTemplate = (values: string[], known: string[]) =>
+    values.some((v) => [...v.matchAll(/\{([A-Za-z_]\w*)\}/g)].some((m) => !known.includes(m[1]!)));
+  const templated = [
+    c.plan.tasks,
+    c.env.root,
+    ...c.plan.validate,
+    ...c.concurrency.gate,
+    ...Object.values(c.env.hooks).flat(),
+    ...c.land.archive,
+    ...Object.values(c.machines).flatMap((m) => m.agent ?? []),
+    ...Object.values(c.verify.checks).flatMap((check) => check.run),
+  ];
+  if (unknownTemplate(templated, templates)) bad('Unknown template');
   if (
-    [
-      c.plan.tasks,
-      c.env.root,
-      ...c.plan.validate,
-      ...c.concurrency.gate,
-      ...Object.values(c.env.hooks).flat(),
-      ...c.land.archive,
-      ...Object.values(c.machines).flatMap((m) => m.agent ?? []),
-      ...Object.values(c.verify.checks).flatMap((check) => check.run),
-    ].some((value) =>
-      [...value.matchAll(/\{([A-Za-z_]\w*)\}/g)].some(
-        (m) => !['key', 'repo', 'base'].includes(m[1]!),
-      ),
-    )
-  )
-    bad('Unknown template');
-  if (
-    c.verify.on_edit.some((r) =>
-      r.run.some((a) =>
-        [...a.matchAll(/\{([A-Za-z_]\w*)\}/g)].some(
-          (m) => !['key', 'repo', 'base', 'file'].includes(m[1]!),
-        ),
-      ),
+    unknownTemplate(
+      c.verify.on_edit.flatMap((r) => r.run),
+      [...templates, 'file'],
     )
   )
     bad('Unknown on_edit template');
@@ -147,6 +137,10 @@ export function template(value: string, key: string, root: string, base = '') {
     /\{(key|repo|base)\}/g,
     (_, name: string) => ({ key, repo: basename(root), base })[name]!,
   );
+}
+/** A configured argv with its templates filled; callers check it is non-empty before spawning. */
+export function command(argv: string[], key: string, root: string, base = '') {
+  return argv.map((a) => template(a, key, root, base)) as [string, ...string[]];
 }
 export async function loadConfig(git: Git, version: string, packageName: string) {
   const stale = !(await git.fetch());
@@ -167,8 +161,7 @@ export async function loadConfig(git: Git, version: string, packageName: string)
       `Requires adlc ${required}`,
       `npm i -g ${packageName}@${required}`,
     );
-  const config = configSchema.parse(raw);
-  return { config, stale };
+  return { config: configSchema.parse(raw), stale };
 }
 export function worktreePath(config: Config, key: string, root: string) {
   const path = resolve(root, template(config.env.root, key, root));
@@ -182,8 +175,6 @@ export function worktreePath(config: Config, key: string, root: string) {
   return path;
 }
 
-export function slotFor(
-  stage: 'office-hours' | 'gather' | 'grill' | 'plan' | 'build' | 'verify' | 'land',
-) {
-  return stage === 'verify' || stage === 'land' ? 'review' : stage;
-}
+/** The slot whose skill judges a stage: verify and land are both the review slot's. */
+export const slotFor = (stage: Stage) =>
+  stage === 'verify' || stage === 'land' ? 'review' : stage;
