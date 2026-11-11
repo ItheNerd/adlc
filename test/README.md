@@ -1,0 +1,169 @@
+# Test infrastructure
+
+E2E tests spawn the built CLI against temp repos with a local bare `origin`. External tools are
+PATH stubs that record every call and answer from a per-test scenario. No network.
+
+| File                                 | Gives you                                                               |
+| ------------------------------------ | ----------------------------------------------------------------------- |
+| `helpers/machine.ts`                 | `world()`: one bare origin, N clones ("machines"), stubs on PATH, `run` |
+| `helpers/stubs.ts`                   | `installStubs`, `exec`, `pathWithout`, `launcher`, types `Rule`, `Call` |
+| `helpers/net.ts`                     | `occupy` / `isFree` (ports), `readEnvFile`, `clock` (fake time)         |
+| `stubs/{gh,openspec,ssh,claude}.mjs` | the stub implementations; `core.mjs` is the shared engine               |
+| `stubs/wrap.mjs`, `stubs/clock.mjs`  | pass-through wrapper for a real tool (git); `Date` preload              |
+| `infra.*.test.ts`                    | self-tests for all of the above; read them for more examples            |
+
+`helpers/repo.ts` is the older single-clone helper used by the M1 tests.
+
+## A world
+
+```ts
+import { world } from './helpers/machine.js';
+
+test.concurrent('race.two-takers', async () => {
+  const w = await world({ machines: ['a', 'b'] });
+  const [a, b] = w.machines;
+  const r = await a!.run(['take', 't-1']); // { code, stdout, stderr, json, killed }
+  expect(r.json.ok).toBe(true);
+});
+```
+
+- Each machine is `<w.dir>/<name>`, a clone of `w.bare` with `user.*`, `adlc.machine=<name>` and
+  `adlc.id=<name>/000N`. `adlc.yaml` on `main` is this repo's, with `verify` built from `checks`
+  and `machines.<name> = { labels: [name], ssh: name, path }`; the `config` callback edits it
+  before the first commit. Worktrees land in `<w.dir>/<name>.wt/<key>` (the default `env.root`).
+- `m.run(args, { at, env, json, input })` runs the CLI with `ADLC_AGENT=0`, the stub bin first on
+  PATH, and `--json` appended unless `json: false`. `json` is the parsed envelope or `null`.
+  `input` feeds stdin (hook payloads). `m.git`, `m.commit`, `m.exec(argv)` run on the same env.
+- Every git process in a world reads `<w.dir>/gitconfig` instead of your global config
+  (`GIT_CONFIG_GLOBAL`): no fsmonitor daemons, no CRLF conversion, no personal hooks or signing.
+- `w.stubs` is shared by all machines: one GitHub, one ssh network, one call log.
+- The CLI is built once per test file into a temp directory. Set `ADLC_TEST_CLI` to reuse a
+  built `cli.js`; `ADLC_TEST_TMPDIR` moves all temp directories.
+
+## Scenarios
+
+`w.stubs.script(tool, scenario)` writes `<stubs>/<tool>.json`. `rules` come first: the first rule
+whose `match` is a prefix of argv (`*` = any one argument) and that still has hits left answers.
+With no rule, the tool's built-in answers; with neither, the stub exits 97 and says so.
+
+```ts
+type Rule = {
+  match: string[];
+  times?: number; // retire after N hits
+  stdout?: string;
+  stderr?: string;
+  code?: number;
+  builtin?: boolean; // built-in answers too; `code` still overrides
+  set?: Record<string, unknown>; // after answering: dotted paths into the tool's state
+  hang?: string; // kill point, see below
+};
+```
+
+`w.stubs.calls(tool?)` returns `{ tool, argv, cwd, env, stdin, pid, at }[]`, oldest first; `env`
+holds the `ADLC_*`, `GH_*`, `GIT_*`, `COMPOSE_*` and `CLAUDE_*` variables. `waitForCall(fn)` polls
+for a call from a detached process. `read(tool)` returns the tool's current state.
+
+### gh
+
+State lives in `gh.json`: `repo`, `defaultBranch`, `origin` (the bare repo; `world` sets it),
+`protection`, `checks`, `prs`, `issues`, `api`. Built-ins: `pr create|view|list|checks|merge|close`,
+`issue create|list|view|edit|close|reopen`, `api <path>` (GET), `repo view`, `auth status`.
+
+```ts
+await w.stubs.script('gh', {
+  origin: w.bare.replaceAll('\\', '/'),
+  protection: { required_status_checks: { strict: true, contexts: ['ci'] } },
+  checks: [{ name: 'ci', bucket: 'pending' }], // pending | pass | fail; required: false to exclude
+  // First `pr checks` reads "pending" (exit 8), then CI turns green.
+  rules: [{ match: ['pr', 'checks'], times: 1, builtin: true, set: { 'checks.0.bucket': 'pass' } }],
+});
+expect((await a!.run(['land', 't-1'])).code).toBe(3); // land.ci-pending-exit-3
+expect((await w.stubs.calls('gh')).map((c) => c.argv.slice(0, 2))).toContainEqual(['pr', 'create']);
+// The human merges: run the stub yourself. It squashes into origin's main for real.
+await a!.exec(['gh', 'pr', 'merge', '1', '--squash', '--match-head-commit', head]);
+```
+
+- An open PR's `headRefOid` is read live from `origin`, so a later push moves it and
+  `--match-head-commit <old sha>` is refused (exit 1, "Head branch was modified").
+- `pr checks --required` exits 0 / 1 (failed) / 8 (pending) like gh; with `--json` it exits 0.
+- `gh api repos/{owner}/{repo}/branches/<b>[/protection[/required_status_checks]]` derives from
+  `protection` (unset: `protected: false`, `/protection` is a 404 with exit 1). Any other path is
+  served from `api: { '<path>': <json> }`. For "unreadable", script a rule with `code: 1`.
+- `issue list` defaults to open, newest first, 30 rows, as gh does. `--search` is a substring match.
+- `--jq` is refused on purpose: parse the JSON. Writes through `gh api -X …` need a rule.
+
+### openspec
+
+`validate <change> [--strict] [--json]` and `archive <change> --yes` act on `openspec/changes/` in
+cwd, with the JSON shape recorded in ADR 0001.
+
+```ts
+config: (c) => {
+  c.plan.validate = ['openspec', 'validate', '{key}', '--strict', '--json'];
+};
+await w.stubs.script('openspec', { invalid: { 't-1': 'must include at least one scenario' } });
+```
+
+### ssh
+
+`ssh [opts] <host> [--] <command>` runs the command with a POSIX `sh` inside that host's clone.
+`world` registers every machine as a host under its name, with that machine's env; the caller's
+`ADLC_*` variables are not forwarded. Rules match `[host, command]`.
+
+```ts
+const w = await world({
+  machines: ['laptop', 'box'],
+  config: (c) => {
+    c.machines.box.agent = ['claude', '-p', 'adlc next'];
+  },
+});
+await laptop!.run(['handoff', 't-1', '-m', 'final test on box', '--to', 'box']);
+const agent = await w.stubs.waitForCall((c) => c.tool === 'claude'); // detached: poll for it
+expect(agent.cwd).toContain('box.wt');
+```
+
+`adlc` itself is on the stub PATH, so the remote `adlc take` runs the same build.
+
+### claude
+
+Records the launch and exits 0 (`--version` prints one). Use rules for anything else:
+`{ match: ['-p'], code: 1, stderr: 'usage limit reached\n' }`.
+
+## Kill points
+
+A rule with `hang: '<name>'` makes the stub signal and block; `runUntil` then kills the whole
+process tree with SIGKILL (`taskkill /T /F` on Windows).
+
+```ts
+const w = await world({ wrap: ['git'] }); // route the CLI's git through stubs/wrap.mjs
+await w.stubs.script('git', { rules: [{ match: ['push'], times: 1, hang: 'before-push' }] });
+const r = await a!.runUntil('before-push', ['advance', 't-1']); // crash.commit-then-kill-before-push
+expect(r.killed).toBe(true);
+```
+
+`{ match: ['push'], times: 1, builtin: true, code: 1 }` runs the real push and then reports
+failure (lost acknowledgement). Kill points exist only where the CLI spawns something on PATH.
+A crash between two in-process steps needs a seam in `src/` that does not exist yet.
+
+## Missing tools, ports, time
+
+```ts
+const env = { [pathKey]: await pathWithout(w.dir, ['gh']) }; // gh absent, git/node/sh kept
+expect((await a!.run(['land', 't-1'], { env })).code).toBe(7); // land.requires-gh
+
+const first = await readEnvFile(join(worktree, '.adlc.env'));
+const held = await occupy(Number(first.ADLC_PORT_BASE)); // env.port-bind-collision-next-block
+await held.close();
+
+await a!.run(['next', 't-1'], { env: clock('2026-01-01T00:00:00Z') }); // CLI and its node children
+```
+
+## Limits
+
+- On Windows the stubs are `.cmd` shims: an argument containing a newline is cut at the newline.
+  Pass multi-line text through a file or stdin (`--body-file`), which the gh stub reads.
+- The ssh stub needs a POSIX `sh` (Git for Windows ships one). Real ssh options are parsed, not
+  honoured.
+- `gh pr merge` does not enforce branch protection or checks; the CLI reads those itself.
+  `--rebase` is recorded as one commit on the base.
+- Stubs read stdin to the end, so spawn them with stdin closed or ignored, as `proc` does.
