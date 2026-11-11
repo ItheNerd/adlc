@@ -1,6 +1,4 @@
-import { cp, mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
-import { existsSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { parse, stringify } from 'yaml';
 import {
@@ -13,31 +11,13 @@ import {
   type Result,
   type Stubs,
 } from './stubs.js';
+import { packedCli, scratch } from './cli.js';
 
 const root = resolve(import.meta.dirname, '../..');
-export const scratch = process.env.ADLC_TEST_TMPDIR ?? tmpdir();
+export { scratch };
 
-let built: Promise<string> | undefined;
-/**
- * Path of the CLI under test, built once per test file into a temp directory (never the shared
- * `dist/`, so it cannot race another file's build). `ADLC_TEST_CLI` names a prebuilt cli.js.
- */
-export function cli() {
-  return (built ??= (async () => {
-    if (process.env.ADLC_TEST_CLI) return resolve(process.env.ADLC_TEST_CLI);
-    await mkdir(scratch, { recursive: true });
-    const out = await mkdtemp(join(scratch, 'cli-'));
-    const r = await exec(['npm', 'exec', '--', 'vp', 'pack', '--out-dir', join(out, 'dist')], {
-      cwd: root,
-    });
-    if (r.code !== 0) throw new Error(r.stdout + r.stderr);
-    // The CLI reads its prose relative to dist/, as in the published package.
-    for (const dir of ['cards', 'skills', 'templates'])
-      if (existsSync(join(root, dir)))
-        await cp(join(root, dir), join(out, dir), { recursive: true });
-    return join(out, 'dist/cli.js');
-  })());
-}
+/** Path of the CLI under test: packed and installed once per run (see ./cli.ts). */
+export const cli = packedCli;
 
 export type RunOptions = {
   /** Working directory; default the machine's clone. */

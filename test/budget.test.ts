@@ -26,22 +26,32 @@ test('budget.prose: at most 900 non-blank shipped agent prose lines', () => {
   expect(lines(paths)).toBeLessThanOrEqual(900);
 });
 
-test.each(
-  Object.entries({
-    proc: 70,
-    contracts: 290,
-    git: 240,
-    config: 190,
-    session: 210,
-    claim: 220,
-    proof: 190,
-    stages: 520,
-    status: 170,
-    cli: 190,
-    'tracker/markdown': 300,
-  }),
-)('budget.module: %s', (name, cap) => {
-  expect(lines([`src/${name}.ts`])).toBeLessThanOrEqual(cap);
+// DESIGN §11 is the one home of the module budgets: | `name.ts` | purpose | lines |.
+// A row like `tracker/{index,markdown,github}.ts` caps those files together.
+const caps = readFileSync('docs/design/DESIGN.md', 'utf8')
+  .split(/\r?\n/)
+  .flatMap((row) => {
+    const [, name, cap] = row.match(/^\| `([^`]+\.ts)` \|.*\| (\d+) \|$/) ?? [];
+    if (!name) return [];
+    const [, dir, names] = name.match(/^(.*)\{(.+)\}\.ts$/) ?? [];
+    const files = names ? names.split(',').map((n) => `src/${dir}${n}.ts`) : [`src/${name}`];
+    return [{ name, files, cap: Number(cap) }];
+  });
+test('budget.module: every src file has a cap in DESIGN §11', () => {
+  expect(caps.length).toBeGreaterThanOrEqual(16);
+  const capped = new Set(caps.flatMap((row) => row.files));
+  expect(
+    globSync('src/**/*')
+      .map((file) => file.replaceAll('\\', '/'))
+      .filter((file) => /\.[cm]?[jt]sx?$/.test(file) && !capped.has(file)),
+  ).toEqual([]);
+});
+test.each(caps)('budget.module: $name at most $cap', ({ files, cap }) => {
+  expect(lines(files.filter(existsSync))).toBeLessThanOrEqual(cap);
+});
+test('budget.docs: AGENTS.md at most 25 lines, CONTRIBUTING.md at most 80', () => {
+  expect(lines(['AGENTS.md'])).toBeLessThanOrEqual(25);
+  expect(lines(['CONTRIBUTING.md'])).toBeLessThanOrEqual(80);
 });
 test('budget.cards-and-skill', () => {
   expect(lines(['skills/adlc/SKILL.md'])).toBeLessThanOrEqual(100);

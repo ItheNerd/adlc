@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { stringify } from 'yaml';
 import { expect, test } from 'vite-plus/test';
 import { repo, started, toStage, built, briefText } from './helpers/repo.js';
+import { strict } from './helpers/strict.js';
 
 test.concurrent('loop.xs-to-build', async () => {
   const r = await repo(),
@@ -52,6 +53,12 @@ test.concurrent.each([
   const [id, cmd] = expected[name as keyof typeof expected];
   if (id) expect(result.problems[0].id).toBe(id);
   expect(result.next.cmd).toBe(cmd);
+  // O1, N1. The usage and human rows are pending: docs/reviews/guardrail-violations.md.
+  if (strict || !['usage', 'human'].includes(name)) {
+    expect(result.next.cmd).not.toBe('adlc --help');
+    expect(result.next.cmd).not.toMatch(/<[a-z-]+>/);
+    for (const problem of result.problems) expect(problem.id).toMatch(/^[a-z-]+\.[a-z-]+$/);
+  }
   if (name === 'conflict' || name === 'policy')
     expect((await r.run(['next', 't-1'], at)).ok).toBe(true);
 });

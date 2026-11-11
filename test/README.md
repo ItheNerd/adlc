@@ -12,7 +12,24 @@ PATH stubs that record every call and answer from a per-test scenario. No networ
 | `stubs/wrap.mjs`, `stubs/clock.mjs`  | pass-through wrapper for a real tool (git); `Date` preload              |
 | `infra.*.test.ts`                    | self-tests for all of the above; read them for more examples            |
 
-`helpers/repo.ts` is the older single-clone helper used by the M1 tests.
+`helpers/repo.ts` is the single-clone helper used by the M1 tests; `helpers/cli.ts` builds what
+a run shares; `helpers/global.ts` owns the run's scratch directory.
+
+## What a run shares
+
+- One scratch directory per run (`ADLC_TEST_TMPDIR`, removed at the end; `ADLC_TEST_KEEP=1`
+  keeps it). Every temp repo, world and stub directory lives in it, so files run in parallel.
+- One CLI: built, packed and installed from the tarball on first use (`packedCli()`), then
+  reused by every file and worker. `ADLC_TEST_CLI` names a prebuilt `cli.js` instead.
+- Snapshots (`repo.ts`): the default `repo()` and ticket t-1 at each stage (`started`, `gather`,
+  `grill`, `plan`, `build`) are produced once, by the real CLI, then copied per test.
+  `started(r)` and `toStage(r, stage)` copy a snapshot when `r` is an untouched default repo;
+  after any `r.run`/`r.git`/`r.commit`, or with custom `checks`, they run every CLI step. A
+  snapshot repo has `origin/HEAD` set, as after `git clone`; a custom-`checks` repo and every
+  `world()` do not, so both ways of finding the default branch stay covered.
+- `once(name, build)` in `cli.ts` is the primitive: one build per run across workers.
+- The run fails at teardown if any temp repo started a `git fsmonitor--daemon`: spawn git with
+  the inherited env (`test.env` in `vite.config.ts` turns fsmonitor off), never a stripped one.
 
 ## A world
 
@@ -37,8 +54,8 @@ test.concurrent('race.two-takers', async () => {
 - Every git process in a world reads `<w.dir>/gitconfig` instead of your global config
   (`GIT_CONFIG_GLOBAL`): no fsmonitor daemons, no CRLF conversion, no personal hooks or signing.
 - `w.stubs` is shared by all machines: one GitHub, one ssh network, one call log.
-- The CLI is built once per test file into a temp directory. Set `ADLC_TEST_CLI` to reuse a
-  built `cli.js`; `ADLC_TEST_TMPDIR` moves all temp directories.
+- The CLI is the run's one packed build (above); `ADLC_TEST_TMPDIR` names the parent of the
+  run's scratch directory.
 
 ## Scenarios
 

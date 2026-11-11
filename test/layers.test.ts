@@ -67,6 +67,9 @@ function violations(file: string, source: string): string[] {
     if (specifier && ts.isStringLiteralLike(specifier)) {
       const name = specifier.text;
       if (!name.startsWith('.')) {
+        // Every process goes through proc (argv, no shell, tree kill): CODING_STANDARDS W1.
+        if (module !== 'proc' && /^(node:)?child_process$|^cross-spawn$/.test(name))
+          errors.push(`${file}: spawns outside src/proc.ts (${name})`);
         if (module === 'contracts' && ioModules.has(name.replace(/^node:/, '').split('/')[0]!))
           errors.push(`${file}: impure import ${name}`);
         if (name.startsWith('#') || name.startsWith('/') || name.startsWith('src/'))
@@ -113,6 +116,11 @@ test.each([
   ['src/contracts.ts', "import path from 'node:path'", true],
   ['src/contracts.ts', "import './proc.js'", false],
   ['src/cli.ts', 'import(variable)', false],
+  ['src/proc.ts', "import spawn from 'cross-spawn'", true],
+  ['src/proc.ts', "import { spawn } from 'node:child_process'", true],
+  ['src/git.ts', "import { execFile } from 'node:child_process'", false],
+  ['src/env.ts', "import spawn from 'cross-spawn'", false],
+  ['src/cli.ts', "require('child_process')", false],
   ['src/new.ts', '', false],
 ])('layer guard: %s %s', (file, source, allowed) => {
   expect(violations(file, source).length === 0).toBe(allowed);
