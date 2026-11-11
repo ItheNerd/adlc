@@ -1,0 +1,13 @@
+{
+  "duplicate": "Each existing ID needs exactly one action",
+  "id": "Only prior open IDs may be addressed",
+  "omitted": "Repeat, close or withdraw every open ID",
+  "impact": "Blocker/major needs impact; every finding needs a title",
+  "cite": "Finding cite must resolve",
+  "unchanged": "Cited path has not changed",
+  "withdraw": "Withdrawal needs why and a resolving path:line cite",
+  "ui": "Each UI AC needs a distinct screenshot under this session evidence directory",
+  "ac": "Unknown acceptance criterion",
+  "stage": "Use --stage plan or code",
+  "example": "findings: [{sev: major, axis: spec, title: Incorrect result, cite: \"src/app.ts:1\", impact: Wrong output}]\nclosed: []\nwithdrawn: []\nac_confirmed: [{ac: AC1, cite: \"src/app.ts:1\"}]"
+}

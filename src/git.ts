@@ -187,7 +187,7 @@ export class Git {
     );
   }
 }
-export async function repository(cwd: string) {
+export async function repository(cwd: string, empty = false) {
   const location = await proc(
     [
       'git',
@@ -214,6 +214,8 @@ export async function repository(cwd: string) {
     const remote = await proc(['git', 'ls-remote', '--symref', 'origin', 'HEAD'], { cwd });
     branch = remote.stdout.match(/ref: refs\/heads\/(\S+)\s+HEAD/)?.[1] ?? '';
   }
+  if (!branch && empty)
+    branch = (await proc(['git', 'branch', '--show-current'], { cwd })).stdout.trim();
   requireThat(
     branch,
     'git.default',

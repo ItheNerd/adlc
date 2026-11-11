@@ -1,3 +1,4 @@
+import platforms from '../templates/platforms.json' with { type: 'json' };
 import { mkdir, readFile } from 'node:fs/promises';
 import { createWriteStream } from 'node:fs';
 import { finished } from 'node:stream/promises';
@@ -7,9 +8,9 @@ import { inScope, product, requireThat, Refusal, type Command } from './contract
 import { command, template, type Config } from './config.js';
 import type { Git } from './git.js';
 import { proc } from './proc.js';
-import { machine, now, writeSession, type Document, type Session } from './session.js';
+import * as session from './session.js';
 
-export async function taskFile(git: Git, config: Config, doc: Document) {
+export async function taskFile(git: Git, config: Config, doc: session.Document) {
   const s = doc.meta,
     path = template(config.plan.tasks, s.key, git.root),
     ref = s.stage === 'land' ? (s.gates.verify?.sha ?? 'HEAD') : 'HEAD',
@@ -25,7 +26,7 @@ export async function taskFile(git: Git, config: Config, doc: Document) {
   return { path, text };
 }
 
-async function selected(git: Git, config: Config, doc: Document) {
+async function selected(git: Git, config: Config, doc: session.Document) {
   const paths = (await git.diff(doc.meta.base.sha)).filter((p) => !p.startsWith('.adlc/'));
   const profiles = new Set(
     paths
@@ -47,7 +48,7 @@ async function selected(git: Git, config: Config, doc: Document) {
 export async function fresh(
   git: Git,
   config: Config,
-  row: Session['proof'][string] | undefined,
+  row: session.Session['proof'][string] | undefined,
   check: string,
 ) {
   if (
@@ -58,18 +59,12 @@ export async function fresh(
   )
     return false;
   const labels = config.machines[row.machine]?.labels ?? [];
-  const aliases: Record<string, string> = {
-    windows: 'win32',
-    win32: 'win32',
-    macos: 'darwin',
-    darwin: 'darwin',
-    linux: 'linux',
-  };
-  return config.verify.checks[check]!.machines.every(
-    (l) => labels.includes(l) && (!aliases[l] || aliases[l] === row.platform),
-  );
+  return config.verify.checks[check]!.machines.every((l) => {
+    const os = platforms[l as keyof typeof platforms];
+    return labels.includes(l) && (!os || os === row.platform);
+  });
 }
-async function runProof(git: Git, config: Config, doc: Document, requested: string[]) {
+async function runProof(git: Git, config: Config, doc: session.Document, requested: string[]) {
   const s = doc.meta,
     key = s.key,
     names = requested.length ? [...new Set(requested)] : await selected(git, config, doc);
@@ -95,8 +90,8 @@ async function runProof(git: Git, config: Config, doc: Document, requested: stri
   );
   const head = (await git.tip('HEAD'))!,
     clean = await git.clean(),
-    rows: Session['proof'] = {};
-  const host = (await machine(git)) || 'local';
+    rows: session.Session['proof'] = {};
+  const host = (await session.machine(git)) || 'local';
   for (const name of names) {
     const check = config.verify.checks[name]!,
       began = Date.now();
@@ -138,7 +133,7 @@ async function runProof(git: Git, config: Config, doc: Document, requested: stri
       machine: host,
       platform: process.platform,
       epoch: s.claim.epoch,
-      at: now(),
+      at: session.now(),
     };
   }
   const cleanAfter = await git.clean();
@@ -153,10 +148,14 @@ async function runProof(git: Git, config: Config, doc: Document, requested: stri
         s.rounds.red = {};
       } else {
         s.state = 'awaiting-human';
-        s.wait = { reason: 'stuck', q: ['Escalation exhausted; provide guidance'], at: now() };
+        s.wait = {
+          reason: 'stuck',
+          q: ['Escalation exhausted; provide guidance'],
+          at: session.now(),
+        };
       }
     }
-    await writeSession(git, doc, true);
+    await session.writeSession(git, doc, true);
   }
   const failed = Object.values(rows).some((r) => r.exit !== 0);
   const rerun = `adlc proof ${key} ${names.join(' ')}`;
@@ -176,7 +175,7 @@ async function runProof(git: Git, config: Config, doc: Document, requested: stri
   return { rows, diagnostic, failed, next };
 }
 
-export const commands: Command<Git, Config, Document>[] = [
+export const commands: Command<Git, Config, session.Document>[] = [
   {
     name: 'proof',
     synopsis: 'key [check...]',
@@ -185,13 +184,7 @@ export const commands: Command<Git, Config, Document>[] = [
     session: 'holder',
     positionals: 'many',
     async run({ git, config, doc, rest }) {
-      requireThat(
-        !doc.meta.wait,
-        'proof.wait',
-        'Resolve the human stop',
-        `adlc approve ${doc.meta.key} -m "Guidance"`,
-        4,
-      );
+      session.refuseIfWaiting(doc, 'proof');
       const result = await runProof(git, config, doc, rest);
       if (doc.meta.wait)
         result.next = {
@@ -206,7 +199,7 @@ export const commands: Command<Git, Config, Document>[] = [
     },
   },
 ];
-export async function verifyProofs(git: Git, config: Config, doc: Document) {
+export async function verifyProofs(git: Git, config: Config, doc: session.Document) {
   const s = doc.meta,
     names = await selected(git, config, doc);
   requireThat(names.length, 'proof.none', 'No checks selected', `adlc next ${s.key} --card`);

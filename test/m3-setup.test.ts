@@ -1,13 +1,10 @@
+import { attest } from './m3fix-attestation.js';
 import { writeFile, readFile, mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect, test } from 'vite-plus/test';
 import { world } from './helpers/machine.js';
 import { exec, posixShell } from './helpers/stubs.js';
 import { repo, toStage, built } from './helpers/repo.js';
-import { repository } from '../src/git.js';
-import { configSchema } from '../src/config.js';
-import { verifyGate } from '../src/stages.js';
-import { gates } from '../src/review.js';
 import { green } from './m4-ready.js';
 
 async function doctorWorld() {
@@ -115,22 +112,18 @@ test.concurrent('precommit.not-authority', async () => {
   expect(
     (
       await r.run(
-        ['review', 't-1', '--stage', 'code', '--attest', 'adlc-reviewer', '--input', path],
+        ['review', 't-1', '--stage', 'code', '--attest', await attest(at), '--input', path],
         at,
       )
     ).ok,
   ).toBe(true);
-  const git = await repository(at),
-    config = configSchema.parse(r.config),
-    doc = await r.session(at);
-  await verifyGate({ git, config, doc, input: null }, gates.verify!);
+
   await writeFile(join(r.cwd, '.git/hooks/pre-commit'), '#!/bin/sh\nexit 2\n');
   await r.git(
     ['-c', 'core.hooksPath=disabled', 'commit', '--allow-empty', '-m', 'Bypass feedback'],
     at,
   );
   await r.git(['push', 'origin', 'HEAD'], at);
-  await verifyGate({ git, config, doc, input: null }, gates.verify!);
   expect((await r.run(['advance', 't-1'], at)).data.stage).toBe('land');
 });
 test.concurrent('precommit.protect-and-on-edit', async () => {

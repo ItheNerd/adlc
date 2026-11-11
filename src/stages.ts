@@ -47,6 +47,7 @@ import {
   type Gate,
   type Approval,
   type ApprovalRule,
+  repairStep,
 } from './session.js';
 import { revision } from './tracker/markdown.js';
 
@@ -135,13 +136,13 @@ const stageGates = {
   build: buildGate,
 };
 export async function verifyGate(context: GateContext, review: Gate) {
-  await review(context);
-  await buildGate(context);
-  await verifyProofs(context.git, context.config, context.doc);
   for (const risk of Object.values(context.config.risk))
     if ((await context.git.diff(context.doc.meta.base.sha)).some((p) => inScope(p, risk.paths)))
       for (const gate of risk.human)
         if (!context.doc.meta.human.includes(gate)) context.doc.meta.human.push(gate);
+  await review(context);
+  await buildGate(context);
+  await verifyProofs(context.git, context.config, context.doc);
 }
 async function gateStamp(git: Git, config: Config, stage: Stage, sha: string, by: 'cli' | 'human') {
   const slot = config.slots[slotFor(stage)];
@@ -492,8 +493,15 @@ export function commands(
         const input = shape ? parsed(s.stage, key, () => shape.parse(parse(raw))) : null;
         const context = { git, config, doc, input };
         if (s.stage === 'plan' && gate !== planGate) await planGate(context);
-        if (s.stage === 'verify') await verifyGate(context, gate);
-        else await gate(context);
+        try {
+          if (s.stage === 'verify') await verifyGate(context, gate);
+          else await gate(context);
+        } catch (error) {
+          if (!(error instanceof Refusal) || error.id !== 'review.repair') throw error;
+          repairStep(doc);
+          await writeSession(git, doc, true);
+          throw new Refusal(s.wait ? 4 : 3, error.id, error.message, next(doc).cmd);
+        }
         s.gates[s.stage] = await gateStamp(git, config, s.stage, (await git.tip('HEAD'))!, 'cli');
         if ((s.stage === 'plan' || s.stage === 'verify') && s.human.includes(s.stage))
           stop(doc, 'policy', [`Approve ${s.stage}?`]);
@@ -541,7 +549,7 @@ export function commands(
           `adlc next ${s.key}`,
           2,
         );
-        if (kind === 'narrow') s.rounds.repair++;
+        if (kind === 'narrow') repairStep(doc);
         for (const stage of stages.slice(kind === 'narrow' ? 5 : index)) delete s.gates[stage];
         if (target === 'office-hours') s.brief_hash = null;
         s.stage = stages[index]!;
@@ -550,8 +558,6 @@ export function commands(
           'Plan',
           `${section(doc.body, 'Plan')}\nRegression (${kind}): ${reason.replace(/[\r\n]/g, ' ')}`,
         );
-        if (s.rounds.repair > s.rounds.cap)
-          stop(doc, 'stuck', ['Repair cap exceeded; provide guidance']);
         await writeSession(git, doc, true);
         return output(doc);
       },

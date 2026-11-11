@@ -32,9 +32,9 @@ const overrides: Record<string, number> = {
   'config.ts': 180,
   'session.ts': 360, // ADR 0009: review schema and atomic evidence publication.
 
-  'review.ts': 280, // ADR 0009: complete findings/review gate, separate from host generation.
+  'review.ts': 270, // ADR 0009: complete findings/review gate, separate from host generation.
   'claim.ts': 410,
-  'proof.ts': 220, // ADR 0012: escalation, ready environment and archived/frozen tasks.
+  'proof.ts': 210, // ADR 0012: escalation, ready environment and archived/frozen tasks.
   'stages.ts': 670,
   'status.ts': 260, // ADR 0012: derived human merge stop.
   'env.ts': 190, // ADR 0012: concurrent whole-block port probes.

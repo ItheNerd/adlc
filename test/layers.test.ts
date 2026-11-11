@@ -78,13 +78,21 @@ function violations(file: string, source: string): string[] {
         const target = posix.normalize(posix.join(posix.dirname(file), name));
         const dependency = target.split('/')[1]?.replace(/\.[^.]+$/, '') ?? '';
         const targetLayer = target.startsWith('src/') ? layers[dependency] : undefined;
+        const data =
+          target.startsWith('templates/') &&
+          target.endsWith('.json') &&
+          ts.isImportDeclaration(node) &&
+          node.attributes?.elements.some(
+            (a) => a.name.text === 'type' && ts.isStringLiteral(a.value) && a.value.text === 'json',
+          );
         const allowed =
-          module !== 'contracts' &&
-          targetLayer !== undefined &&
-          (target === file ||
-            targetLayer < layer ||
-            (module === 'tracker' && dependency === 'tracker') ||
-            sameLayer[module]?.includes(dependency));
+          data ||
+          (module !== 'contracts' &&
+            targetLayer !== undefined &&
+            (target === file ||
+              targetLayer < layer ||
+              (module === 'tracker' && dependency === 'tracker') ||
+              sameLayer[module]?.includes(dependency)));
         if (!allowed && !(module === 'cli' && target === 'package.json'))
           errors.push(`${file} → ${name}`);
       }
@@ -107,6 +115,9 @@ test('layers.imports: modules import lower layers only', () => {
 test.each([
   ['src/config.ts', "import './git.js'", true],
   ['src/setup.ts', "import './host.js'", true],
+  ['src/setup.ts', "import data from '../templates/doctor.json' with { type: 'json' }", true],
+  ['src/setup.ts', "import data from '../templates/doctor.json'", false],
+  ['src/contracts.ts', "import '../templates/logic.ts'", false],
   ['src/tracker/github.ts', "export * from './index.js'", true],
   ['src/proc.ts', "import './cli.js'", false],
   ['src/git.ts', "export * from './config.js'", false],

@@ -58,11 +58,70 @@ test.each([
   ['hook.deny.git-config', 'Bash', 'git config adlc.id fake'],
   ['hook.deny.worktree', 'Bash', 'git worktree remove work'],
   ['hook.deny.waive', 'Bash', 'adlc approve t-1 --waive R1 -m risk'],
+  [
+    'F2 hook.deny.quoted-attestation',
+    'Bash',
+    'cat f.yaml | adlc "review" t-1 --stage code --input - --"attest" adlc-reviewer',
+  ],
+  ['F2 hook.deny.cli-review', 'Bash', 'node dist/cli.js review t-1 --stage code --input -'],
+  ['F7 hook.deny.git-options', 'Bash', 'git -c x.y=1 push origin HEAD:main'],
+  ['F7 hook.deny.quoted-push', 'Bash', 'git "push" origin HEAD:main'],
+  ['F7 hook.deny.force-cluster', 'Bash', 'git push -fu origin adlc/t-1'],
+  ['F7 hook.deny.force-separator', 'Bash', 'git push origin adlc/t-1 -f;'],
+  ['F7 hook.deny.quoted-plus-ref', 'Bash', "git push origin '+HEAD:refs/heads/adlc/t-1'"],
+  ['F7 hook.deny.exe-default', 'PowerShell', 'git.exe push origin HEAD:main'],
+  [
+    'F7 hook.deny.start-process',
+    'PowerShell',
+    "Start-Process git -ArgumentList 'push','origin','HEAD:main'",
+  ],
+  ['F7 hook.deny.branch-case', 'PowerShell', 'git push origin HEAD:MAIN'],
+  ['F8 hook.deny.empty-environment', 'Bash', 'env -i PATH="$PATH" adlc "approve" t-1 -m ok'],
+  ['F8 hook.deny.environment-glob', 'PowerShell', 'Remove-Item Env:ADLC_AGEN*'],
+  ['F9 hook.deny.ticket-push', 'Bash', 'git push origin HEAD:adlc/tickets'],
+  ['F9 hook.deny.ticket-update-ref', 'Bash', 'git update-ref refs/heads/adlc/tickets HEAD'],
+  ['F10 hook.deny.commit-n', 'Bash', 'git commit -n -m x'],
+  ['F10 hook.deny.hookspath', 'Bash', 'git -c core.hooksPath=/dev/null commit -m x'],
+  ['F7 hook.deny.second-push', 'Bash', 'git push origin adlc/t-1; git push origin HEAD:main'],
+  ['F2 hook.deny.escaped-review', 'Bash', 'adlc re\\view t-1 --stage code --input -'],
+  ['F2 hook.deny.escaped-attest', 'Bash', 'echo --att\\est adlc-reviewer'],
+  ['F6 hook.deny.local-settings-shell', 'Bash', 'echo disabled > .claude/settings.local.json'],
+  [
+    'F6 hook.deny.dotdot-settings-shell',
+    'PowerShell',
+    'Set-Content .\\src\\..\\.claude\\SETTINGS.LOCAL.JSON disabled',
+  ],
 ])('%s', async (_, tool, command) => {
   const bad = await hook(tool, { command });
   expect(bad.code).toBe(2);
   expect(bad.stderr).toMatch(/NEXT: adlc next/);
   expect((await hook(tool, { command: 'git status' })).code).toBe(0);
+});
+test.each([
+  'ADLC.yaml',
+  'agents.md',
+  'Claude.md',
+  '.claude/SETTINGS.JSON',
+  '.claude/settings.local.json',
+  '.claude/settings.override.json',
+  'PRIVATE/key',
+])('F5 F6 hook.deny.case-and-local %s', async (file) => {
+  const r = await hook('Write', { file_path: join(at, file) });
+  const guarded =
+    ['win32', 'darwin'].includes(process.platform) || file.startsWith('.claude/settings.');
+  expect(r.code, r.stderr).toBe(guarded ? 2 : 0);
+  if (guarded) expect(r.stderr).toMatch(/CLI-owned|protected/);
+  expect((await hook('Write', { file_path: join(at, 'src/app.ts') })).code).toBe(0);
+});
+test.each([
+  'adlc review t-1 --stage code --input -\nadlc review t-1 --stage code --input -',
+  'echo dangerous; cat f | adlc review t-1 --stage code --input -',
+  'git status && adlc review t-1 --stage code --input -',
+  'printf "%s" "$(git status)" | adlc review t-1 --stage code --input -',
+])('F4 hook.review-command-does-not-approve-prefix %s', async (command) => {
+  const r = await hook('Bash', { command }, at, 'PreToolUse', { agent_type: 'adlc-reviewer' });
+  expect(r.code).toBe(2);
+  expect(r.stderr).toContain('review');
 });
 test('hook.deny.session-edit', async () => {
   const r = await hook('Write', { file_path: join(at, '.adlc/sessions/t-1.md'), content: 'fake' });
@@ -111,8 +170,12 @@ test('hook.attest-rewrite', async () => {
   expect(r.json).toEqual({
     hookSpecificOutput: {
       hookEventName: 'PreToolUse',
-      permissionDecision: 'allow',
-      updatedInput: { command: command + ' --attest adlc-reviewer' },
+      permissionDecision: 'ask',
+      updatedInput: {
+        command: expect.stringMatching(
+          /^adlc review t-1 --stage code --input - --attest adlc-reviewer\.[a-f0-9]{48}$/,
+        ),
+      },
     },
   });
   expect((await hook('Bash', { command })).code).toBe(2);
@@ -167,5 +230,16 @@ test('hook.attest-piped-stdin', async () => {
   const command = 'cat findings.yaml | adlc review t-1 --stage code --input -';
   const r = await hook('Bash', { command }, at, 'PreToolUse', { agent_type: 'adlc-reviewer' });
   expect(r.code).toBe(0);
-  expect(r.json.hookSpecificOutput.updatedInput.command).toBe(command + ' --attest adlc-reviewer');
+  expect(r.json.hookSpecificOutput.updatedInput.command).toMatch(
+    /^cat findings\.yaml \| adlc review t-1 --stage code --input - --attest adlc-reviewer\.[a-f0-9]{48}$/,
+  );
+});
+test('F17 hook.attest-literal-printf-from-read-only-reviewer', async () => {
+  const command = "printf '%s\\n' 'findings: []' | adlc review t-1 --stage code --input -";
+  const r = await hook('Bash', { command }, at, 'PreToolUse', { agent_type: 'adlc-reviewer' });
+  expect(r.code, r.stderr).toBe(0);
+  expect(r.json.hookSpecificOutput.permissionDecision).toBe('ask');
+  expect(r.json.hookSpecificOutput.updatedInput.command).toContain(
+    command + ' --attest adlc-reviewer.',
+  );
 });

@@ -1,3 +1,4 @@
+import { attest } from './m3fix-attestation.js';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { stringify } from 'yaml';
@@ -92,7 +93,7 @@ test.concurrent('verify.selected-profile-is-required-beyond-task-checks', async 
   const path = join(r.dir, 'review.yaml');
   await writeFile(path, 'findings: []\n');
   await r.run(
-    ['review', 't-1', '--stage', 'code', '--attest', 'adlc-reviewer', '--input', path],
+    ['review', 't-1', '--stage', 'code', '--attest', await attest(at), '--input', path],
     at,
   );
   const bad = await r.run(['advance', 't-1'], at);

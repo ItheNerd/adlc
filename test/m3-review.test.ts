@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { stringify } from 'yaml';
 import { expect, test } from 'vite-plus/test';
 import { repo, toStage, built, type Repo } from './helpers/repo.js';
+import { attest } from './m3fix-attestation.js';
 const finding = {
   sev: 'major',
   axis: 'security',
@@ -10,16 +11,21 @@ const finding = {
   impact: 'Wrong output',
   cite: 'src/app.ts:1',
 };
-async function review(
-  r: Repo,
-  at: string,
-  input: unknown,
-  flags = ['--attest', 'adlc-reviewer'],
-  stage = 'code',
-) {
+async function review(r: Repo, at: string, input: unknown, flags?: string[], stage = 'code') {
   const file = join(r.dir, 'review.yaml');
   await writeFile(file, stringify(input));
-  return r.run(['review', 't-1', '--stage', stage, '--input', file, ...flags], at);
+  return r.run(
+    [
+      'review',
+      't-1',
+      '--stage',
+      stage,
+      '--input',
+      file,
+      ...(flags ?? ['--attest', await attest(at, stage)]),
+    ],
+    at,
+  );
 }
 async function verified() {
   const r = await repo(),
@@ -37,6 +43,21 @@ test.concurrent('review.self-attested-refused', async () => {
   const advanced = await r.run(['advance', 't-1'], at);
   expect(advanced.ok, JSON.stringify(advanced)).toBe(true);
   expect(advanced.data.stage).toBe('land');
+});
+test.concurrent('F2 review.agent-cannot-supply-or-replay-hook-attestation', async () => {
+  const { r, at } = await verified(),
+    file = join(r.dir, 'review.yaml');
+  await writeFile(file, 'findings: []\n');
+  const run = (token: string) =>
+    r.run(['review', 't-1', '--stage', 'code', '--input', file, '--attest', token], at, {
+      ADLC_AGENT: '1',
+    });
+  const forged = await run('adlc-reviewer');
+  expect([forged.code, forged.problems[0]?.id]).toEqual([8, 'review.attestation']);
+  const token = await attest(at);
+  expect((await run(token)).ok).toBe(true);
+  const replay = await run(token);
+  expect([replay.code, replay.problems[0]?.id]).toEqual([8, 'review.attestation']);
 });
 test.concurrent('review.close-needs-change', async () => {
   const { r, at } = await verified();
@@ -59,6 +80,11 @@ test.concurrent('review.withdraw-needs-cite', async () => {
   });
   expect(bad.code).toBe(2);
   expect(bad.problems[0].id).toBe('review.withdraw');
+  const url = await review(r, at, {
+    findings: [],
+    withdrawn: [{ id: 'R1', why: 'Opinion', cite: 'http://x' }],
+  });
+  expect([url.code, url.problems[0].id]).toEqual([2, 'review.withdraw']);
   const good = await review(r, at, {
     findings: [],
     withdrawn: [{ id: 'R1', why: 'Existing invariant', cite: 'src/app.ts:1' }],
@@ -124,7 +150,7 @@ test.concurrent('review.repair-two-rounds-then-stuck', async () => {
   expect((await r.session(at)).meta.wait?.reason).toBe('stuck');
   expect((await r.run(['approve', 't-1', '-m', 'Use a smaller fix'], at)).data.rounds.cap).toBe(3);
 });
-async function ui() {
+async function ui(two = false) {
   const r = await repo(),
     at = await toStage(r, 'gather');
   await r.run(
@@ -134,7 +160,11 @@ async function ui() {
   const doc = await r.session(at);
   const brief = doc.body
     .match(/## Brief\n([\s\S]*?)\n## Evidence/)![1]!
-    .replace('AC1:', 'AC1: [ui]');
+    .replace('AC1:', 'AC1: [ui]')
+    .replace(
+      'Size:',
+      two ? 'AC2: [ui] `src/app.ts` renders a second observed step\nSize:' : 'Size:',
+    );
   expect((await r.submit('t-1', { brief }, at)).code).toBe(4);
   await r.run(['approve', 't-1'], at);
   expect((await r.submit('t-1', { evidence: 'E1 | App | src/app.ts:1 | verified' }, at)).ok).toBe(
@@ -146,7 +176,7 @@ async function ui() {
   await mkdir(join(at, 'openspec/changes/t-1'), { recursive: true });
   await writeFile(
     join(at, 'openspec/changes/t-1/tasks.md'),
-    '- [ ] T1 Show UI [AC1] (check: unit)\n',
+    `- [ ] T1 Show UI [AC1] ${two ? '[AC2] ' : ''}(check: unit)\n`,
   );
   await r.commit(at);
   expect((await r.submit('t-1', { scope: ['src/**', 'test/**'] }, at)).ok).toBe(true);
@@ -167,7 +197,16 @@ test.concurrent('ui.ac-needs-screenshot', async () => {
   expect((await r.run(['advance', 't-1'], at)).problems[0].id).toBe('review.ui');
   const cite = '.adlc/evidence/t-1/desktop.png';
   await mkdir(join(at, '.adlc/evidence/t-1'), { recursive: true });
-  await writeFile(join(at, cite), Buffer.from('89504e470d0a1a0a', 'hex'));
+  await writeFile(join(at, cite), 'not an image');
+  const fake = await review(r, at, { findings: [], ac_confirmed: [{ ac: 'AC1', cite }] });
+  expect([fake.code, fake.problems[0].id]).toEqual([2, 'review.evidence']);
+  await writeFile(
+    join(at, cite),
+    Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aL1kAAAAASUVORK5CYII=',
+      'base64',
+    ),
+  );
   expect((await review(r, at, { findings: [], ac_confirmed: [{ ac: 'AC1', cite }] })).ok).toBe(
     true,
   );
@@ -180,7 +219,13 @@ test.concurrent('ui.evidence-not-staling-proof', async () => {
     before = (await r.session(at)).meta.proof.unit;
   const cite = '.adlc/evidence/t-1/mobile.png';
   await mkdir(join(at, '.adlc/evidence/t-1'), { recursive: true });
-  await writeFile(join(at, cite), Buffer.from('89504e470d0a1a0a', 'hex'));
+  await writeFile(
+    join(at, cite),
+    Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aL1kAAAAASUVORK5CYII=',
+      'base64',
+    ),
+  );
   const result = await review(r, at, { findings: [], ac_confirmed: [{ ac: 'AC1', cite }] });
   expect(result.ok).toBe(true);
   expect((await r.session(at)).meta.proof.unit).toEqual(before);
@@ -189,6 +234,38 @@ test.concurrent('ui.evidence-not-staling-proof', async () => {
   const advanced = await r.run(['advance', 't-1'], at);
   expect(advanced.ok, JSON.stringify(advanced)).toBe(true);
   expect(advanced.data.stage).toBe('land');
+});
+test.concurrent('F11 ui.each-ac-needs-a-distinct-screenshot', async () => {
+  const { r, at } = await ui(true),
+    first = '.adlc/evidence/t-1/one.png',
+    second = '.adlc/evidence/t-1/two.png';
+  await mkdir(join(at, '.adlc/evidence/t-1'), { recursive: true });
+  const image = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aL1kAAAAASUVORK5CYII=',
+    'base64',
+  );
+  await writeFile(join(at, first), image);
+  const reused = await review(r, at, {
+    findings: [],
+    ac_confirmed: [
+      { ac: 'AC1', cite: first },
+      { ac: 'AC2', cite: first },
+    ],
+  });
+  expect([reused.code, reused.problems[0].id]).toEqual([2, 'review.ui']);
+  await writeFile(join(at, second), image);
+  expect(
+    (
+      await review(r, at, {
+        findings: [],
+        ac_confirmed: [
+          { ac: 'AC1', cite: first },
+          { ac: 'AC2', cite: second },
+        ],
+      })
+    ).ok,
+  ).toBe(true);
+  expect((await r.run(['advance', 't-1'], at)).data.stage).toBe('land');
 });
 
 test.concurrent('review.plan-cold-read-and-cap', async () => {
@@ -224,7 +301,7 @@ test.concurrent('review.plan-cold-read-and-cap', async () => {
       r,
       at,
       { findings: [{ ...finding, ...(i > 1 ? { id: 'R1' } : {}) }] },
-      ['--attest', 'adlc-reviewer'],
+      undefined,
       'plan',
     );
     expect(result.code).toBe(i === 3 ? 4 : 0);
@@ -238,7 +315,7 @@ test.concurrent('review.plan-cold-read-and-cap', async () => {
       findings: [],
       withdrawn: [{ id: 'R1', why: 'Existing guard is sufficient', cite: 'src/app.ts:1' }],
     },
-    ['--attest', 'adlc-reviewer'],
+    undefined,
     'plan',
   );
   expect(result.ok).toBe(true);

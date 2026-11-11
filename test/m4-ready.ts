@@ -1,7 +1,9 @@
+import { attest } from './m3fix-attestation.js';
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { parse, stringify } from 'yaml';
-import { readSession, reviewInput, serialize, type Document } from '../src/session.js';
+import { readSession, serialize, type Document } from '../src/session.js';
+import { reviewInput } from '../src/review.js';
 import type { z } from 'zod';
 import { packedCli } from './helpers/cli.js';
 import { built, repo, toStage, type Repo } from './helpers/repo.js';
@@ -84,7 +86,7 @@ export async function ready(o: Options = {}) {
   await writeFile(input, stringify(o.review ?? { findings: [] }));
   for (const result of [
     await r.run(
-      ['review', 't-1', '--stage', 'code', '--attest', 'adlc-reviewer', '--input', input],
+      ['review', 't-1', '--stage', 'code', '--attest', await attest(at), '--input', input],
       at,
     ),
     await r.run(['advance', 't-1'], at),
