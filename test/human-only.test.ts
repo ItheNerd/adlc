@@ -1,6 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { expect, test } from 'vite-plus/test';
-import { commands } from '../src/contracts.js';
+import { commands as claimCommands } from '../src/claim.js';
+import { commands as stageCommands } from '../src/stages.js';
+const commands = new Set([...claimCommands, ...stageCommands()].map((c) => c.name));
 import { repo, started, type Repo } from './helpers/repo.js';
 
 // DESIGN §5 marks a whole command human-only by opening its purpose with "**Human-only.**", one
@@ -49,7 +51,7 @@ const cases: Record<string, Case> = {
   'ticket: remove needs-review': {
     id: 'ticket.needs-review-human',
     setup: (r) => second(r, '--label', 'needs-review'),
-    argv: ['ticket', 'edit', 't-2', '--labels', ''],
+    argv: ['ticket', 'edit', 't-2', '--label', ''],
     allowed: ['ticket', 'edit', 't-2', '--title', 'Renamed'],
   },
   'ticket: remove a blocker': {
@@ -69,9 +71,7 @@ test('policy.human-only: DESIGN §5 names the human-only commands, flags and fie
 });
 
 test('policy.human-only: every shipped human-only command and flag has a case', () => {
-  const shipped = [...humanOnly, ...humanFlags].filter((name) =>
-    Object.hasOwn(commands, name.split(' ')[0]!),
-  );
+  const shipped = [...humanOnly, ...humanFlags].filter((name) => commands.has(name.split(' ')[0]!));
   // `env --force` turns on when M5 ships `env`.
   expect(shipped).toEqual(['approve', 'drop', 'start --allow-overlap', 'take --steal']);
   expect(shipped.filter((name) => !Object.hasOwn(cases, name))).toEqual([]);

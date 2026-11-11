@@ -93,14 +93,12 @@ test.concurrent('drop.terminal-preserves-claim-and-cannot-resume', async () => {
   expect(dropped.json.data.claim.epoch).toBe(1);
   expect(dropped.json.next.cmd).toBe('adlc status --ready');
   expect((await a.run(['status', 't-1'])).json.data.rows[0].next.cmd).toBe('adlc status --ready');
-  expect((await a.run(['next'])).json.data.rows).toEqual([]);
+  expect((await a.run(['next'])).json.data.rows.map((r: { key: string }) => r.key)).toEqual([key]);
   for (const flags of [[], ['--steal']]) {
     const r = await a.run(['take', 't-1', ...flags]);
     expect(r.code).toBe(3);
     expect(r.json.problems[0].id).toBe('take.terminal');
   }
-  await refused(a, key, 'start.cap');
-  expect((await a.run(['handoff', 't-1', '-m', 'released abandoned claim'])).code).toBe(0);
   expect((await a.run(['next'])).json.data.rows.map((r: { key: string }) => r.key)).toEqual([key]);
   await start(a, key);
 });
@@ -177,6 +175,10 @@ test.concurrent('admission.files-overlap-refused: planned scope replaces ticket 
   await begin(await add('src/a/**'));
   expect((await r.run(['handoff', 't-1', '-m', 'released'])).code).toBe(0);
   await begin(key);
+  expect((await r.run(['handoff', 't-3', '-m', 'release unrelated work'])).code).toBe(0);
+  const resumed = await r.run(['take', 't-1']);
+  expect(resumed.code).toBe(3);
+  expect(resumed.problems[0].id).toBe('start.admission');
 });
 
 test.concurrent('admission.allow-overlap-human-only', async () => {

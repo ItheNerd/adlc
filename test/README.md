@@ -28,6 +28,8 @@ a run shares; `helpers/global.ts` owns the run's scratch directory.
   snapshot repo has `origin/HEAD` set, as after `git clone`; a custom-`checks` repo and every
   `world()` do not, so both ways of finding the default branch stay covered.
 - `once(name, build)` in `cli.ts` is the primitive: one build per run across workers.
+- Shared setup keeps its normal deadlines but honors a larger CLI `--hookTimeout`;
+  reproduction barriers use their test's effective timeout, including `--testTimeout`.
 - A test that asserts wall time goes in a `*performance.test.ts` file: those run alone, after the
   parallel files (`timed` project in `vite.config.ts`).
 - The run fails at teardown if any temp repo started a `git fsmonitor--daemon`: spawn git with
@@ -163,6 +165,11 @@ expect(r.killed).toBe(true);
 `{ match: ['push'], times: 1, builtin: true, code: 1 }` runs the real push and then reports
 failure (lost acknowledgement). Kill points exist only where the CLI spawns something on PATH.
 A crash between two in-process steps needs a seam in `src/` that does not exist yet.
+
+For an interleaving without killing the CLI, `{ pause: 'name', builtin: true }` signals
+`stubs.hung('name')` and waits before running the real command. `stubs.release('name')`
+continues it. Always release in `finally`; without `builtin: true` the rule answers
+instead of running the tool, so it cannot prove a rejected or accepted real push.
 
 ## Missing tools, ports, time
 

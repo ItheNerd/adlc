@@ -3,11 +3,45 @@ import { join } from 'node:path';
 import { expect, test } from 'vite-plus/test';
 import { world } from './helpers/machine.js';
 import { brief } from '../src/contracts.js';
+import { parse } from 'yaml';
 
 const body =
   '## Problem\nOld greeting\n## Outcome\nHello\n## Out of scope\nNetwork\n## Verification\n- `src/app.ts` prints `hello`';
 const briefText =
   'Problem: Old greeting\nOutcome: Hello\nNon-goals: Network\nAC1: [ui] Given app When opened Then hello\nSize: xs\nDisposition: proceed';
+
+test.concurrent('ticket.labels-stay-literal-and-review-next-preserves-them', async () => {
+  const w = await world(),
+    a = w.machines[0]!;
+  const created = await a.run(
+    [
+      'ticket',
+      'new',
+      'labels',
+      '--size',
+      'xs',
+      '--label',
+      'needs-review',
+      '--label',
+      'release,ready',
+      '--label',
+      'api',
+      '--body',
+      '-',
+    ],
+    { input: body },
+  );
+  expect(created.code).toBe(0);
+  const raw = await a.git(['show', 'origin/adlc/tickets:tickets/t-1.md']);
+  expect(parse(raw.split('---')[1]!).labels).toEqual(['needs-review', 'release,ready', 'api']);
+  const refused = await a.run(['start', 't-1']);
+  expect(refused.json.problems[0].id).toBe('start.needs-review');
+  expect(refused.json.next.cmd).toBe('adlc ticket edit t-1 --label "release,ready" --label "api"');
+  expect(
+    (await a.run(['ticket', 'edit', 't-1', '--label', 'release,ready', '--label', 'api'])).code,
+  ).toBe(0);
+  expect((await a.run(['start', 't-1'])).code).toBe(0);
+});
 
 test.concurrent.each([
   [
@@ -77,10 +111,10 @@ test.concurrent('ticket.agent-cannot-clear-needs-review', async () => {
   const w = await world(),
     a = w.machines[0]!;
   await a.run(['ticket', 'new', 'review', '--label', 'needs-review']);
-  const r = await a.run(['ticket', 'edit', 't-1', '--labels', ''], { env: { ADLC_AGENT: '1' } });
+  const r = await a.run(['ticket', 'edit', 't-1', '--label', ''], { env: { ADLC_AGENT: '1' } });
   expect(r.code).toBe(8);
   expect(r.json.problems[0].id).toBe('ticket.needs-review-human');
-  expect((await a.run(['ticket', 'edit', 't-1', '--labels', ''])).code).toBe(0);
+  expect((await a.run(['ticket', 'edit', 't-1', '--label', ''])).code).toBe(0);
 });
 test.concurrent('ticket-rev.frontmatter-edit-no-drift', async () => {
   const w = await world(),
@@ -100,7 +134,7 @@ test.concurrent('ticket-rev.frontmatter-edit-no-drift', async () => {
   ]);
   expect((await a.run(['next', 't-1'], { at })).code).toBe(0);
   await a.run(['ticket', 'edit', 't-1', '--body', '-'], { input: body + '\n- another criterion' });
-  expect((await a.run(['next', 't-1'], { at })).json.problems[0].id).toBe('scope-change');
+  expect((await a.run(['next', 't-1'], { at })).json.problems[0].id).toBe('scope.changed');
 });
 test.concurrent('start.no-verification-refused', async () => {
   const w = await world(),
@@ -121,7 +155,7 @@ test.concurrent('status.ready-excludes-needs-review', async () => {
     { input: body },
   );
   expect((await a.run(['status', '--ready'])).json.data.rows).toEqual([]);
-  await a.run(['ticket', 'edit', 't-1', '--labels', '']);
+  await a.run(['ticket', 'edit', 't-1', '--label', '']);
   expect(
     (await a.run(['status', '--ready'])).json.data.rows.map((r: { key: string }) => r.key),
   ).toEqual(['t-1']);

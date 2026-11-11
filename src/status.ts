@@ -1,21 +1,31 @@
+import { createTracker } from './tracker/index.js';
 import { readFile } from 'node:fs/promises';
 import type { Git } from './git.js';
-import { template, type Config } from './config.js';
-import { loadSession, type Document } from './session.js';
-import { MarkdownTracker, ranked } from './tracker/markdown.js';
-import { next } from './stages.js';
-import { admission } from './claim.js';
-import { Refusal, requireThat, section, verification } from './contracts.js';
+import { template, slotFor, type Config } from './config.js';
+import { loadSession, type Document, type Gate } from './session.js';
+import { ranked } from './tracker/markdown.js';
+import { next, integrity } from './stages.js';
+import {
+  Refusal,
+  requireThat,
+  section,
+  readiness,
+  admission,
+  isLive,
+  stringFlag,
+  type Command,
+} from './contracts.js';
 
-export async function status(
+async function status(
   git: Git,
   config: Config,
   key?: string,
   ready = false,
   human = false,
   released = false,
+  gates?: Record<string, Gate>,
 ) {
-  const tracker = new MarkdownTracker(git, config),
+  const tracker = createTracker(git, config),
     all = await tracker.list();
   const tickets = ranked(all).filter((t) => !key || t.key === key);
   const rows = [],
@@ -30,7 +40,7 @@ export async function status(
       if (await git.tip(`origin/adlc/${t.key}`)) {
         const doc = await loadSession(git, t.key, `origin/adlc/${t.key}`);
         sessions.set(t.key, doc);
-        if (doc.meta.claim.holder && !completed.get(t.key)) live.push(doc);
+        if (isLive(doc.meta, !!completed.get(t.key))) live.push(doc);
       }
     } catch (error) {
       if (!(error instanceof Refusal) || error.id !== 'session.invalid') throw error;
@@ -46,14 +56,20 @@ export async function status(
       if (doc instanceof Refusal) throw doc;
       const done = completed.get(t.key)!,
         terminal = doc && ['done', 'dropped'].includes(doc.meta.state);
-      const conflict = doc ? undefined : admission(config, t, live, byKey);
+      const conflict =
+        done || terminal
+          ? undefined
+          : admission(
+              config,
+              { ...t, files: doc?.meta.scope.length ? doc.meta.scope : t.files },
+              live,
+              byKey,
+            );
       const warnings = [
-        ...(!t.size ? ['missing size'] : []),
-        ...(!verification(t.body) ? ['missing Verification'] : []),
-        ...(t.labels.includes('needs-review') ? ['needs-review'] : []),
+        ...readiness(t),
         ...blocked.map((k) => `blocked by ${k}`),
         ...(conflict ? [`admission conflicts with ${conflict}`] : []),
-        ...(!doc && live.length >= config.concurrency.max_live_sessions
+        ...((!doc || !doc.meta.claim.holder) && live.length >= config.concurrency.max_live_sessions
           ? ['live session cap reached']
           : []),
       ].map((msg) => `${t.key}: ${msg}`);
@@ -79,7 +95,7 @@ export async function status(
         wait: doc?.meta.wait ?? null,
         next: doc
           ? terminal || doc.meta.claim.holder
-            ? next(doc)
+            ? next(doc, gates)
             : { cmd: `adlc take ${t.key}`, why: 'Released session' }
           : { cmd: `adlc start ${t.key}`, why: 'Ready ticket' },
         warnings,
@@ -96,6 +112,16 @@ export async function status(
       });
     }
   }
+  for (const [invalidKey, error] of tracker.invalid)
+    if ((!key || key === invalidKey) && !ready && !human)
+      rows.push({
+        key: invalidKey,
+        title: 'Invalid ticket',
+        stage: 'unknown',
+        state: 'invalid',
+        next: { cmd: error.cmd, why: error.message },
+        warnings: [error.message],
+      });
   const since = new Map(
     live.map((d) => [
       d.meta.key,
@@ -117,7 +143,7 @@ export async function status(
   );
 }
 
-export async function triage(
+async function triage(
   git: Git,
   config: Config,
   key: string | undefined,
@@ -139,7 +165,7 @@ export async function triage(
         `\nintake sources: ${config.intake.sources.join(', ')}`,
       next: { cmd: 'adlc status --ready --json', why: 'Read the queue' },
     };
-  const ticket = await new MarkdownTracker(git, config).get(key);
+  const ticket = await createTracker(git, config).get(key);
   const packet = [
     `key: ${key}`,
     'stage: triage',
@@ -161,10 +187,11 @@ export async function triage(
     },
   };
 }
-export async function card(
+async function card(
   git: Git,
   config: Config,
   doc: Document,
+  ticket: import('./tracker/markdown.js').Ticket,
   role = ['plan', 'build'].includes(doc.meta.stage)
     ? 'builder'
     : ['verify', 'land'].includes(doc.meta.stage)
@@ -186,8 +213,8 @@ export async function card(
   const packet = [
     `key: ${s.key}`,
     `stage: ${s.stage}`,
-    `size: ${section(doc.body, 'Brief').match(/^Size:\s*(\S+)/m)?.[1] ?? (await new MarkdownTracker(git, config).get(s.key)).size ?? 'unsized'}`,
-    `slot: ${config.slots[s.stage === 'verify' || s.stage === 'land' ? 'review' : s.stage]}`,
+    `size: ${section(doc.body, 'Brief').match(/^Size:\s*(\S+)/m)?.[1] ?? ticket.size ?? 'unsized'}`,
+    `slot: ${config.slots[slotFor(s.stage)]}`,
     `role: ${role}; rung: ${s.rounds.rung}; model: ${rung.model}; effort: ${rung.effort}`,
     `session: .adlc/sessions/${s.key}.md`,
     `tasks: ${template(config.plan.tasks, s.key, git.root)}`,
@@ -199,4 +226,61 @@ export async function card(
     `answers: .adlc/sessions/${s.key}.md#answers`,
   ];
   return text + '\n' + packet.join('\n');
+}
+
+export function commands(gates?: Record<string, Gate>): Command<Git, Config, Document>[] {
+  return [
+    {
+      name: 'status',
+      synopsis: '[key] [--ready] [--human]',
+      purpose: 'List tickets and session state',
+      key: 'optional',
+      args: { ready: { type: 'boolean' }, human: { type: 'boolean' } },
+      async run({ git, config, key, stale, values: v }) {
+        return {
+          data: {
+            stale,
+            rows: await status(git, config, key || undefined, !!v.ready, !!v.human, false, gates),
+          },
+          next: { cmd: 'adlc next', why: 'Choose work' },
+        };
+      },
+    },
+    {
+      name: 'next',
+      synopsis: '[key] [--card] [--role orchestrator|intake|triage|explorer|builder|reviewer]',
+      purpose: 'Show the next action or stage card',
+      key: 'cwd',
+      session: 'optional',
+      args: { card: { type: 'boolean' }, role: { type: 'string' } },
+      async run({ git, config, key, doc, stale, values: v }) {
+        if (!key)
+          return {
+            data: v.card
+              ? (
+                  await triage(
+                    git,
+                    config,
+                    undefined,
+                    true,
+                    stringFlag(v, 'role') ?? 'orchestrator',
+                  )
+                ).data
+              : { stale, rows: await status(git, config, undefined, true, false, true, gates) },
+            next: { cmd: 'adlc status --ready', why: 'Choose work' },
+          };
+        if (!doc) return triage(git, config, key, !!v.card);
+        const tracker = createTracker(git, config);
+        if (!stale && !['done', 'dropped'].includes(doc.meta.state))
+          await integrity(git, config, doc, tracker);
+        return {
+          data: v.card
+            ? await card(git, config, doc, await tracker.get(key), stringFlag(v, 'role'))
+            : { ...doc.meta, stale },
+          code: doc.meta.wait ? 4 : 0,
+          next: next(doc, gates),
+        };
+      },
+    },
+  ];
 }

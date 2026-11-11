@@ -181,3 +181,9 @@ export function worktreePath(config: Config, key: string, root: string) {
   );
   return path;
 }
+
+export function slotFor(
+  stage: 'office-hours' | 'gather' | 'grill' | 'plan' | 'build' | 'verify' | 'land',
+) {
+  return stage === 'verify' || stage === 'land' ? 'review' : stage;
+}

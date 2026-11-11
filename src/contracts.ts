@@ -1,3 +1,4 @@
+import type { ParseArgsConfig } from 'node:util';
 import { z } from 'zod';
 import { matchesGlob } from 'node:path';
 
@@ -11,6 +12,13 @@ export const stages = [
   'land',
 ] as const;
 export const keySchema = z.string().regex(/^t-[1-9]\d*$/);
+export const kindSchema = z.enum(['change', 'evidence']);
+export const answerReasons = ['reserved', 'irreversible', 'credentials', 'external', 'stuck'];
+export function parseKey(key: unknown) {
+  const parsed = keySchema.safeParse(key);
+  requireThat(parsed.success, 'key.invalid', 'Ticket keys look like t-12', 'adlc status', 2);
+  return parsed.data;
+}
 export const sizeSchema = z.enum(['xs', 's', 'm', 'l']);
 export const reasons = [
   'approve-brief',
@@ -154,10 +162,15 @@ export function scope(globs: string[]) {
     throw new Error('Scope needs globs with a literal segment');
   return globs;
 }
-export const verification = (body: string) =>
-  section(body.replaceAll('\r\n', '\n'), 'Verification');
-export const ticketSkeleton = '## Problem\n\n## Outcome\n\n## Out of scope\n\n## Verification\n';
-export function overlaps(a: string[], b: string[]) {
+const verification = (body: string) => section(body.replaceAll('\r\n', '\n'), 'Verification');
+const ticketSections = ['Problem', 'Outcome', 'Out of scope', 'Verification'];
+export const ticketSkeleton = ticketSections.map((n) => `## ${n}\n\n`).join('');
+export function ticketBody(text: string) {
+  const body = text.replaceAll('\r\n', '\n');
+  for (const name of ticketSections) section(body, name);
+  return body;
+}
+function overlaps(a: string[], b: string[]) {
   const prefix = (g: string) => g.split(/[?*[{]/)[0]!;
   return a.some((x) =>
     b.some((y) => prefix(x).startsWith(prefix(y)) || prefix(y).startsWith(prefix(x))),
@@ -213,76 +226,9 @@ export const examples: Record<string, string> = {
   plan: 'scope: ["src/**", "test/**"]',
 };
 
-export const commands = {
-  ticket: [
-    'new "<title>" | edit <key> [--title --kind --size --priority --blocked-by --label --files --source --add-source --body]',
-    'Create or edit a ticket',
-  ],
-  start: [
-    '<key> [--human plan,verify] [--spawn] [--allow-overlap]',
-    'Claim a ticket and create its worktree',
-  ],
-  take: ['<key> [--steal]', 'Take a released claim or resume'],
-  handoff: ['<key> -m "<note>"', 'Release the claim'],
-  split: ['<key> --into "<title>"… [--kind evidence]', 'Split into child tickets'],
-  drop: ['<key> --reason "<reason>" [--defer] (human-only)', 'Drop or defer a session'],
-  next: [
-    '[key] [--card] [--role orchestrator|intake|triage|explorer|builder|reviewer]',
-    'Show the next action or stage card',
-  ],
-  advance: ['<key> [--input <file|->]', 'Validate the current gate and advance'],
-  regress: [
-    '<key> <stage> --kind narrow|material --reason "…"',
-    'Return to an earlier stage for repair',
-  ],
-  proof: ['<key> [check…]', 'Run configured checks and record proof'],
-  wait: [
-    '<key> --reason reserved|irreversible|credentials|external -q "…"',
-    'Stop for human answers',
-  ],
-  approve: ['<key> [-m "…"] [--no] (human-only)', 'Answer or approve a human stop'],
-  status: ['[key] [--ready] [--human]', 'List tickets and session state'],
-};
-export const usage =
-  'Usage: adlc <command> [--json] [-C <path>]\n\n  Command / arguments                                            Purpose\n' +
-  Object.entries(commands)
-    .map(([name, [synopsis, purpose]]) => `  ${`${name} ${synopsis}`.padEnd(100)} ${purpose}`)
-    .join('\n');
-export const options = {
-  json: { type: 'boolean' },
-  C: { type: 'string' },
-  help: { type: 'boolean' },
-  version: { type: 'boolean' },
-  kind: { type: 'string' },
-  priority: { type: 'string' },
-  size: { type: 'string' },
-  title: { type: 'string' },
-  'blocked-by': { type: 'string', multiple: true },
-  labels: { type: 'string' },
-  label: { type: 'string', multiple: true },
-  files: { type: 'string', multiple: true },
-  source: { type: 'string' },
-  'add-source': { type: 'string', multiple: true },
-  body: { type: 'string' },
-  input: { type: 'string' },
-  human: { type: 'string' },
-  ready: { type: 'boolean' },
-  card: { type: 'boolean' },
-  role: { type: 'string' },
-  reason: { type: 'string' },
-  q: { type: 'string', multiple: true },
-  m: { type: 'string', multiple: true },
-  no: { type: 'boolean' },
-  spawn: { type: 'boolean' },
-  steal: { type: 'boolean' },
-  'allow-overlap': { type: 'boolean' },
-  into: { type: 'string', multiple: true },
-  defer: { type: 'boolean' },
-} as const;
-
 export function human(value: unknown): string {
   if (typeof value === 'string') return value;
-  if (!value || typeof value !== 'object') return usage;
+  if (!value || typeof value !== 'object') return 'No state';
   const d = value as Record<string, unknown>;
   if (Array.isArray(d.rows)) return d.rows.map(human).join('\n') || 'No matching tickets';
   if (d.rows && typeof d.rows === 'object')
@@ -293,5 +239,90 @@ export function human(value: unknown): string {
       .join('\n');
   const wait = d.wait as { reason: string } | undefined;
   const summary = [d.key, d.stage, d.state, wait?.reason, d.title].filter(Boolean).join(' ');
-  return d.state === 'invalid' ? `${summary}\n  NEXT: ${(d.next as { cmd: string }).cmd}` : summary;
+  return d.state === 'invalid'
+    ? `${summary}\n  fix: ${(d.next as { cmd: string }).cmd}`
+    : summary +
+        (Array.isArray(d.warnings) && d.warnings.length
+          ? '; ' + d.warnings.join('; ').replace(/\s+/g, ' ')
+          : '');
 }
+
+export function isLive(s: { claim: { holder: string | null }; state: string }, done: boolean) {
+  return !!s.claim.holder && !['done', 'dropped'].includes(s.state) && !done;
+}
+export function admission(
+  config: { risk: Record<string, { paths: string[] }> },
+  ticket: { key: string; parent: string | null; files: string[]; labels: string[] },
+  live: { meta: { key: string; scope: string[] } }[],
+  tickets: Map<string, { parent: string | null; files: string[]; labels: string[] }>,
+) {
+  const ancestors = new Set<string>();
+  let parent = ticket.parent;
+  while (parent && !ancestors.has(parent)) {
+    ancestors.add(parent);
+    parent = tickets.get(parent)?.parent ?? null;
+  }
+  return live.find(({ meta }) => {
+    if (meta.key === ticket.key || ancestors.has(meta.key)) return false;
+    const other = tickets.get(meta.key),
+      files = meta.scope.length ? meta.scope : (other?.files ?? []);
+    return (
+      !ticket.files.length ||
+      !files.length ||
+      ticket.labels.includes('solo') ||
+      other?.labels.includes('solo') ||
+      overlaps(ticket.files, files) ||
+      Object.values(config.risk).some(
+        (r) => overlaps(ticket.files, r.paths) && overlaps(files, r.paths),
+      )
+    );
+  })?.meta.key;
+}
+
+export function readiness(t: {
+  status: string;
+  size: string | null;
+  body: string;
+  labels: string[];
+}) {
+  return [
+    ...(!t.size || t.status !== 'open' ? ['missing size or ticket not open'] : []),
+    ...(!verification(t.body) ? ['missing Verification'] : []),
+    ...(t.labels.includes('needs-review') ? ['needs-review'] : []),
+  ];
+}
+
+export type CommandResult = { data: unknown; next: { cmd: string; why: string }; code?: number };
+export type Flags = Record<string, string | boolean | (string | boolean)[] | undefined>;
+type CommandInput = { cwd: string; key: string; arg?: string; rest: string[]; values: Flags };
+export type DoctorCheck<G, C> = (git: G, config: C) => Promise<unknown>;
+export type Command<G, C, D = unknown> = {
+  name: string;
+  synopsis: string;
+  purpose: string;
+  humanOnly?: boolean;
+  args?: ParseArgsConfig['options'];
+  positionals?: number | 'many';
+  key?: 'required' | 'optional' | 'cwd';
+  session?: 'holder' | 'human' | 'optional';
+} & (
+  | { bootstrap: (c: CommandInput) => Promise<CommandResult>; run?: never }
+  | {
+      bootstrap?: never;
+      run: (
+        c: CommandInput & { git: G; config: C; stale: boolean; doc: D },
+      ) => Promise<CommandResult>;
+    }
+);
+export const stringFlag = (v: Flags, name: string) =>
+  typeof v[name] === 'string' ? (v[name] as string) : undefined;
+export const listFlag = (v: Flags, name: string) =>
+  Array.isArray(v[name]) ? v[name].filter((s): s is string => typeof s === 'string') : [];
+
+export type CommandGuard<G, C> = (c: {
+  git: G;
+  config: C;
+  key: string;
+  command: string;
+  values: Flags;
+}) => Promise<void>;

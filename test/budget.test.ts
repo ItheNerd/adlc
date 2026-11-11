@@ -1,7 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { globSync } from 'node:fs';
 import { expect, test } from 'vite-plus/test';
-
 const lines = (paths: string[]) =>
   paths.reduce(
     (total, path) =>
@@ -11,11 +10,9 @@ const lines = (paths: string[]) =>
         .filter((line) => line.trim()).length,
     0,
   );
-
-test('budget.src: at most 4,000 non-blank runtime source lines', () => {
-  expect(lines(globSync('src/**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}'))).toBeLessThanOrEqual(4_000);
+test('budget.src: at most 4,600 non-blank runtime source lines', () => {
+  expect(lines(globSync('src/**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}'))).toBeLessThanOrEqual(4_600);
 });
-
 test('budget.prose: at most 900 non-blank shipped agent prose lines', () => {
   const paths = [
     ...globSync('skills/**/*.md'),
@@ -25,24 +22,21 @@ test('budget.prose: at most 900 non-blank shipped agent prose lines', () => {
   ].filter(existsSync);
   expect(lines(paths)).toBeLessThanOrEqual(900);
 });
-
-// DESIGN §11 names every module and its estimate: | `name.ts` | purpose | lines |.
-// A row like `tracker/{index,markdown,github}.ts` caps those files together.
-// ADR 0004 (docs/adr/0004-m2-module-budgets.md) re-measured the modules M2 touched and set
-// their caps; a row listed here uses the ADR's number, not DESIGN's. Change one only by ADR.
-const adr0004: Record<string, number> = {
-  'proc.ts': 100,
-  'contracts.ts': 300,
-  'git.ts': 270,
+// ADR 0004 baseline; ADR 0006 owns changes for protocol repairs and module-owned dispatch.
+const overrides: Record<string, number> = {
+  'proc.ts': 115,
+  'contracts.ts': 340,
+  'git.ts': 330,
   'config.ts': 190,
-  'session.ts': 250,
-  'claim.ts': 360,
+  'session.ts': 310,
+  'claim.ts': 460,
   'proof.ts': 190,
-  'stages.ts': 530,
-  'status.ts': 200,
-  'cli.ts': 210,
-  // The ADR's `tracker/markdown` cap; markdown is the only tracker file until M3.
-  'tracker/{index,markdown,github}.ts': 300,
+  'stages.ts': 730,
+  'status.ts': 290,
+  'cli.ts': 170,
+  'tracker/index.ts': 100,
+  'tracker/markdown.ts': 300,
+  'tracker/github.ts': 327,
 };
 const caps = readFileSync('docs/design/DESIGN.md', 'utf8')
   .split(/\r?\n/)
@@ -50,12 +44,15 @@ const caps = readFileSync('docs/design/DESIGN.md', 'utf8')
     const [, name, cap] = row.match(/^\| `([^`]+\.ts)` \|.*\| (\d+) \|$/) ?? [];
     if (!name) return [];
     const [, dir, names] = name.match(/^(.*)\{(.+)\}\.ts$/) ?? [];
-    const files = names ? names.split(',').map((n) => `src/${dir}${n}.ts`) : [`src/${name}`];
-    return [{ name, files, cap: adr0004[name] ?? Number(cap) }];
+    return (names ? names.split(',').map((n) => `${dir}${n}.ts`) : [name]).map((file) => ({
+      name: file,
+      files: [`src/${file}`],
+      cap: overrides[file] ?? Number(cap),
+    }));
   });
-test('budget.module: every ADR 0004 cap overrides a DESIGN §11 row', () => {
+test('budget.module: every ADR override names a DESIGN §11 file', () => {
   const rows = new Set(caps.map((row) => row.name));
-  expect(Object.keys(adr0004).filter((name) => !rows.has(name))).toEqual([]);
+  expect(Object.keys(overrides).filter((name) => !rows.has(name))).toEqual([]);
 });
 test('budget.module: every src file has a cap in DESIGN §11', () => {
   expect(caps.length).toBeGreaterThanOrEqual(16);

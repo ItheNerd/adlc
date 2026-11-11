@@ -8,7 +8,8 @@ import { basename, join } from 'node:path';
  * `ADLC_TEST_TMPDIR` you set becomes its parent. The packed CLI and the repo snapshots are
  * built into it on first use (test/helpers/cli.ts), so a unit-only run pays for neither.
  */
-export default async function setup() {
+export default async function setup({ config }: { config: { hookTimeout: number } }) {
+  process.env.ADLC_TEST_HOOK_TIMEOUT = String(config.hookTimeout);
   const parent = process.env.ADLC_TEST_TMPDIR ?? tmpdir();
   await mkdir(parent, { recursive: true });
   const run = await mkdtemp(join(parent, 'adlc-test-'));

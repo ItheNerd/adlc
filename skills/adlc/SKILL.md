@@ -27,4 +27,4 @@ On exit 4, stop session work for the human.
 On exit 5, follow `next.cmd`; never force a push or overwrite a claim.
 On exit 7, preserve local commits and retry the unavailable dependency.
 On exit 8, follow the allowed route printed by the CLI.
-M1 ends at verify entry. Ask the human to continue verification outside M1.
+Verification and landing commands are pending; ask the human to continue.

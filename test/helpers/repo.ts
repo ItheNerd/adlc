@@ -6,7 +6,7 @@ import { beforeAll } from 'vite-plus/test';
 import { proc } from '../../src/proc.js';
 import { readSession, serialize, type Document } from '../../src/session.js';
 import { briefText } from './brief.js';
-import { once, packedCli, scratch } from './cli.js';
+import { once, packedCli, scratch, setupTimeout } from './cli.js';
 
 export { briefText, scratch };
 const root = resolve(import.meta.dirname, '../..');
@@ -46,7 +46,7 @@ function snapshots() {
   });
 }
 // Before the first test of a file, so building them is not on a test's clock.
-beforeAll(async () => void (await snapshots()), 180_000);
+beforeAll(async () => void (await snapshots()), setupTimeout(180_000));
 
 /** Copy a snapshot over `dir` and point the absolute paths git stores at the new place. */
 async function restore(from: string, dir: string) {

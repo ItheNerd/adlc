@@ -60,8 +60,16 @@ export class Git {
     this.trees.set(key, files);
     return files;
   }
-  async diff(from: string, to = 'HEAD', range = '...') {
-    return (await this.exec(['diff', '--no-renames', '--name-only', '-z', `${from}${range}${to}`]))
+  async diff(from: string, to = 'HEAD', trees = false) {
+    return (
+      await this.exec([
+        'diff',
+        '--no-renames',
+        '--name-only',
+        '-z',
+        ...(trees ? [from, to] : [`${from}...${to}`]),
+      ])
+    )
       .split('\0')
       .filter(Boolean);
   }
@@ -135,6 +143,22 @@ export class Git {
       `adlc next ${ref.replace('adlc/', '')}`,
       conflict ? 5 : 7,
     );
+    this.refs.set(ref, sha);
+  }
+  async adopt(ref: string, sha: string, old: string | null, parked = false) {
+    const cwd = await this.worktree(ref);
+    if (!cwd) return this.update(ref, sha, old ?? undefined);
+    const status = await this.run(['status', '--porcelain'], { cwd });
+    requireThat(
+      status.code === 0 && !status.stdout,
+      'sync.dirty',
+      'Preserve worktree edits before syncing incoming commits',
+      `git -C "${cwd}" diff HEAD`,
+    );
+    const r = await this.run(parked ? ['reset', '--hard', sha] : ['merge', '--ff-only', sha], {
+      cwd,
+    });
+    requireThat(r.code === 0, 'sync.worktree', r.stderr, `git -C "${cwd}" status`);
     this.refs.set(ref, sha);
   }
   async accepted(sha: string, ref: string, absent = false) {
@@ -235,9 +259,7 @@ export async function lock<T>(git: Git, key: string, action: () => Promise<T>): 
         if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e;
         const old = await fs.readFile(path, 'utf8').catch(() => '');
         const pid = Number(old.split(' ')[0]);
-        let dead =
-          !old &&
-          Date.now() - (await fs.stat(path).catch(() => ({ mtimeMs: Date.now() }))).mtimeMs > 3000;
+        let dead = false;
         if (pid > 0) {
           try {
             process.kill(pid, 0);
@@ -267,5 +289,41 @@ export async function lock<T>(git: Git, key: string, action: () => Promise<T>): 
     return await action();
   } finally {
     if ((await fs.readFile(path, 'utf8').catch(() => '')) === token) await fs.unlink(path);
+  }
+}
+
+export async function snapshot(git: Git, tracker: string) {
+  const refs = await git.exec(['for-each-ref', '--format=%(refname:short) %(objectname)']);
+  for (const row of refs.split('\n').filter(Boolean)) {
+    const [ref, sha] = row.split(' ');
+    git.refs.set(ref!, sha!);
+  }
+  git.refsLoaded = true;
+  const files = git.refs.has(`origin/${tracker}`)
+    ? await git.files(`origin/${tracker}`, 'tickets/')
+    : [];
+  const keys = files.filter((p) => /^tickets\/t-[1-9]\d*\.md$/.test(p)).map((p) => p.slice(8, -3));
+  const objects = new Set(files.map((p) => `${git.refs.get(`origin/${tracker}`)}:${p}`));
+  for (const key of keys)
+    for (const ref of [`adlc/${key}`, `origin/adlc/${key}`, `origin/${git.branch}`]) {
+      if (git.refs.has(ref)) objects.add(`${git.refs.get(ref)}:.adlc/sessions/${key}.md`);
+    }
+  if (!objects.size) return;
+  const result = await git.run(['cat-file', '--batch'], {
+    input: [...objects].join('\n') + '\n',
+  });
+  requireThat(result.code === 0, 'git.failed', result.stderr, 'git status', 7);
+  const bytes = Buffer.from(result.stdout);
+  let offset = 0;
+  for (const object of objects) {
+    const end = bytes.indexOf(10, offset),
+      header = bytes.subarray(offset, end).toString();
+    offset = end + 1;
+    if (header.endsWith(' missing')) git.objects.set(object, null);
+    else {
+      const size = Number(header.split(' ')[2]);
+      git.objects.set(object, bytes.subarray(offset, offset + size).toString());
+      offset += size + 1;
+    }
   }
 }

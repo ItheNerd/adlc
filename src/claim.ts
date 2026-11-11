@@ -1,6 +1,18 @@
+import { z } from 'zod';
+import { createTracker } from './tracker/index.js';
 import { mkdir, readdir } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import { requireThat, putSection, verification, overlaps, Refusal } from './contracts.js';
+import {
+  requireThat,
+  putSection,
+  readiness,
+  admission,
+  isLive,
+  Refusal,
+  stringFlag,
+  listFlag,
+  type Command,
+} from './contracts.js';
 import { worktreePath, template, type Config } from './config.js';
 import { type Git, lock } from './git.js';
 import {
@@ -12,9 +24,10 @@ import {
   park,
   pushFirst,
   type Document,
+  readInput,
 } from './session.js';
 import { proc } from './proc.js';
-import { MarkdownTracker, ranked, revision, type Ticket } from './tracker/markdown.js';
+import { ranked, revision, type Ticket } from './tracker/markdown.js';
 
 export async function sync(git: Git, key: string, stale: boolean, human = false) {
   const ref = `adlc/${key}`,
@@ -23,9 +36,7 @@ export async function sync(git: Git, key: string, stale: boolean, human = false)
   requireThat(remote || (stale && local), 'session.missing', 'No session', `adlc start ${key}`);
   if (remote && local && remote !== local) {
     if (await git.ancestor(local, remote)) {
-      await git.guardFile(ref, sessionPath(key));
-      await git.update(ref, remote, local);
-      await git.refresh(ref, sessionPath(key));
+      await git.adopt(ref, remote, local);
     } else if (await git.ancestor(remote, local)) {
       const cached = await loadSession(git, key, remote),
         own = await loadSession(git, key, local);
@@ -38,6 +49,8 @@ export async function sync(git: Git, key: string, stale: boolean, human = false)
     } else await park(git, await loadSession(git, key, local));
   }
   const doc = await loadSession(git, key, local ? ref : `origin/${ref}`);
+  if (!human && !local && doc.meta.claim.holder === (await identity(git)))
+    throw new Refusal(5, 'session.detached', 'Attach the published session', `adlc take ${key}`);
   if (!human)
     requireThat(
       doc.meta.claim.holder === (await identity(git)),
@@ -48,34 +61,14 @@ export async function sync(git: Git, key: string, stale: boolean, human = false)
     );
   return doc;
 }
-export async function liveSessions(git: Git) {
+async function liveSessions(git: Git) {
   const merged = new Set(await git.files(`origin/${git.branch}`, '.adlc/sessions/'));
   const docs = await Promise.all(
     [...git.refs.keys()]
       .filter((ref) => /^origin\/adlc\/t-[1-9]\d*$/.test(ref))
       .map((ref) => loadSession(git, ref.split('/').at(-1)!, ref)),
   );
-  return docs.filter((doc) => doc.meta.claim.holder && !merged.has(sessionPath(doc.meta.key)));
-}
-export function admission(
-  config: Config,
-  ticket: Ticket,
-  live: Document[],
-  tickets: Map<string, Ticket>,
-) {
-  return live.find((doc) => {
-    const other = tickets.get(doc.meta.key);
-    const files = doc.meta.scope.length ? doc.meta.scope : (other?.files ?? []);
-    return (
-      !ticket.files.length ||
-      ticket.labels.includes('solo') ||
-      other?.labels.includes('solo') ||
-      overlaps(ticket.files, files) ||
-      Object.values(config.risk).some(
-        (r) => overlaps(ticket.files, r.paths) && overlaps(files, r.paths),
-      )
-    );
-  })?.meta.key;
+  return docs.filter((doc) => isLive(doc.meta, merged.has(sessionPath(doc.meta.key))));
 }
 async function workspace(git: Git, config: Config, key: string) {
   const existing = await git.worktree(`adlc/${key}`),
@@ -84,8 +77,8 @@ async function workspace(git: Git, config: Config, key: string) {
     requireThat(
       !(await git.run(['status', '--porcelain'], { cwd: existing })).stdout,
       'take.dirty',
-      'Commit worktree changes first',
-      'git commit',
+      'Preserve and inspect worktree edits before taking',
+      `git -C "${existing}" diff HEAD`,
     );
   else {
     const entries = await readdir(path).catch((e: NodeJS.ErrnoException) => {
@@ -103,10 +96,9 @@ async function workspace(git: Git, config: Config, key: string) {
   return { path, existing };
 }
 async function attach(git: Git, key: string, path: string, existing: string | null) {
-  if (existing) await git.run(['read-tree', '--reset', '-u', `adlc/${key}`], { cwd: existing });
-  else await git.exec(['worktree', 'add', path, `adlc/${key}`]);
+  if (!existing) await git.exec(['worktree', 'add', path, `adlc/${key}`]);
 }
-export async function start(
+async function start(
   git: Git,
   config: Config,
   key: string,
@@ -114,26 +106,27 @@ export async function start(
   human: ('plan' | 'verify' | 'merge')[],
   allowOverlap = false,
   spawn = false,
+  tracker = createTracker(git, config),
 ) {
   return lock(git, key, async () => {
-    const tracker = new MarkdownTracker(git, config);
+    const preflight = readiness(ticket);
     requireThat(
-      ticket.status === 'open' && ticket.size,
+      !preflight.some((p) => p.includes('size')),
       'start.unsized',
       'Ticket must be open and sized',
       `adlc ticket edit ${key} --size xs`,
     );
     requireThat(
-      verification(ticket.body),
+      !preflight.includes('missing Verification'),
       'start.no-verification',
       'Ticket needs Verification',
       `adlc ticket edit ${key} --body -`,
     );
     requireThat(
-      !ticket.labels.includes('needs-review'),
+      !preflight.includes('needs-review'),
       'start.needs-review',
       'A human must clear needs-review',
-      `adlc ticket edit ${key} --labels "${ticket.labels.filter((l) => l !== 'needs-review').join(',')}"`,
+      `adlc ticket edit ${key} --label "${ticket.labels.filter((l) => l !== 'needs-review').join('" --label "')}"`,
     );
     for (const blocker of ticket.blocked_by)
       requireThat(
@@ -147,7 +140,7 @@ export async function start(
       !(await git.tip(`origin/${ref}`)),
       'start.exists',
       'Session already exists',
-      `adlc next ${key}`,
+      `adlc take ${key}`,
       5,
     );
     requireThat(
@@ -176,7 +169,7 @@ export async function start(
       !conflict,
       'start.admission',
       `Admission conflicts with ${conflict}`,
-      `adlc handoff ${conflict} -m "yield overlapping work"`,
+      'adlc status --ready',
     );
     const machine = (await git.run(['config', '--get', 'adlc.machine'])).stdout.trim(),
       agent = config.machines[machine]?.agent;
@@ -184,7 +177,14 @@ export async function start(
       !spawn || agent?.length,
       'start.agent',
       'Configure this machine agent in adlc.yaml',
-      'git diff -- adlc.yaml',
+      `adlc start ${key}`,
+    );
+    requireThat(
+      !spawn || (await proc.available(template(agent![0]!, key, git.root), git.root)),
+      'start.agent-missing',
+      'Agent executable is missing from PATH',
+      `adlc start ${key}`,
+      7,
     );
     if (config.concurrency.gate.length) {
       const r = await proc(
@@ -241,7 +241,7 @@ export async function start(
     return { ...doc.meta, worktree: path };
   });
 }
-export async function take(git: Git, config: Config, key: string, steal: boolean) {
+async function take(git: Git, config: Config, key: string, steal: boolean) {
   requireThat(
     !steal || process.env.ADLC_AGENT !== '1',
     'take.human',
@@ -260,8 +260,32 @@ export async function take(git: Git, config: Config, key: string, steal: boolean
   );
   const local = await git.tip(`adlc/${key}`);
   if (local && !(await git.ancestor(local, doc.tip!))) {
-    if (doc.meta.claim.holder === me && !steal) doc = await sync(git, key, false);
+    if (doc.meta.claim.holder === me && !steal && (await git.ancestor(doc.tip!, local)))
+      doc = await sync(git, key, false);
     else await park(git, await loadSession(git, key, local), false);
+  }
+  if (!doc.meta.claim.holder) {
+    const tracker = createTracker(git, config);
+    const ticket = await tracker.get(key),
+      all = await tracker.list();
+    const live = await liveSessions(git);
+    requireThat(
+      live.length < config.concurrency.max_live_sessions,
+      'start.cap',
+      'Live session cap reached',
+      'adlc status --ready',
+    );
+    requireThat(
+      !admission(
+        config,
+        { ...ticket, files: doc.meta.scope.length ? doc.meta.scope : ticket.files },
+        live,
+        new Map(all.map((t) => [t.key, t])),
+      ),
+      'start.admission',
+      'Admission conflicts with live work',
+      'adlc status --ready',
+    );
   }
   if (doc.meta.claim.holder !== me || steal)
     doc = await pushFirst(
@@ -273,7 +297,7 @@ export async function take(git: Git, config: Config, key: string, steal: boolean
           !holder || steal,
           'claim.held',
           `Ask ${holder} to handoff`,
-          `adlc take ${key} --steal`,
+          `adlc status ${key}`,
           5,
         );
         if (steal)
@@ -282,27 +306,39 @@ export async function take(git: Git, config: Config, key: string, steal: boolean
       },
       false,
       false,
-      true,
     );
-  await git.update(`adlc/${key}`, doc.tip!);
+  const current = await git.tip(`adlc/${key}`);
+  if (current !== doc.tip)
+    await git.adopt(
+      `adlc/${key}`,
+      doc.tip!,
+      current,
+      !!current && !(await git.ancestor(current, doc.tip!)),
+    );
   await attach(git, key, path, existing);
   return { ...doc.meta, worktree: path };
 }
-export async function handoff(git: Git, doc: Document, message: string) {
+async function handoff(git: Git, doc: Document, message: string) {
   const key = doc.meta.key,
     cwd = await git.worktree(`adlc/${key}`);
   requireThat(
     message.trim() && message.split(/\r?\n/).length <= 30 && !/^#{1,6}(?:\s|$)/m.test(message),
     'handoff.note',
     'Use a note of 1–30 lines without headings',
-    `adlc handoff ${key} -m "<note>"`,
+    `adlc handoff ${key} --input -`,
     2,
   );
   requireThat(
-    cwd && !(await git.run(['status', '--porcelain'], { cwd })).stdout,
+    !cwd || !(await git.run(['status', '--porcelain'], { cwd })).stdout,
     'handoff.dirty',
     'Commit worktree changes first',
     'git commit',
+  );
+  requireThat(
+    !['done', 'dropped'].includes(doc.meta.state),
+    'session.terminal',
+    'Terminal sessions cannot be written',
+    'adlc status --ready',
   );
   return pushFirst(
     git,
@@ -324,38 +360,73 @@ export async function handoff(git: Git, doc: Document, message: string) {
   );
 }
 
-export async function snapshot(git: Git, tracker: string) {
-  const refs = await git.exec(['for-each-ref', '--format=%(refname:short) %(objectname)']);
-  for (const row of refs.split('\n').filter(Boolean)) {
-    const [ref, sha] = row.split(' ');
-    git.refs.set(ref!, sha!);
-  }
-  git.refsLoaded = true;
-  const files = git.refs.has(`origin/${tracker}`)
-    ? await git.files(`origin/${tracker}`, 'tickets/')
-    : [];
-  const keys = files.filter((p) => /^tickets\/t-[1-9]\d*\.md$/.test(p)).map((p) => p.slice(8, -3));
-  const objects = new Set(files.map((p) => `${git.refs.get(`origin/${tracker}`)}:${p}`));
-  for (const key of keys)
-    for (const ref of [`adlc/${key}`, `origin/adlc/${key}`, `origin/${git.branch}`]) {
-      if (git.refs.has(ref)) objects.add(`${git.refs.get(ref)}:.adlc/sessions/${key}.md`);
-    }
-  if (!objects.size) return;
-  const result = await git.run(['cat-file', '--batch'], {
-    input: [...objects].join('\n') + '\n',
-  });
-  requireThat(result.code === 0, 'git.failed', result.stderr, 'git status', 7);
-  const bytes = Buffer.from(result.stdout);
-  let offset = 0;
-  for (const object of objects) {
-    const end = bytes.indexOf(10, offset),
-      header = bytes.subarray(offset, end).toString();
-    offset = end + 1;
-    if (header.endsWith(' missing')) git.objects.set(object, null);
-    else {
-      const size = Number(header.split(' ')[2]);
-      git.objects.set(object, bytes.subarray(offset, offset + size).toString());
-      offset += size + 1;
-    }
-  }
+function attached(data: { worktree: string; key: string }) {
+  return {
+    data,
+    next: {
+      cmd: `cd "${data.worktree}" && adlc next ${data.key} --card`,
+      why: 'Open one chat in the session worktree',
+    },
+  };
 }
+export const commands: Command<Git, Config, Document>[] = [
+  {
+    name: 'start',
+    synopsis: 'key [--human plan,verify] [--spawn] [--allow-overlap]',
+    purpose: 'Claim a ticket and create its worktree',
+    key: 'required',
+    args: {
+      human: { type: 'string' },
+      spawn: { type: 'boolean' },
+      'allow-overlap': { type: 'boolean' },
+    },
+    async run({ git, config, key, stale, values: v }) {
+      requireThat(!stale, 'start.offline', 'Origin unavailable', `adlc start ${key}`, 7);
+      const tracker = createTracker(git, config);
+      return attached(
+        await start(
+          git,
+          config,
+          key,
+          await tracker.get(key),
+          z.array(z.enum(['plan', 'verify'])).parse(stringFlag(v, 'human')?.split(',') ?? []),
+          !!v['allow-overlap'],
+          !!v.spawn,
+          tracker,
+        ),
+      );
+    },
+  },
+  {
+    name: 'take',
+    synopsis: 'key [--steal]',
+    purpose: 'Take a released claim or resume',
+    key: 'required',
+    args: { steal: { type: 'boolean' } },
+    async run({ git, config, key, stale, values: v }) {
+      requireThat(!stale, 'take.offline', 'Origin unavailable', `adlc take ${key}`, 7);
+      return attached(await take(git, config, key, !!v.steal));
+    },
+  },
+  {
+    name: 'handoff',
+    synopsis: 'key -m "note" | --input -',
+    purpose: 'Release the claim',
+    key: 'required',
+    session: 'holder',
+    args: { m: { type: 'string', multiple: true }, input: { type: 'string' } },
+    async run({ git, doc, key, values: v }) {
+      const result = await handoff(
+        git,
+        doc,
+        stringFlag(v, 'input')
+          ? await readInput(stringFlag(v, 'input')!, 'handoff', key)
+          : listFlag(v, 'm').join('\n'),
+      );
+      return {
+        data: { ...result.meta, ...(result.warnings ? { warnings: result.warnings } : {}) },
+        next: { cmd: `adlc status ${key}`, why: 'Claim released' },
+      };
+    },
+  },
+];

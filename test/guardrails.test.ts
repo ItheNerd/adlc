@@ -4,10 +4,7 @@ import ts from 'typescript';
 import { expect, test } from 'vite-plus/test';
 import { strict } from './helpers/strict.js';
 
-// Mechanical review rules as source scans (CODING_STANDARDS ids in the titles). A rule the
-// current code breaks is `pending`: skipped, with its violations in
-// docs/reviews/guardrail-violations.md. ADLC_GUARDRAILS_ALL=1 runs those too.
-const pending = test.skipIf(!strict);
+// Mechanical review rules enforce CODING_STANDARDS; strict adds future-milestone diagnostics.
 const glob = (pattern: string) =>
   globSync(pattern)
     .map((file) => file.replaceAll('\\', '/'))
@@ -107,7 +104,7 @@ test('guardrail.diff-no-renames (G1): every git diff argv passes --no-renames', 
   ).toEqual([]);
 });
 
-pending('guardrail.diff-three-dot (G1): no git diff uses a two-dot range (PENDING)', () => {
+test('guardrail.diff-three-dot (G1): no git diff uses a two-dot range', () => {
   expect(
     find((node) =>
       (diffArgv(node) && strings(node).some((text) => twoDot.test(text))) ||
@@ -125,7 +122,7 @@ pending('guardrail.diff-three-dot (G1): no git diff uses a two-dot range (PENDIN
 const refusalArgument = (node: ts.Node, index: number) =>
   called(node, 'Refusal') || called(node, 'requireThat') ? node.arguments?.[index] : undefined;
 
-pending('guardrail.problem-id (N1): literal problem ids are <area>.<name> (PENDING)', () => {
+test('guardrail.problem-id (N1): literal problem ids are <area>.<name>', () => {
   expect(
     find((node) => {
       const id = refusalArgument(node, 1);
@@ -143,13 +140,13 @@ pending('guardrail.problem-id (N1): literal problem ids are <area>.<name> (PENDI
   ).toEqual([]);
 });
 
-pending('guardrail.next-not-help (O1): no next command is `adlc --help` (PENDING)', () => {
+test('guardrail.next-not-help (O1): no next command is `adlc --help`', () => {
   expect(
     find((node) => ts.isStringLiteralLike(node) && node.text === 'adlc --help' && 'adlc --help'),
   ).toEqual([]);
 });
 
-pending('guardrail.next-no-placeholder (O1): no next command has a <placeholder> (PENDING)', () => {
+test('guardrail.next-no-placeholder (O1): no next command has a <placeholder>', () => {
   expect(
     find(
       (node) =>
@@ -212,23 +209,20 @@ function exportsAndImports() {
   return { exported, used };
 }
 
-pending(
-  'guardrail.unused-export (L1): every src export is imported by another src or test file (PENDING)',
-  () => {
-    const { exported, used } = exportsAndImports();
-    expect([...exported.values()].reduce((total, names) => total + names.size, 0)).toBeGreaterThan(
-      20,
-    );
-    const unused = [...exported].flatMap(([file, names]) =>
-      used.get(file)?.has('*')
-        ? []
-        : [...names]
-            .filter(([name]) => !used.get(file)?.has(name))
-            .map(([name, node]) => `${line(node)} ${name}`),
-    );
-    expect(unused).toEqual([]);
-  },
-);
+test('guardrail.unused-export (L1): every src export is imported by another src or test file', () => {
+  const { exported, used } = exportsAndImports();
+  expect([...exported.values()].reduce((total, names) => total + names.size, 0)).toBeGreaterThan(
+    20,
+  );
+  const unused = [...exported].flatMap(([file, names]) =>
+    used.get(file)?.has('*')
+      ? []
+      : [...names]
+          .filter(([name]) => !used.get(file)?.has(name))
+          .map(([name, node]) => `${line(node)} ${name}`),
+  );
+  expect(unused).toEqual([]);
+});
 
 // DESIGN §12: one table row per milestone; the acceptance ids are the backticked `area.name` cells.
 const built = ['M0', 'M1', 'M2·0', 'M2'];
@@ -281,8 +275,31 @@ function testTitles() {
   return titles;
 }
 const titles = testTitles();
+// ADR 0001 toolchain/host probes need external binaries or a real host; stubs cannot prove them.
+const manualSpikes: Record<string, string> = {
+  'spike.gh-flags':
+    'ADR 0001: installed gh help and live GitHub semantics; no network-dependent CI probe',
+  'spike.openspec-json':
+    'ADR 0001: pinned real OpenSpec CLI toolchain probe; stub JSON is not conformance',
+  'spike.hook-agent-type':
+    'ADR 0001: requires a live Claude subagent hook payload; documentation only so far',
+  'spike.hook-missing-binary-blocks':
+    'ADR 0001: requires a live host on Windows/Linux; end-to-end result remains unverified',
+  'spike.powershell-tool-payload':
+    'ADR 0001: requires a real PowerShell tool hook payload; documentation only so far',
+};
+test('guardrail.manual-spikes: only named M0 probes have an ADR 0001 rationale', () => {
+  for (const [id, reason] of Object.entries(manualSpikes)) {
+    expect(milestones.get('M0')).toContain(id);
+    expect(reason).toMatch(/^ADR 0001: .+/);
+  }
+});
 const missing = (milestone: string) =>
-  (milestones.get(milestone) ?? []).filter((id) => !titles.some((title) => title.includes(id)));
+  (milestones.get(milestone) ?? []).filter(
+    (id) =>
+      !titles.some((title) => title.includes(id)) &&
+      !(milestone === 'M0' && Object.hasOwn(manualSpikes, id)),
+  );
 
 test('guardrail.spec-sync: DESIGN §12 lists milestones M0 to M6 with acceptance ids', () => {
   expect([...milestones.keys()]).toEqual(['M0', 'M1', 'M2·0', 'M2', 'M3', 'M4', 'M5', 'M6']);
@@ -297,15 +314,10 @@ test('guardrail.spec-sync: DESIGN §12 lists milestones M0 to M6 with acceptance
   );
 });
 
-test.each(built.filter((name) => name !== 'M0'))(
+test.each(built)(
   'guardrail.spec-sync: every %s acceptance id in DESIGN §12 names a test (Q1)',
   (name) => {
     expect(milestones.get(name)!.length).toBeGreaterThan(5);
     expect(missing(name)).toEqual([]);
   },
 );
-
-pending('guardrail.spec-sync: every M0 acceptance id in DESIGN §12 names a test (PENDING)', () => {
-  expect(built).toContain('M0');
-  expect(missing('M0')).toEqual([]);
-});

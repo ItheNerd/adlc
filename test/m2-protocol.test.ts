@@ -105,6 +105,13 @@ test.concurrent('handoff.push-failed-keeps-claim', async () => {
   expect(r.json.problems[0].id).toBe('publish.failed');
   expect(await a.git(['rev-parse', 'adlc/t-1'])).toBe(before);
   expect((await session(at)).meta.claim.holder).toBe(a.id);
+  await w.stubs.script('git', {
+    rules: [{ match: ['fetch'], times: 1, code: 1, stderr: 'offline' }],
+  });
+  const offline = await a.run(['handoff', 't-1', '-m', 'ready']);
+  expect(offline.code).toBe(7);
+  expect(offline.json.problems[0].id).toBe('publish.offline');
+  expect(await a.git(['rev-parse', 'adlc/t-1'])).toBe(before);
   expect((await a.run(['handoff', 't-1', '-m', 'ready'])).code).toBe(0);
 });
 test.concurrent('offline.proof-local-then-sync', async () => {
@@ -169,7 +176,7 @@ test.concurrent('split.retry-idempotent', async () => {
   const w = await world(),
     a = w.machines[0]!;
   await started(a);
-  const args = ['split', 't-1', '--into', 'child A', '--into', 'child B'];
+  const args = ['split', 't-1', '--into', ' child A ', '--into', 'child B'];
   const first = await a.run(args);
   expect(first.code, first.stdout).toBe(0);
   const before = await a.git(['rev-parse', 'adlc/tickets']);
@@ -184,7 +191,7 @@ test.concurrent('split.children-unblock-parent', async () => {
   await a.run(['split', 't-1', '--into', 'child A', '--into', 'child B']);
   expect((await a.run(['next', 't-1'], { at })).json.problems[0].id).toBe('ticket.blocked');
   for (const key of ['t-2', 't-3']) {
-    expect((await a.run(['start', key, '--allow-overlap'])).code).toBe(0);
+    expect((await a.run(['start', key], { env: { ADLC_AGENT: '1' } })).code).toBe(0);
     await a.git(['merge', '--no-edit', `adlc/${key}`]);
     await a.git(['push', 'origin', 'main']);
   }
@@ -206,7 +213,7 @@ test.concurrent('lock.live-pid-not-evicted', async () => {
   expect(r.json.problems[0].id).toBe('lock.held');
   expect(r.json.problems[0].msg).toContain(path);
   expect(await readFile(path, 'utf8')).toBe(contents);
-}, 90_000);
+});
 test.concurrent('next.key-from-cwd', async () => {
   const w = await world(),
     a = w.machines[0]!;

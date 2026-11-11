@@ -2,7 +2,7 @@ import { mkdir } from 'node:fs/promises';
 import { createWriteStream } from 'node:fs';
 import { finished } from 'node:stream/promises';
 import { join } from 'node:path';
-import { inScope, product, requireThat, Refusal } from './contracts.js';
+import { inScope, product, requireThat, Refusal, type Command } from './contracts.js';
 import { template, type Config } from './config.js';
 import type { Git } from './git.js';
 import { proc } from './proc.js';
@@ -38,7 +38,7 @@ export async function fresh(
     !row ||
     row.exit !== 0 ||
     !(await git.tip(row.sha)) ||
-    product(await git.diff(row.sha, 'HEAD', '..')).length
+    product(await git.diff(row.sha, 'HEAD', true)).length
   )
     return false;
   const labels = config.machines[row.machine]?.labels ?? [];
@@ -53,7 +53,7 @@ export async function fresh(
     (l) => labels.includes(l) && (!aliases[l] || aliases[l] === row.platform),
   );
 }
-export async function runProof(git: Git, config: Config, doc: Document, requested: string[]) {
+async function runProof(git: Git, config: Config, doc: Document, requested: string[]) {
   const s = doc.meta,
     key = s.key,
     names = requested.length ? [...new Set(requested)] : await selected(git, config, doc);
@@ -149,3 +149,18 @@ export async function runProof(git: Git, config: Config, doc: Document, requeste
   };
   return { rows, diagnostic, failed, next };
 }
+
+export const commands: Command<Git, Config, Document>[] = [
+  {
+    name: 'proof',
+    synopsis: 'key [check...]',
+    purpose: 'Run configured checks and record proof',
+    key: 'required',
+    session: 'holder',
+    positionals: 'many',
+    async run({ git, config, doc, rest }) {
+      const result = await runProof(git, config, doc, rest);
+      return { data: result, next: result.next, code: result.diagnostic || result.failed ? 3 : 0 };
+    },
+  },
+];

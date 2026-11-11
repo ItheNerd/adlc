@@ -3,7 +3,17 @@ Turn actionable source items into reviewable tickets, once per source.
 Read intake.sources hints and existing tickets through status; use the host's MCP, gh or files.
 Invoke the configured intake slot; dispatch explorer at rung zero.
 Keep each ticket the smallest useful change; noise produces no ticket.
-Write Problem, Outcome, Out of scope and Verification, one list item per criterion:
+Use this exact body skeleton, one list item per criterion:
+
+```markdown
+## Problem
+
+## Outcome
+
+## Out of scope
+
+## Verification
+```
 
 ```text
 adlc ticket new "<title>" --source "<url>" --label needs-review --body -

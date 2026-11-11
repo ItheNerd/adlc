@@ -4,6 +4,8 @@ import { createHash } from 'node:crypto';
 import {
   keySchema,
   sizeSchema,
+  kindSchema,
+  ticketBody,
   requireThat,
   splitDoc,
   scope,
@@ -16,7 +18,7 @@ import type { Config } from '../config.js';
 export const ticketSchema = z.strictObject({
   key: keySchema,
   title: z.string().trim().min(1),
-  kind: z.enum(['change', 'evidence']),
+  kind: kindSchema,
   priority: z.number().int().min(0).max(3),
   size: sizeSchema.nullable(),
   labels: z.array(z.string()),
@@ -54,7 +56,7 @@ export function ranked(tickets: Ticket[]) {
 const encode = ({ body, ...meta }: Ticket) => `---\n${stringify(meta)}---\n${body}\n`;
 function decode(text: string): Ticket {
   const { header, body } = splitDoc(text);
-  return { ...ticketSchema.parse(parse(header)), body: body.trim() };
+  return { ...ticketSchema.parse(parse(header)), body: ticketBody(body).trim() };
 }
 export function revision(ticket: Ticket) {
   const body = ticket.body
@@ -72,6 +74,7 @@ export class MarkdownTracker {
   git: Git;
   config: Config;
   tickets?: Promise<Map<string, Ticket>>;
+  invalid = new Map<string, Refusal>();
   constructor(git: Git, config: Config) {
     this.git = git;
     this.config = config;
@@ -88,24 +91,40 @@ export class MarkdownTracker {
     const ref = `origin/${this.config.tracker.branch}`;
     if (!(await this.git.tip(ref))) return [];
     const files = await this.git.files(ref, 'tickets/');
-    return Promise.all(
+    this.invalid.clear();
+    const tickets = await Promise.all(
       files
         .filter((p) => /^tickets\/t-[1-9]\d*\.md$/.test(p))
         .map(async (p) => {
-          const ticket = decode((await this.git.show(ref, p))!);
-          requireThat(
-            p === `tickets/${ticket.key}.md`,
-            'ticket.key',
-            'Ticket key differs from path',
-            'adlc status',
-            2,
-          );
-          return ticket;
+          try {
+            const ticket = decode((await this.git.show(ref, p))!);
+            requireThat(
+              p === `tickets/${ticket.key}.md`,
+              'ticket.key',
+              'Ticket key differs from path',
+              'adlc status',
+              2,
+            );
+            return ticket;
+          } catch (error) {
+            this.invalid.set(
+              p.slice(8, -3),
+              new Refusal(
+                2,
+                'ticket.invalid',
+                (error as Error).message,
+                `git log -p ${ref} -- ${p}`,
+              ),
+            );
+            return null;
+          }
         }),
     );
+    return tickets.filter((t): t is Ticket => t !== null);
   }
   async get(key: string) {
     const ticket = (await this.index()).get(key);
+    if (this.invalid.has(key)) throw this.invalid.get(key)!;
     requireThat(ticket, 'ticket.missing', `No ticket ${key}`, 'adlc status');
     return ticket;
   }
@@ -130,6 +149,18 @@ export class MarkdownTracker {
     source?: string,
     addSources: string[] = [],
   ) {
+    if (body !== undefined) {
+      try {
+        body = ticketBody(body);
+      } catch (error) {
+        throw new Refusal(
+          2,
+          'ticket.body',
+          (error as Error).message,
+          `adlc ticket ${key ? 'edit ' + key : 'new "Ticket"'} --body -`,
+        );
+      }
+    }
     const expected = key ? JSON.stringify(await this.get(key)) : null;
     return this.mutate<{ key: string; merged_into?: string }>((tickets) => {
       const old = tickets.find((t) => t.key === key);
@@ -165,7 +196,9 @@ export class MarkdownTracker {
           `adlc status ${key}`,
           8,
         );
-      const target = key ?? `t-${Math.max(0, ...tickets.map((t) => Number(t.key.slice(2)))) + 1}`;
+      const target =
+        key ??
+        `t-${Math.max(0, ...[...tickets.map((t) => t.key), ...this.invalid.keys()].map((k) => Number(k.slice(2)))) + 1}`;
       const { body: previousBody, ...previous } = old ?? { body: '' };
       const ticket = ticketSchema.parse({
         ...(old
@@ -230,7 +263,10 @@ export class MarkdownTracker {
     return this.mutate((tickets) => {
       const parent = tickets.find((t) => t.key === key)!;
       requireThat(parent, 'ticket.missing', `No ticket ${key}`, 'adlc status');
-      let n = Math.max(...tickets.map((t) => Number(t.key.slice(2))));
+      let n = Math.max(
+        0,
+        ...[...tickets.map((t) => t.key), ...this.invalid.keys()].map((k) => Number(k.slice(2))),
+      );
       const files: Record<string, string> = {},
         children = [];
       for (const title of new Set(titles)) {
@@ -244,6 +280,7 @@ export class MarkdownTracker {
               title,
               kind: kind ?? parent.kind,
               parent: key,
+              sources: [],
               blocked_by: [],
               status: 'open',
             }),

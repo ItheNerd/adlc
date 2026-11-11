@@ -1,4 +1,4 @@
-import { mkdir, readFile, writeFile, utimes, mkdtemp } from 'node:fs/promises';
+import { mkdir, readFile, writeFile, mkdtemp } from 'node:fs/promises';
 import { join } from 'node:path';
 import { parse } from 'yaml';
 import { expect, test } from 'vite-plus/test';
@@ -6,8 +6,9 @@ import { Git, lock } from '../src/git.js';
 import { configSchema } from '../src/config.js';
 import { putSection, section } from '../src/contracts.js';
 import { fresh } from '../src/proof.js';
-import { snapshot } from '../src/claim.js';
+import { snapshot } from '../src/git.js';
 import { loadSession, writeSession } from '../src/session.js';
+import { proc } from '../src/proc.js';
 import { repo, started, toStage, built, briefText, scratch } from './helpers/repo.js';
 
 test.concurrent('input.unreadable-file-has-stage-example', async () => {
@@ -43,13 +44,14 @@ test.concurrent('advance-and-proof.require-session-worktree', async () => {
   }
 });
 
-test('lock.recovers-empty-crash-and-serializes-writers', async () => {
+test('lock.recovers-dead-holder-and-serializes-writers', async () => {
   const dir = await mkdtemp(join(scratch, 'lock-')),
     git = new Git(dir, dir, 'main');
   await mkdir(join(dir, 'adlc/lock'), { recursive: true });
   const path = join(dir, 'adlc/lock/t-1');
-  await writeFile(path, '');
-  await utimes(path, 1, 1);
+  const exited = await proc([process.execPath, '-e', 'process.stdout.write(String(process.pid))']);
+  expect(exited.code).toBe(0);
+  await writeFile(path, `${exited.stdout.trim()} crashed-token`);
   let live = 0,
     peak = 0;
   await Promise.all(
@@ -188,7 +190,7 @@ test.concurrent('scope-change.before-draft-resumes-office-hours', async () => {
   expect(result.ok).toBe(true);
   expect(result.data.stage).toBe('office-hours');
   expect(result.data.gates).toEqual({});
-  expect((await r.submit('t-1', { brief: briefText }, at)).problems[0].id).toBe('approve-brief');
+  expect((await r.submit('t-1', { brief: briefText }, at)).problems[0].id).toBe('brief.approval');
 });
 
 test('config.literal-code-braces-and-template-validation', async () => {

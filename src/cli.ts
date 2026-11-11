@@ -3,193 +3,144 @@ import { parseArgs } from 'node:util';
 import { resolve } from 'node:path';
 import { z } from 'zod';
 import pkg from '../package.json' with { type: 'json' };
-import { repository } from './git.js';
+import { repository, snapshot } from './git.js';
 import { loadConfig } from './config.js';
-import { keySchema, requireThat, commands, options, usage, human } from './contracts.js';
-import { MarkdownTracker } from './tracker/markdown.js';
-import { start, take, handoff, sync, snapshot } from './claim.js';
-import { advance, approve, drop, integrity, next, regress, waitForHuman } from './stages.js';
-import { readInput as text, pushFirst } from './session.js';
-import { runProof } from './proof.js';
-import { status, card, triage } from './status.js';
+import { parseKey, requireThat, human, type Command } from './contracts.js';
+import type { Git } from './git.js';
+import type { Config } from './config.js';
+import type { Document } from './session.js';
+import { commands as trackerCommands } from './tracker/index.js';
+import { commands as claimCommands, sync } from './claim.js';
+import { commands as stageCommands } from './stages.js';
+import { commands as proofCommands } from './proof.js';
+import { commands as statusCommands } from './status.js';
+import * as review from './review.js';
+import * as land from './land.js';
+import { commands as envCommands } from './env.js';
+import { commands as hostCommands } from './host.js';
+import { commands as setupCommands } from './setup.js';
 
+const definitions: Command<Git, Config, Document>[] = [
+  ...trackerCommands,
+  ...claimCommands,
+  ...proofCommands,
+  ...statusCommands({ ...review.gates, ...land.gates }),
+  ...stageCommands({
+    gates: { ...review.gates, ...land.gates },
+    approvals: [...review.approvals, ...land.approvals],
+    args: { ...review.approveArgs, ...land.approveArgs },
+  }),
+  ...review.commands,
+  ...land.commands,
+  ...envCommands,
+  ...hostCommands,
+  ...setupCommands(land.doctorChecks),
+].sort((a, b) => a.name.localeCompare(b.name));
+const commands = new Map(definitions.map((c) => [c.name, c]));
+const globals = {
+  json: { type: 'boolean' },
+  C: { type: 'string' },
+  help: { type: 'boolean' },
+  version: { type: 'boolean' },
+} as const;
+const usage =
+  'Usage: adlc <command> [--json] [-C <path>]\n\n  Command / arguments                                            Purpose\n' +
+  definitions
+    .map(
+      (c) =>
+        `  ${`${c.name} ${c.synopsis}`.padEnd(100)} ${c.humanOnly ? 'Human-only. ' : ''}${c.purpose}`,
+    )
+    .join('\n');
 let json = false;
 let data: unknown = null;
-function emit(code: number, nextAction: { cmd: string; why: string }, problems: unknown[] = []) {
+function emit(code: number, next: { cmd: string; why: string }, problems: unknown[] = []) {
   console.log(
     json
-      ? JSON.stringify({ ok: code === 0, code, data, next: nextAction, problems })
-      : `${human(data)}\nNEXT: ${nextAction.cmd}  # ${nextAction.why}`,
+      ? JSON.stringify({ ok: code === 0, code, data, next, problems })
+      : `${human(data)}\nNEXT: ${next.cmd}  # ${next.why}`,
   );
   process.exitCode = code;
 }
+function requireHuman(command: { name: string; humanOnly?: boolean }, key: string) {
+  requireThat(
+    !command.humanOnly || process.env.ADLC_AGENT !== '1',
+    `${command.name}.human`,
+    `${command.name} is human-only`,
+    key ? `adlc next ${key}` : 'adlc status',
+    8,
+  );
+}
 async function main() {
-  const argv = process.argv.slice(2),
-    statusHuman = argv.includes('status') && argv.includes('--human');
-  const parseOptions = {
-    args: statusHuman ? argv.filter((a) => a !== '--human') : argv,
-    options,
+  const argv = process.argv.slice(2);
+  // Discover the command without treating an option value as a command.
+  const discovery = parseArgs({
+    args: argv,
+    options: Object.assign({}, globals, ...definitions.map((c) => c.args)),
+    strict: false,
     allowPositionals: true,
-  };
-  // Parse refusals still need the requested envelope; string values are not flags.
-  json = !!parseArgs({ ...parseOptions, strict: false }).values.json;
-  const { values: v, positionals: p } = parseArgs(parseOptions);
+  });
+  json = !!discovery.values.json;
+  const command = commands.get(discovery.positionals[0] ?? '');
+  const {
+    values: v,
+    positionals: [, arg, ...rest],
+  } = parseArgs({ args: argv, options: { ...globals, ...command?.args }, allowPositionals: true });
   if (v.version || v.help) {
     data = v.version ? pkg.version : usage;
     if (json) emit(0, { cmd: 'adlc status', why: 'Inspect tickets' });
     else console.log(data);
     return;
   }
-  const [command, arg, ...rest] = p;
+  requireThat(command, 'usage.command', 'Choose a supported command', 'adlc status', 2);
   requireThat(
-    command && Object.hasOwn(commands, command),
-    'usage',
-    'Choose a supported command',
-    'adlc --help',
-    2,
-  );
-  requireThat(
-    command === 'proof' ||
-      (command === 'ticket' && arg === 'new' && v.title && !rest.length) ||
-      rest.length === (['ticket', 'regress'].includes(command) ? 1 : 0),
+    command.positionals === 'many' || rest.length === (command.positionals ?? 0),
     'usage.args',
     'Unexpected positional arguments',
-    'adlc --help',
+    'adlc status',
     2,
   );
-  const git = await repository(resolve(v.C ?? '.')),
-    { config, stale } = await loadConfig(git, pkg.version, pkg.name);
-  await snapshot(git, config.tracker.branch);
-  requireThat(
-    !stale || command !== 'ticket',
-    'tracker.offline',
-    'Cannot fetch tracker',
-    'adlc status',
-    7,
-  );
-  requireThat(
-    config.tracker.kind === 'markdown',
-    'tracker.unsupported',
-    'M1 supports the markdown tracker',
-    'adlc --help',
-    3,
-  );
-  const tracker = new MarkdownTracker(git, config);
-  if (command === 'ticket') {
-    z.enum(['new', 'edit']).parse(arg);
-    const fields: Record<string, unknown> = {};
-    for (const n of ['kind', 'size', 'title'] as const) if (v[n] !== undefined) fields[n] = v[n];
-    if (v.priority !== undefined) fields.priority = Number(v.priority);
-    if (v['blocked-by'])
-      fields.blocked_by = v['blocked-by'].flatMap((s) => s.split(',').filter(Boolean));
-    if (v.labels !== undefined || v.label)
-      fields.labels = [...(v.labels?.split(',').filter(Boolean) ?? []), ...(v.label ?? [])];
-    if (v.files) fields.files = v.files;
-    if (arg === 'new') fields.title = rest[0] ?? v.title;
-    const result = await tracker.write(
-      arg === 'new' ? null : keySchema.parse(rest[0]),
-      fields,
-      v.body === undefined ? undefined : v.body === '-' ? await text('-') : v.body,
-      v.source,
-      v['add-source'],
-    );
-    data = result;
-    emit(0, { cmd: `adlc start ${result.key}`, why: 'Start sized ticket' });
-    return;
-  }
-  if (command === 'status') {
-    data = { stale, rows: await status(git, config, arg, !!v.ready, statusHuman) };
-    emit(0, { cmd: 'adlc next', why: 'Choose work' });
-    return;
-  }
-  let key: string | undefined = arg;
-  if (!key && command === 'next')
-    key = (await git.exec(['branch', '--show-current'])).match(/^adlc\/(t-\d+)$/)?.[1];
-  if (!key && command === 'next') {
-    data = v.card
-      ? (await triage(git, config, undefined, true, v.role ?? 'orchestrator')).data
-      : { stale, rows: await status(git, config, undefined, true, false, true) };
-    emit(0, { cmd: 'adlc status --ready', why: 'Choose work' });
-    return;
-  }
-  key = keySchema.parse(key);
-  if (
-    command === 'next' &&
-    !(await git.tip(`adlc/${key}`)) &&
-    !(await git.tip(`origin/adlc/${key}`))
-  ) {
-    const result = await triage(git, config, key, !!v.card);
+  const cwd = resolve(typeof v.C === 'string' ? v.C : '.');
+  if (command.bootstrap) {
+    const key = command.key === 'required' || (arg && command.key) ? parseKey(arg) : (arg ?? '');
+    requireHuman(command, key);
+    const result = await command.bootstrap({ cwd, key, arg, rest, values: v });
     data = result.data;
-    emit(0, result.next);
+    emit(result.code ?? 0, result.next);
     return;
   }
-  if (command === 'start' || command === 'take') {
-    requireThat(!stale, 'start.offline', 'Origin unavailable', `adlc start ${key}`, 7);
-    data =
-      command === 'take'
-        ? await take(git, config, key, !!v.steal)
-        : await start(
-            git,
-            config,
-            key,
-            await tracker.get(key),
-            z.array(z.enum(['plan', 'verify'])).parse(v.human ? v.human.split(',') : []),
-            !!v['allow-overlap'],
-            !!v.spawn,
-          );
-    const path = (data as { worktree: string }).worktree;
-    emit(0, {
-      cmd: `cd "${path}" && adlc next ${key} --card`,
-      why: 'Open one chat in the session worktree',
-    });
-    return;
-  }
-  let doc = await sync(git, key, stale, ['approve', 'drop'].includes(command));
-  data = doc.meta;
-  if (command === 'next') {
-    if (!stale) await integrity(git, config, doc);
-    if (v.card) data = await card(git, config, doc, v.role);
-    else data = { ...doc.meta, stale };
-    emit(doc.meta.wait ? 4 : 0, next(doc));
-    return;
-  }
-  if (command === 'advance') await advance(git, config, doc, v.input);
-  if (command === 'handoff') doc = await handoff(git, doc, (v.m ?? []).join('\n'));
-  if (command === 'split') {
-    requireThat(
-      ['office-hours', 'gather', 'grill', 'plan'].includes(doc.meta.stage),
-      'split.stage',
-      'Split before build',
-      `adlc next ${key}`,
-    );
-    data = await tracker.split(
-      key,
-      z.array(z.string().trim().min(1)).min(1).parse(v.into),
-      v.kind === undefined ? undefined : z.enum(['change', 'evidence']).parse(v.kind),
-    );
-    emit(0, { cmd: `adlc status ${key}`, why: 'Children block parent' });
-    return;
-  }
-  if (command === 'regress') await regress(git, doc, rest[0] ?? '', v.kind ?? '', v.reason ?? '');
-  if (command === 'proof') {
-    const result = await runProof(git, config, doc, rest);
-    data = result;
-    emit(result.diagnostic || result.failed ? 3 : 0, result.next);
-    return;
-  }
-  if (command === 'wait') {
-    await waitForHuman(git, doc, v.reason ?? '', v.q ?? []);
-    emit(4, next(doc));
-    return;
-  }
-  if (command === 'approve') {
-    requireThat(!stale, 'approve.offline', 'Origin unavailable', `adlc approve ${key}`, 7);
-    doc = await pushFirst(git, key, (d) => approve(git, config, d, v.m ?? [], !!v.no), true);
-  }
-  if (command === 'drop')
-    doc = await pushFirst(git, key, (d) => drop(d, v.reason ?? '', !!v.defer), true);
-  data = doc.meta;
-  emit(doc.meta.wait ? 4 : 0, next(doc));
+  const git = await repository(cwd);
+  const { config, stale } = await loadConfig(git, pkg.version, pkg.name);
+  await snapshot(git, config.tracker.branch);
+  let key = arg ?? '';
+  if (!key && command.key === 'cwd')
+    key = (await git.exec(['branch', '--show-current'])).match(/^adlc\/(t-[1-9]\d*)$/)?.[1] ?? '';
+  if (command.key === 'required' || (key && command.key)) key = parseKey(key);
+  requireHuman(command, key);
+  for (const guard of land.beforeCommands)
+    await guard({ git, config, key, command: command.name, values: v });
+  let doc: Document | undefined;
+  if (
+    key &&
+    command.session &&
+    (command.session !== 'optional' ||
+      (await git.tip(`adlc/${key}`)) ||
+      (await git.tip(`origin/adlc/${key}`)))
+  )
+    doc = await sync(git, key, stale, command.session === 'human');
+  if (doc) data = doc.meta;
+  const result = await command.run({
+    cwd,
+    git,
+    config,
+    key,
+    stale,
+    arg,
+    rest,
+    doc: doc!,
+    values: v,
+  });
+  data = result.data;
+  emit(result.code ?? 0, result.next);
 }
 main().catch((error: unknown) => {
   const e = error as { code?: unknown; id?: string; message: string; cmd?: string; fix?: string };
@@ -204,7 +155,7 @@ main().catch((error: unknown) => {
         : typeof e.code === 'string'
           ? 7
           : 1;
-  const cmd = e.cmd ?? 'adlc --help';
+  const cmd = e.cmd ?? 'adlc status';
   emit(code, { cmd, why: e.message }, [
     { id: e.id ?? 'input.invalid', msg: e.message, fix: e.fix ?? cmd },
   ]);

@@ -1,6 +1,7 @@
 import spawn from 'cross-spawn';
-import { open, mkdir } from 'node:fs/promises';
-import { dirname } from 'node:path';
+import { open, mkdir, access, stat } from 'node:fs/promises';
+import { constants } from 'node:fs';
+import { dirname, delimiter, resolve } from 'node:path';
 
 export function proc(
   argv: [string, ...string[]],
@@ -69,6 +70,25 @@ export function proc(
     });
   });
 }
+proc.available = async (binary: string, cwd: string) => {
+  const directories = /[/\\]/.test(binary) ? [''] : (process.env.PATH ?? '').split(delimiter);
+  const extensions =
+    process.platform === 'win32'
+      ? ['', ...(process.env.PATHEXT ?? '.COM;.EXE;.BAT;.CMD').split(';')]
+      : [''];
+  for (const dir of directories)
+    for (const ext of extensions) {
+      const path = resolve(cwd, dir, binary + ext);
+      if (
+        await access(path, constants.X_OK)
+          .then(() => stat(path))
+          .then((s) => s.isFile())
+          .catch(() => false)
+      )
+        return true;
+    }
+  return false;
+};
 proc.spawnDetached = async (argv: [string, ...string[]], cwd: string, log: string) => {
   await mkdir(dirname(log), { recursive: true });
   const file = await open(log, 'a');

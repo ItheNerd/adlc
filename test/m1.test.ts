@@ -3,7 +3,6 @@ import { join } from 'node:path';
 import { stringify } from 'yaml';
 import { expect, test } from 'vite-plus/test';
 import { repo, started, toStage, built, briefText } from './helpers/repo.js';
-import { strict } from './helpers/strict.js';
 
 test.concurrent('loop.xs-to-build', async () => {
   const r = await repo(),
@@ -43,18 +42,17 @@ test.concurrent.each([
   expect(result.code).toBe(code);
   expect(result.ok).toBe(false);
   const expected = {
-    usage: ['usage', 'adlc --help'],
+    usage: ['usage.command', 'adlc status'],
     gate: ['start.unsized', 'adlc ticket edit t-2 --size xs'],
-    human: [null, 'adlc approve t-1 -m "<answer>"'],
-    conflict: ['start.exists', 'adlc next t-1'],
+    human: [null, 'adlc approve t-1 --input -'],
+    conflict: ['start.exists', 'adlc take t-1'],
     external: ['proof.unavailable', 'adlc proof t-1 missing-tool'],
     policy: ['approve.human', 'adlc next t-1'],
   } as const;
   const [id, cmd] = expected[name as keyof typeof expected];
   if (id) expect(result.problems[0].id).toBe(id);
   expect(result.next.cmd).toBe(cmd);
-  // O1, N1. The usage and human rows are pending: docs/reviews/guardrail-violations.md.
-  if (strict || !['usage', 'human'].includes(name)) {
+  {
     expect(result.next.cmd).not.toBe('adlc --help');
     expect(result.next.cmd).not.toMatch(/<[a-z-]+>/);
     for (const problem of result.problems) expect(problem.id).toMatch(/^[a-z-]+\.[a-z-]+$/);
@@ -226,7 +224,7 @@ test.concurrent('brief.ml-needs-H', async () => {
     at,
   );
   expect(allowed.code).toBe(4);
-  expect(allowed.problems[0].id).toBe('approve-brief');
+  expect(allowed.problems[0].id).toBe('brief.approval');
 });
 test.concurrent('plan.ac-uncovered-refused', async () => {
   const r = await repo(),

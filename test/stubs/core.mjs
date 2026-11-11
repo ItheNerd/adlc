@@ -98,6 +98,12 @@ export async function run(builtin, { match = args, stdin: wantStdin = true } = {
     if (hit) hit.hits = (hit.hits ?? 0) + 1;
     return hit;
   });
+  if (rule?.pause) {
+    fs.mkdirSync(path.join(dir, 'hang'), { recursive: true });
+    const marker = path.join(dir, 'hang', rule.pause);
+    fs.writeFileSync(marker, String(process.pid));
+    while (fs.existsSync(marker)) await new Promise((resolve) => setTimeout(resolve, 25));
+  }
   if (rule?.hang) {
     // A named kill point: tell the test we are here, then block until it kills the tree.
     fs.mkdirSync(path.join(dir, 'hang'), { recursive: true });

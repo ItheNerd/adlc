@@ -9,6 +9,8 @@ import { proc } from '../../src/proc.js';
 const root = resolve(import.meta.dirname, '../..');
 /** This run's scratch directory (test/helpers/global.ts creates and removes it). */
 export const scratch = process.env.ADLC_TEST_TMPDIR ?? tmpdir();
+export const setupTimeout = (minimum: number) =>
+  Math.max(minimum, Number(process.env.ADLC_TEST_HOOK_TIMEOUT ?? 0));
 const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
 
 const memo = new Map<string, Promise<unknown>>();
@@ -24,13 +26,14 @@ export function once<T>(name: string, build: (dir: string) => Promise<T>): Promi
       await mkdir(dir);
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
-      for (const deadline = Date.now() + 120_000; Date.now() < deadline; await sleep(25)) {
+      const timeout = setupTimeout(120_000);
+      for (const deadline = Date.now() + timeout; Date.now() < deadline; await sleep(25)) {
         if (existsSync(join(dir, '.ready')))
           return JSON.parse(await readFile(join(dir, '.ready'), 'utf8')) as T;
         if (existsSync(join(dir, '.failed')))
           throw new Error(`${name}: ${await readFile(join(dir, '.failed'), 'utf8')}`);
       }
-      throw new Error(`${name}: another worker did not finish building it in 120 s`);
+      throw new Error(`${name}: another worker did not finish building it in ${timeout / 1000} s`);
     }
     try {
       const value = await build(dir);
@@ -66,4 +69,4 @@ export function packedCli() {
   });
 }
 // Before the first test of any file that drives the CLI, so the build is not on a test's clock.
-beforeAll(async () => void (await packedCli()), 180_000);
+beforeAll(async () => void (await packedCli()), setupTimeout(180_000));

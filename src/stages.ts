@@ -1,9 +1,16 @@
+import { createTracker } from './tracker/index.js';
 import { parse } from 'yaml';
 import { readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import {
   brief,
+  answerReasons,
+  stringFlag,
+  listFlag,
+  kindSchema,
+  type Command,
+  type Flags,
   budgets,
   cite,
   decisions,
@@ -21,22 +28,39 @@ import {
   stages,
   tasks,
 } from './contracts.js';
-import { template, type Config } from './config.js';
+import { template, slotFor, type Config } from './config.js';
 import type { Git } from './git.js';
 import { proc } from './proc.js';
 import { fresh } from './proof.js';
-import { hash, loadSession, now, writeSession, readInput, type Document } from './session.js';
-import { MarkdownTracker, revision } from './tracker/markdown.js';
+import {
+  hash,
+  loadSession,
+  now,
+  writeSession,
+  readInput,
+  pushFirst,
+  recordAnswers,
+  type Document,
+  type Gate,
+  type Approval,
+  type ApprovalRule,
+} from './session.js';
+import { revision } from './tracker/markdown.js';
 
-export function next(doc: Document) {
+export function next(doc: Document, gates: Record<string, Gate> = stageGates) {
   const s = doc.meta;
   if (['done', 'dropped'].includes(s.state))
     return { cmd: 'adlc status --ready', why: 'Choose new work' };
-  if (['verify', 'land'].includes(s.stage) && !s.wait)
-    return { cmd: `adlc status ${s.key}`, why: 'M1 ends at verify entry' };
+  if (['verify', 'land'].includes(s.stage) && !s.wait && !gates[s.stage])
+    return { cmd: `adlc status ${s.key}`, why: 'Verification implementation is pending' };
+  if (!s.wait && ['verify', 'land'].includes(s.stage) && gates[s.stage])
+    return {
+      cmd: `adlc ${s.stage === 'land' ? 'land' : 'advance'} ${s.key}`,
+      why: 'Evaluate stage gate',
+    };
   if (s.wait)
     return {
-      cmd: `adlc approve ${s.key}${['reserved', 'irreversible', 'credentials', 'external', 'stuck'].includes(s.wait.reason) ? ' -m "<answer>"' : ''}`,
+      cmd: `adlc approve ${s.key}${answerReasons.includes(s.wait.reason) ? ' --input -' : ''}`,
       why: s.wait.reason,
     };
   return {
@@ -48,7 +72,7 @@ function stop(doc: Document, reason: NonNullable<Document['meta']['wait']>['reas
   doc.meta.state = 'awaiting-human';
   doc.meta.wait = { reason, q, at: now() };
 }
-export async function waitForHuman(git: Git, doc: Document, reason: string, questions: string[]) {
+async function waitForHuman(git: Git, doc: Document, reason: string, questions: string[]) {
   const key = doc.meta.key;
   requireThat(
     ['reserved', 'irreversible', 'credentials', 'external'].includes(reason) &&
@@ -56,7 +80,7 @@ export async function waitForHuman(git: Git, doc: Document, reason: string, ques
       questions.every((q) => q.trim()),
     'wait.input',
     'Use an agent stop reason and at least one -q',
-    `adlc wait ${key} --reason reserved -q "<question>"`,
+    `adlc wait ${key} --reason reserved -q "What outcome should this work achieve?"`,
     2,
   );
   requireThat(
@@ -69,9 +93,13 @@ export async function waitForHuman(git: Git, doc: Document, reason: string, ques
   stop(doc, reason as 'reserved', questions);
   await writeSession(git, doc);
 }
-export async function integrity(git: Git, config: Config, doc: Document) {
+export async function integrity(
+  git: Git,
+  config: Config,
+  doc: Document,
+  tracker = createTracker(git, config),
+) {
   const s = doc.meta,
-    tracker = new MarkdownTracker(git, config),
     ticket = await tracker.get(s.key);
   if (s.wait && !['approve-brief', 'scope-change'].includes(s.wait.reason))
     throw new Refusal(4, 'human.wait', 'Resolve the human stop first', next(doc).cmd);
@@ -85,7 +113,7 @@ export async function integrity(git: Git, config: Config, doc: Document) {
     }
     throw new Refusal(
       4,
-      'scope-change',
+      'scope.changed',
       'Approved Brief or ticket changed',
       `adlc approve ${s.key}`,
     );
@@ -118,7 +146,7 @@ function parsed<T>(stage: string, key: string, fn: () => T): T {
     );
   }
 }
-type GateContext = { git: Git; config: Config; doc: Document; input: unknown };
+type GateContext = Parameters<Gate>[0];
 const stageGates = {
   'office-hours': officeHoursGate,
   gather: gatherGate,
@@ -127,7 +155,7 @@ const stageGates = {
   build: buildGate,
 };
 async function skillStamp(git: Git, config: Config, stage: Document['meta']['stage']) {
-  const slot = config.slots[stage === 'verify' || stage === 'land' ? 'review' : stage];
+  const slot = config.slots[slotFor(stage)];
   const content =
     slot === 'builtin'
       ? await readFile(new URL(`../cards/${stage}.md`, import.meta.url), 'utf8')
@@ -154,14 +182,14 @@ async function officeHoursGate({ git, doc, input }: GateContext) {
         [...text.matchAll(/\bH\d+\b/g)].every((m) =>
           section(doc.body, 'Answers').includes(`${m[0]}:`),
         )),
-    'brief.ml-needs-H',
+    'brief.human-interview',
     'm/l Brief needs a recorded human interview',
     `adlc wait ${key} --reason reserved -q "What problem, user, demand, wedge and non-goals?"`,
   );
   doc.body = putSection(doc.body, 'Brief', text);
   stop(doc, 'approve-brief', [`Approve ${b.disposition} Brief?`]);
   await writeSession(git, doc);
-  throw new Refusal(4, 'approve-brief', 'Brief needs human approval', `adlc approve ${key}`);
+  throw new Refusal(4, 'brief.approval', 'Brief needs human approval', `adlc approve ${key}`);
 }
 async function gatherGate({ git, doc, input }: GateContext) {
   const s = doc.meta,
@@ -314,7 +342,13 @@ async function buildGate({ git, config, doc }: GateContext) {
     `git push origin adlc/${key}`,
   );
 }
-export async function advance(git: Git, config: Config, doc: Document, inputPath?: string) {
+async function advance(
+  git: Git,
+  config: Config,
+  doc: Document,
+  inputPath?: string,
+  gates: Record<string, Gate> = stageGates,
+) {
   const s = doc.meta,
     key = s.key;
   const cwd = await git.worktree(`adlc/${key}`);
@@ -324,6 +358,7 @@ export async function advance(git: Git, config: Config, doc: Document, inputPath
     'Run advance from the session worktree',
     cwd ? `cd "${cwd}"` : `adlc status ${key}`,
   );
+  requireThat(s.stage !== 'land', 'land.command', 'Use the land command', `adlc land ${key}`);
   await integrity(git, config, doc);
   requireThat(
     s.state === 'running',
@@ -333,22 +368,22 @@ export async function advance(git: Git, config: Config, doc: Document, inputPath
     s.wait ? 4 : 3,
   );
   requireThat(
-    !['verify', 'land'].includes(s.stage),
+    !!gates[s.stage],
     'milestone.boundary',
-    'M1 ends at verify entry',
+    'Verification implementation is pending',
     `adlc status ${key}`,
   );
-  const raw = inputPath === undefined ? undefined : await readInput(inputPath, s.stage, key);
   const shape = inputSchemas[s.stage as keyof typeof inputSchemas];
   requireThat(
-    shape || raw === undefined,
+    shape || inputPath === undefined,
     'build.input',
     'Build accepts no --input; commit tasks and product work',
     `adlc advance ${key}`,
     2,
   );
+  const raw = inputPath === undefined ? undefined : await readInput(inputPath, s.stage, key);
   const input = shape ? parsed(s.stage, key, () => shape.parse(parse(raw ?? ''))) : null;
-  await stageGates[s.stage as keyof typeof stageGates]({ git, config, doc, input });
+  await gates[s.stage]!({ git, config, doc, input });
   s.gates[s.stage] = {
     at: now(),
     sha: (await git.tip('HEAD'))!,
@@ -358,16 +393,10 @@ export async function advance(git: Git, config: Config, doc: Document, inputPath
   if (s.stage === 'plan' && s.human.includes('plan')) stop(doc, 'policy', ['Approve plan?']);
   else s.stage = stages[stages.indexOf(s.stage) + 1]!;
   await writeSession(git, doc);
-  if (s.wait) throw new Refusal(4, 'policy', 'Human plan gate', `adlc approve ${key}`);
+  if (s.wait) throw new Refusal(4, 'policy.gate', 'Human plan gate', `adlc approve ${key}`);
   return s;
 }
-export async function regress(
-  git: Git,
-  doc: Document,
-  target: string,
-  kind: string,
-  reason: string,
-) {
+async function regress(git: Git, doc: Document, target: string, kind: string, reason: string) {
   const s = doc.meta,
     index = stages.indexOf(target as (typeof stages)[number]);
   requireThat(
@@ -405,53 +434,57 @@ export async function regress(
   await writeSession(git, doc, true);
   return s;
 }
-export async function approve(
+type AnswerRule = Extract<ApprovalRule, { run: Approval }>;
+async function approve(
   git: Git,
   config: Config,
   doc: Document,
   messages: string[],
   no: boolean,
+  approvals: AnswerRule[] = Object.entries(approvalHandlers).map(([reason, run]) => ({
+    reason,
+    run,
+  })),
+  values: Flags = {},
 ) {
   const s = doc.meta,
     key = s.key,
     wait = s.wait;
-  requireThat(
-    process.env.ADLC_AGENT !== '1',
-    'approve.human',
-    'approve is human-only',
-    `adlc next ${key}`,
-    8,
-  );
   requireThat(wait, 'approve.no-stop', 'No human stop to approve', `adlc next ${key}`);
-  const needsAnswer = ['reserved', 'irreversible', 'credentials', 'external', 'stuck'].includes(
-    wait.reason,
-  );
+  const action = approvals.find((a) => (a.flag ? values[a.flag] : a.reason === wait.reason));
+  const needsAnswer = !action?.flag && answerReasons.includes(wait.reason);
   requireThat(
-    !needsAnswer || messages.length >= Math.max(1, wait.q.length),
+    (!needsAnswer || messages.length >= Math.max(1, wait.q.length)) &&
+      messages.every((m) => m.trim()),
     'approve.answer',
     'Answer each question with -m',
-    `adlc approve ${key} -m "<answer>"`,
+    `adlc approve ${key} --input -`,
     2,
   );
   requireThat(
     !no || messages.length,
     'approve.no-answer',
     '--no needs an answer',
-    `adlc approve ${key} --no -m "<reason>"`,
+    `adlc approve ${key} --no --input -`,
     2,
   );
-  let answers = section(doc.body, 'Answers'),
-    n = Math.max(0, ...[...answers.matchAll(/^H(\d+):/gm)].map((m) => Number(m[1])));
-  for (const message of messages)
-    answers += `\nH${++n}: ${no ? 'Refused: ' : ''}${message.replace(/[\r\n]/g, ' ')}`;
-  doc.body = putSection(doc.body, 'Answers', answers);
-  if (wait.reason === 'approve-brief' && !no) {
+  recordAnswers(doc, messages, no);
+  s.state = 'running';
+  s.wait = null;
+  await action?.run({ git, config, doc, no, values, wait });
+  return s;
+}
+const approvalHandlers: Record<string, Approval> = {
+  'approve-brief': async ({ git, config, doc, no }) => {
+    if (no) return;
+    const s = doc.meta,
+      key = s.key;
     const b = parsed('office-hours', key, () => brief(section(doc.body, 'Brief')));
     requireThat(
       b.disposition === 'proceed',
       'brief.disposition',
-      'Deferred/cancelled Brief requires drop (M2)',
-      `adlc status ${key}`,
+      'Deferred/cancelled Brief requires drop',
+      `adlc drop ${key}${b.disposition === 'defer' ? ' --defer' : ''} --reason "Brief disposition"`,
     );
     s.brief_hash = hash(section(doc.body, 'Brief'));
     s.stage = 'gather';
@@ -461,14 +494,17 @@ export async function approve(
       by: 'human',
       skill: await skillStamp(git, config, 'office-hours'),
     };
-  } else if (wait.reason === 'scope-change') {
+  },
+  'scope-change': async ({ git, config, doc, no }) => {
+    const s = doc.meta,
+      key = s.key;
     if (no) {
-      const ticket = await new MarkdownTracker(git, config).get(key);
+      const ticket = await createTracker(git, config).get(key);
       requireThat(
         s.ticket.rev === revision(ticket),
         'scope-change.ticket-drift',
         'Revert the ticket change before rejecting this scope change',
-        `adlc ticket edit ${key} --title "<approved title>" --body "<approved body>" --kind ${s.ticket.kind}`,
+        `git log -p origin/${config.tracker.branch} -- tickets/${key}.md`,
       );
       requireThat(
         s.gates['office-hours'],
@@ -481,7 +517,7 @@ export async function approve(
     } else {
       if (s.stage !== 'office-hours' || section(doc.body, 'Brief'))
         parsed('office-hours', key, () => brief(section(doc.body, 'Brief')));
-      const ticket = await new MarkdownTracker(git, config).get(key);
+      const ticket = await createTracker(git, config).get(key);
       s.ticket.rev = revision(ticket);
       s.ticket.kind = ticket.kind;
       s.brief_hash = hash(section(doc.body, 'Brief'));
@@ -497,28 +533,173 @@ export async function approve(
         return s;
       }
     }
-  } else if (wait.reason === 'policy' && !no) s.stage = stages[stages.indexOf(s.stage) + 1]!;
-  else if (wait.reason === 'stuck' && !no) s.rounds.cap++;
-  s.state = 'running';
-  s.wait = null;
-  return s;
-}
-export function drop(doc: Document, reason: string, defer: boolean) {
+  },
+  policy: ({ doc, no }) => {
+    if (!no) doc.meta.stage = stages[stages.indexOf(doc.meta.stage) + 1]!;
+  },
+  stuck: ({ doc, no }) => {
+    if (!no) doc.meta.rounds.cap++;
+  },
+};
+function drop(doc: Document, reason: string, defer: boolean) {
   const s = doc.meta;
-  requireThat(
-    process.env.ADLC_AGENT !== '1',
-    'drop.human',
-    'drop is human-only',
-    `adlc next ${s.key}`,
-    8,
-  );
   requireThat(
     reason.trim(),
     'drop.reason',
     'Reason required',
-    `adlc drop ${s.key} --reason "<reason>"`,
+    `adlc drop ${s.key} --reason "Abandon session"`,
     2,
   );
   s.state = defer ? 'blocked' : 'dropped';
   s.wait = defer ? { reason: 'deferred', q: [reason], at: now() } : null;
+}
+
+export function commands(
+  extension: {
+    gates?: Record<string, Gate>;
+    approvals?: ApprovalRule[];
+    args?: import('node:util').ParseArgsConfig['options'];
+  } = {},
+): Command<Git, Config, Document>[] {
+  const gates = { ...stageGates, ...extension.gates },
+    rules: ApprovalRule[] = [
+      ...(extension.approvals ?? []),
+      ...Object.entries(approvalHandlers).map(([reason, run]) => ({ reason, run })),
+    ],
+    approvals = rules.filter((rule): rule is AnswerRule => 'run' in rule);
+  const output = (doc: Document, code = doc.meta.wait ? 4 : 0) => ({
+    data: { ...doc.meta, ...(doc.warnings ? { warnings: doc.warnings } : {}) },
+    code,
+    next: next(doc, gates),
+  });
+  return [
+    {
+      name: 'advance',
+      synopsis: 'key [--input file|-]',
+      purpose: 'Validate the current gate and advance',
+      key: 'required',
+      session: 'holder',
+      args: { input: { type: 'string' } },
+      async run({ git, config, doc, values: v }) {
+        await advance(git, config, doc, stringFlag(v, 'input'), gates);
+        return output(doc);
+      },
+    },
+    {
+      name: 'regress',
+      synopsis: 'key stage --kind narrow|material --reason "reason"',
+      purpose: 'Return to an earlier stage for repair',
+      key: 'required',
+      session: 'holder',
+      positionals: 1,
+      args: { kind: { type: 'string' }, reason: { type: 'string' } },
+      async run({ git, doc, rest, values: v }) {
+        await regress(
+          git,
+          doc,
+          rest[0] ?? '',
+          stringFlag(v, 'kind') ?? '',
+          stringFlag(v, 'reason') ?? '',
+        );
+        return output(doc);
+      },
+    },
+    {
+      name: 'wait',
+      synopsis: 'key --reason reserved|irreversible|credentials|external -q "question"',
+      purpose: 'Stop for human answers',
+      key: 'required',
+      session: 'holder',
+      args: { reason: { type: 'string' }, q: { type: 'string', multiple: true } },
+      async run({ git, doc, values: v }) {
+        await waitForHuman(git, doc, stringFlag(v, 'reason') ?? '', listFlag(v, 'q'));
+        return output(doc, 4);
+      },
+    },
+    {
+      name: 'approve',
+      synopsis: 'key [-m "answer" | --input -] [--no]',
+      purpose: 'Answer or approve a human stop',
+      humanOnly: true,
+      key: 'required',
+      session: 'human',
+      args: {
+        m: { type: 'string', multiple: true },
+        input: { type: 'string' },
+        no: { type: 'boolean' },
+        ...extension.args,
+      },
+      async run({ git, config, doc, key, stale, values: v }) {
+        requireThat(!stale, 'approve.offline', 'Origin unavailable', `adlc approve ${key}`, 7);
+        const input = stringFlag(v, 'input'),
+          messages = input
+            ? (await readInput(input, 'approve', key)).trim().split(/\r?\n/)
+            : listFlag(v, 'm');
+        for (const rule of rules)
+          if ('external' in rule) {
+            const result = await rule.external({
+              git,
+              config,
+              doc,
+              messages,
+              no: !!v.no,
+              values: v,
+            });
+            if (result) return result;
+          }
+        const result = await pushFirst(
+          git,
+          key,
+          (d) => approve(git, config, d, messages, !!v.no, approvals, v),
+          true,
+        );
+        return output(result);
+      },
+    },
+    {
+      name: 'drop',
+      synopsis: 'key --reason "reason" [--defer]',
+      purpose: 'Drop or defer a session',
+      humanOnly: true,
+      key: 'required',
+      session: 'human',
+      args: { reason: { type: 'string' }, defer: { type: 'boolean' } },
+      async run({ git, key, values: v }) {
+        return output(
+          await pushFirst(git, key, (d) => drop(d, stringFlag(v, 'reason') ?? '', !!v.defer), true),
+          0,
+        );
+      },
+    },
+    {
+      name: 'split',
+      synopsis: 'key --into "title"... [--kind evidence]',
+      purpose: 'Split into child tickets',
+      key: 'required',
+      session: 'human',
+      args: { into: { type: 'string', multiple: true }, kind: { type: 'string' } },
+      async run({ git, config, doc, key, values: v }) {
+        requireThat(
+          ['office-hours', 'gather', 'grill', 'plan'].includes(doc.meta.stage),
+          'split.stage',
+          'Split before build',
+          `adlc next ${key}`,
+        );
+        const titles = listFlag(v, 'into').map((title) => title.trim());
+        requireThat(
+          titles.length && titles.every(Boolean),
+          'split.input',
+          'Supply at least one child title',
+          `adlc status ${key}`,
+          2,
+        );
+        const result = await createTracker(git, config).split(
+          key,
+          titles,
+          v.kind === undefined ? undefined : kindSchema.parse(v.kind),
+        );
+        return { data: result, next: { cmd: `adlc status ${key}`, why: 'Children block parent' } };
+      },
+    },
+  ];
 }

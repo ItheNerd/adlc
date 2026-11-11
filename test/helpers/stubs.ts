@@ -24,6 +24,7 @@ export type Rule = {
   set?: Record<string, unknown>;
   /** Kill point: signal `<name>` and block until the test kills the process tree. */
   hang?: string;
+  pause?: string;
 };
 export type Call = {
   tool: string;

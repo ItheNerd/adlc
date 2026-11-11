@@ -12,6 +12,7 @@ Historical record of the effort to build the ADLC software factory. Every claim 
 - [Director rulings, 2026-11-11](decisions/2026-11-11-director-rulings.md): 24 rulings after council rounds 1–2, R25–R36 after round-3 grilling, and what was cut.
 - [Round-3 dispositions, 2026-11-11](../council/round3-dispositions.md): the outcome of each of the 60 round-3 grilling findings and the DESIGN section changed.
 - [Round-4 rulings, 2026-11-11](decisions/2026-11-11-director-rulings.md#rulings-after-the-baseline-reference-round-4): R37–R49 after the baseline became the base requirement; cut-list changes.
+- [Build rulings, 2026-11-11](decisions/2026-11-11-build-rulings.md): R50–R55 made while M0–M2 were built (budgets, three-lens review, parallel build), and environment facts learned.
 - [Round-4 dispositions, 2026-11-11](../council/round4-dispositions.md): each baseline gap and conflict, the three votes, the decision, line cost; section-3 features adopted and deferred; final module budgets.
 
 ## Design

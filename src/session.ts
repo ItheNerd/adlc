@@ -1,3 +1,4 @@
+import type { Config } from './config.js';
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { createHash, randomBytes } from 'node:crypto';
@@ -5,6 +6,9 @@ import { parse, stringify } from 'yaml';
 import { z } from 'zod';
 import {
   keySchema,
+  type Flags,
+  type CommandResult,
+  kindSchema,
   reasons,
   stages,
   requireThat,
@@ -36,7 +40,7 @@ export const sessionSchema = z
     key: keySchema,
     ticket: z.strictObject({
       ref: keySchema,
-      kind: z.enum(['change', 'evidence']),
+      kind: kindSchema,
       rev: z.string().regex(/^sha256:[a-f0-9]{64}$/),
     }),
     base: z.strictObject({ branch: z.string(), sha }),
@@ -81,7 +85,7 @@ export const sessionSchema = z
         impact: z.string().optional(),
         cite: z.string(),
         sha,
-        status: z.enum(['open', 'closed', 'withdrawn']),
+        status: z.enum(['open', 'closed', 'withdrawn', 'waived']),
         round: z.number().int().nonnegative(),
       }),
     ),
@@ -92,7 +96,7 @@ export const sessionSchema = z
     'State/wait mismatch',
   );
 export type Session = z.infer<typeof sessionSchema>;
-export type Document = { meta: Session; body: string; tip?: string };
+export type Document = { meta: Session; body: string; tip?: string; warnings?: string[] };
 export const now = () => new Date().toISOString();
 export const hash = (text: string) =>
   'sha256:' + createHash('sha256').update(text.replaceAll('\r\n', '\n').trim()).digest('hex');
@@ -136,7 +140,7 @@ export async function writeSession(git: Git, doc: Document, allowOffline = false
     ref = `adlc/${s.key}`,
     path = sessionPath(s.key);
   return lock(git, s.key, async () => {
-    const tip = await git.exec(['rev-parse', '--verify', ref]);
+    const tip = await git.tip(ref);
     requireThat(tip, 'session.missing', 'Missing session ref', `adlc status ${s.key}`, 5);
     requireThat(
       !doc.tip || doc.tip === tip,
@@ -146,6 +150,12 @@ export async function writeSession(git: Git, doc: Document, allowOffline = false
       5,
     );
     const previous = await loadSession(git, s.key, tip);
+    requireThat(
+      !['done', 'dropped'].includes(previous.meta.state),
+      'session.terminal',
+      'Terminal sessions cannot be written',
+      'adlc status --ready',
+    );
     doc.body = putSection(doc.body, 'Answers', section(previous.body, 'Answers'));
     await git.guardFile(ref, path);
     requireThat(
@@ -184,7 +194,7 @@ export async function park(git: Git, doc: Document, refuse = true) {
       5,
       'claim.lost',
       'Claim lost; local commits saved in refs/adlc-stale',
-      `adlc status ${key}`,
+      `adlc take ${key}`,
     );
 }
 export async function pushFirst(
@@ -193,7 +203,6 @@ export async function pushFirst(
   change: (doc: Document) => unknown,
   human = false,
   retry = true,
-  adopt = false,
 ) {
   return lock(git, key, async () => {
     const ref = `adlc/${key}`,
@@ -211,12 +220,28 @@ export async function pushFirst(
         human,
       );
       if (await git.accepted(sha, ref)) {
-        const local = await git.tip(ref);
-        if (local && !(await git.ancestor(local, sha)))
-          await park(git, await loadSession(git, key, local), !adopt);
+        const local = (await git.tip(ref)) ? await git.exec(['rev-parse', '--verify', ref]) : null;
         if (local) {
-          await git.update(ref, sha, local);
-          await git.refresh(ref, sessionPath(key));
+          const diverged = !(await git.ancestor(local, sha));
+          try {
+            if (diverged) {
+              await park(git, await loadSession(git, key, local), false);
+              doc.warnings = [
+                'Published successfully; local commits saved in refs/adlc-stale. Recover with adlc take ' +
+                  key,
+              ];
+            }
+            await git.adopt(ref, sha, local, diverged);
+          } catch (error) {
+            if (!(error instanceof Refusal)) throw error;
+            doc.warnings = [
+              ...(doc.warnings ?? []),
+              'Published successfully; local worktree unchanged: ' +
+                error.message +
+                '. Run ' +
+                error.cmd,
+            ];
+          }
         }
         doc.tip = sha;
         return doc;
@@ -235,7 +260,7 @@ export async function readInput(path: string, stage = '', key = '') {
         2,
         `${stage}.input`,
         (error as Error).message,
-        `adlc advance ${key} --input -`,
+        `adlc ${['handoff', 'approve'].includes(stage) ? stage : 'advance'} ${key} --input -`,
         examples[stage] ?? 'Use a readable input file',
       );
     }
@@ -243,4 +268,34 @@ export async function readInput(path: string, stage = '', key = '') {
   let value = '';
   for await (const chunk of process.stdin) value += chunk;
   return value;
+}
+
+export type Gate = (c: {
+  git: Git;
+  config: Config;
+  doc: Document;
+  input: unknown;
+}) => Promise<void>;
+export type Approval = (c: {
+  git: Git;
+  config: Config;
+  doc: Document;
+  no: boolean;
+  values: Flags;
+  wait: NonNullable<Session['wait']>;
+}) => unknown;
+export type ApprovalRule =
+  | { reason?: string; flag?: string; run: Approval }
+  | {
+      external: (
+        c: Omit<Parameters<Approval>[0], 'wait'> & { messages: string[] },
+      ) => Promise<CommandResult | undefined>;
+    };
+
+export function recordAnswers(doc: Document, messages: string[], no: boolean) {
+  let answers = section(doc.body, 'Answers'),
+    n = Math.max(0, ...[...answers.matchAll(/^H(\d+):/gm)].map((m) => Number(m[1])));
+  for (const message of messages)
+    answers += `\nH${++n}: ${no ? 'Refused: ' : ''}${message.replace(/[\r\n]/g, ' ')}`;
+  doc.body = putSection(doc.body, 'Answers', answers);
 }
