@@ -1,0 +1,359 @@
+# Software-factory capability ledger; opinions B33-B37 and B49-B50 are excluded.
+# Statuses: traceability-2.md and R59; unchanged mechanisms: traceability.md.
+# B51-B55 are owner requirements, not claims from the reference README.
+# Test names are acceptance identifiers matched against titles, as in guardrail.spec-sync.
+# This checks evidence references, not live agent behavior or hosted conformance.
+# Reference README: https://github.com/Agent-Architects/breakdowns/blob/77ab55ec91833536b10e76b4a534bc01d5ce4869/software-factory/README.md
+- id: B1
+  requirement: Intake pulls items from configured external sources on a schedule, filters noise and non-actionable items, and writes real ones as tickets
+  status: recipe
+  evidence:
+    readme_heading: "**Scheduled intake.**"
+  source: 'Part 1, How to set up intake: "Give an agent an intake skill"; "runs on a schedule"'
+- id: B2
+  requirement: A duplicate intake item is merged into the existing ticket (matched by source link) instead of creating a new one
+  status: met
+  evidence:
+    tests:
+      - ticket.source-dedupe-returns-existing
+      - ticket.add-source-merges
+  source: 'Part 1, How to set up intake: "Merge duplicates into an existing ticket"'
+- id: B3
+  requirement: All work lives in one agent-readable, agent-writable ticketing system
+  status: met
+  evidence:
+    tests:
+      - tracker.github.stubbed
+      - loop.xs-to-build
+  source: 'Part 1, How to set up intake: "the only place work lives"'
+- id: B4
+  requirement: "Tickets carry a structured template: source, problem, expected outcome, scope and out-of-scope, dependencies (blocked-by, touches-same-files), priority P0-P3, verification criteria"
+  status: met
+  evidence:
+    tests:
+      - ticket.incomplete-body-not-ready
+  source: 'Part 1, Ticket template: "Verification criteria"; "Touches the same files as"'
+- id: B5
+  requirement: Verification criteria exist in the ticket before any agent works on it, and a ticket without them is not ready and is sent back
+  status: met
+  evidence:
+    tests:
+      - start.no-verification-refused
+  source: "Part 1, Verification criteria: \"If a ticket can't fill in the verification criteria, it isn't ready to be worked on.\""
+- id: B6
+  requirement: The orchestrator runs tickets in parallel only when they touch different files/services, are not blocked on each other, change no shared contract, and capacity remains
+  status: met
+  evidence:
+    tests:
+      - admission.files-overlap-refused
+      - admission.risk-tag-shared-refused
+  source: 'Part 2, Orchestration rules: "Blocked by"; "Files touched"'
+- id: B7
+  requirement: Migrations, dependency upgrades and large refactors run alone
+  status: met
+  evidence:
+    tests:
+      - admission.solo-labels-from-config
+  source: 'Part 2, Orchestration rules: "migration, a dependency upgrade or a big refactor. These go alone."'
+- id: B8
+  requirement: Ordering is P0 first (pausing lower work if capacity is needed), then most-unblocking, then priority and age
+  status: met
+  evidence:
+    tests:
+      - rank.p0-first
+      - p0.at-cap-next-handoff
+  source: 'Part 2, Orchestration rules: "Pause lower work if a P0 needs the capacity."'
+- id: B9
+  requirement: A ticket waits until its blockers are merged
+  status: met
+  evidence:
+    tests:
+      - split.children-unblock-parent
+  source: "Part 2, Orchestration rules: \"Tickets whose blocker isn't merged yet\""
+- id: B10
+  requirement: The number of concurrent workers is capped by configuration
+  status: met
+  evidence:
+    tests:
+      - cap.max-live-sessions
+  source: 'Part 2, Resource rules: "Set a max number of workers at once"'
+- id: B11
+  requirement: Every worker gets its own branch or worktree
+  status: met
+  evidence:
+    tests:
+      - loop.xs-to-build
+  source: 'Part 2, Resource rules: "Give each worker its own branch"; "a git worktree per ticket works well"'
+- id: B12
+  requirement: Before starting a worker the factory checks remaining compute and AI plan usage and queues instead of starting when near the limit
+  status: met
+  evidence:
+    tests:
+      - gate.nonzero-exit-7-nothing-stored
+  source: "Part 2, Resource rules: \"Before starting a new worker, check how much of your plan's usage is left.\""
+- id: B13
+  requirement: A distinct orchestrator role takes tickets from the queue and delegates to workers
+  status: met
+  evidence:
+    tests:
+      - spawn.start-detached-in-worktree
+      - card.outside-session-roles
+  source: 'Part 2, intro: "an orchestrator agent, or possibly a hierarchy of orchestrator agents"'
+- id: B14
+  requirement: The orchestrator decides and delegates but does not write code
+  status: met
+  evidence:
+    tests:
+      - hook.deny.main-checkout-edit
+  source: 'Part 2, Misconceptions: "Its context should be the queue, not the code."'
+- id: B15
+  requirement: A worker reports ticket ID, branch, criteria passed with evidence, what it could not verify (stated plainly), and the PR link; "done" without evidence is not done
+  status: met
+  evidence:
+    tests:
+      - land.pr-body-unverified-line
+  source: "Part 2, Worker report-back: \"A worker that says 'done' without evidence isn't done.\""
+- id: B16
+  requirement: Returned evidence is checked against the ticket's verification criteria
+  status: met
+  evidence:
+    tests:
+      - brief.omitted-ticket-criterion-refused
+  source: "Part 2, Worker report-back: \"checks the worker's evidence against\" the ticket criteria"
+- id: B17
+  requirement: Verification happens at every stage (intake, ticket, orchestration, delegation, build, PR), with CI as the last net, not the first check
+  status: met
+  evidence:
+    tests:
+      - loop.xs-to-build
+      - flow.ticket-to-landed
+  source: "The picture: \"Verification isn't only that last box. It runs through every stage.\""
+- id: B18
+  requirement: The repo's agent instructions file documents how to run the app and each kind of check, with one command per check
+  status: judgement
+  evidence:
+    design_line: "Judgement by design: cards ask for test-first work, choosing appropriate tests, actual GUI driving/console/mobile checks, independent hypotheses and second opinions, follow-up triage, prototypes, maps, glossary/ADRs and rule promotion. Gates validate contracts, configured checks and files; printing an instruction is not proof an agent performed it. Intake polling/filtering/scheduling and since cursors belong to the host. No dynamic/plugin skill resolution is supported. Behavioral card evaluations, real self-dogfood/hosted CI and platform conformance remain unverified; this specification does not claim all baseline capabilities independently proved."
+    card: cards/gather.md
+    card_line: Read Brief and relevant source at HEAD.
+  source: 'Part 3.1: "how to run the app, how to run each kind of test and where things live"'
+- id: B19
+  requirement: A configurable set of protected files (e.g. `.env`, migrations, workflows) cannot be edited by agents; the block is enforced by hook, not request
+  status: met
+  evidence:
+    tests:
+      - hook.deny.protected-path
+  source: 'Part 3.2, protect-files.sh: "PROTECTED="; hook behavior: "exit code 2 blocks the edit"'
+- id: B20
+  requirement: After each edit, lint and related tests run automatically and failures are returned to the agent immediately
+  status: met
+  evidence:
+    tests:
+      - hook.post-edit-feedback
+  source: 'Part 3.2: "PostToolUse" lints and runs related tests on the just-edited file'
+- id: B21
+  requirement: Rules that must hold are enforced by harness hook rather than instruction; where a harness has no hooks, a git pre-commit hook is the fallback
+  status: met
+  evidence:
+    tests:
+      - precommit.installed-when-absent
+      - precommit.not-authority
+  source: 'Part 3.2: "a git pre-commit hook running the same checks works in any harness."'
+- id: B22
+  requirement: Agents write unit, integration and e2e tests as the change warrants, and passing tests are a criterion for done
+  status: judgement
+  evidence:
+    design_line: "Judgement by design: cards ask for test-first work, choosing appropriate tests, actual GUI driving/console/mobile checks, independent hypotheses and second opinions, follow-up triage, prototypes, maps, glossary/ADRs and rule promotion. Gates validate contracts, configured checks and files; printing an instruction is not proof an agent performed it. Intake polling/filtering/scheduling and since cursors belong to the host. No dynamic/plugin skill resolution is supported. Behavioral card evaluations, real self-dogfood/hosted CI and platform conformance remain unverified; this specification does not claim all baseline capabilities independently proved."
+    card: cards/build.md
+    card_line: "Place tests at the lowest level proving each AC: unit, integration, then e2e."
+  source: 'Part 3.3: "tests written and passing"'
+- id: B23
+  requirement: A verification step drives the running app as a user, checks it visually and by console, and records PASS/FAIL per criterion with screenshot evidence; never PASS an unseen step
+  status: judgement
+  evidence:
+    design_line: "Judgement by design: cards ask for test-first work, choosing appropriate tests, actual GUI driving/console/mobile checks, independent hypotheses and second opinions, follow-up triage, prototypes, maps, glossary/ADRs and rule promotion. Gates validate contracts, configured checks and files; printing an instruction is not proof an agent performed it. Intake polling/filtering/scheduling and since cursors belong to the host. No dynamic/plugin skill resolution is supported. Behavioral card evaluations, real self-dogfood/hosted CI and platform conformance remain unverified; this specification does not claim all baseline capabilities independently proved."
+    card: cards/verify.md
+    card_line: Drive desktop and 375 px layouts; inspect text, layout, error, empty, loading and console states.
+  source: "Part 3.5: \"Never report PASS on a step you didn't actually see\""
+- id: B24
+  requirement: Every change goes through a CI pipeline on a PR
+  status: met
+  evidence:
+    tests:
+      - land.requires-gh
+  source: 'Part 3.6: "PRs through a real CI/CD pipeline"'
+- id: B25
+  requirement: Required status checks are enforced in branch protection so nothing merges red
+  status: met
+  evidence:
+    tests:
+      - land.refuses-without-required-checks
+  source: 'Part 3.6: "so nothing merges red"'
+- id: B26
+  requirement: Secret scanning runs on every PR
+  status: met
+  evidence:
+    tests:
+      - ci.hook-runs-configured-checks
+  source: 'Part 3.6, CI/CD checks to have: "Secret scanning, so no keys get committed"'
+- id: B27
+  requirement: CI can run lint/typecheck, unit/integration, build, dependency checks and e2e against the built app
+  status: met
+  evidence:
+    tests:
+      - ci.hook-runs-configured-checks
+  source: 'Part 3.6, CI/CD checks to have: "Lint and type check"; "Dependency checks"'
+- id: B28
+  requirement: A change can be deployed to a preview or staging environment before production
+  status: met
+  evidence:
+    tests:
+      - doctor.audit-required-scan-and-preview
+  source: 'Part 3.6, CI/CD checks to have: "Deploy to a preview or staging environment before production"'
+- id: B29
+  requirement: "The factory supports its own evolution: bad agent calls are observable, skills are revised, and clear recurring rules are promoted from skill into code"
+  status: judgement
+  evidence:
+    design_line: "Judgement by design: cards ask for test-first work, choosing appropriate tests, actual GUI driving/console/mobile checks, independent hypotheses and second opinions, follow-up triage, prototypes, maps, glossary/ADRs and rule promotion. Gates validate contracts, configured checks and files; printing an instruction is not proof an agent performed it. Intake polling/filtering/scheduling and since cursors belong to the host. No dynamic/plugin skill resolution is supported. Behavioral card evaluations, real self-dogfood/hosted CI and platform conformance remain unverified; this specification does not claim all baseline capabilities independently proved."
+    card: cards/land.md
+    card_line: 'Friction you met: `adlc ticket new "<title>" --source adlc:<key>#friction-<slug of title> --label factory-repair --label needs-review --body -`.'
+  source: 'Intro: "move as much of that judgment as you can into code"; Grow it over time: "turn it into code"'
+- id: B30
+  requirement: "\"Tests pass\" is established by a hook or CI running them, not by the agent's say-so"
+  status: met
+  evidence:
+    tests:
+      - proof.freshness
+  source: 'Part 3, Misconceptions: "have a hook or CI run them"'
+- id: B31
+  requirement: The factory can be adopted incrementally in a stated order, each step useful alone
+  status: met
+  evidence:
+    tests:
+      - init.fresh-repo-yes
+      - loop.xs-to-build
+  source: 'Set it up: "a factory is grown over time, not built in a day" (Intro)'
+- id: B32
+  requirement: A repo-readiness audit inspects and reports (saying "unknown" rather than guessing) with a gap table and effort per area
+  status: met
+  evidence:
+    tests:
+      - doctor.rows-carry-effort
+  source: 'Paste-in audit prompt: "unknown"; "Part / What exists / Biggest gap / Effort"'
+- id: B38
+  requirement: Each stage's judgment (intake, orchestrate, worker) lives in its own named, separately editable instruction unit rather than one monolith.
+  status: met
+  evidence:
+    tests:
+      - card.outside-session-roles
+  source: "Grow it over time: \"the intake skill decides what's a real ticket, the orchestrator skill decides parallel vs sequence, the worker skill decides when something is done\""
+- id: B39
+  requirement: The orchestrator's rules can be adjusted to the app by the project.
+  status: met
+  evidence:
+    tests:
+      - guide.role-card-orchestrator
+      - guide.load-file-default-branch
+  source: "Part 2, Orchestration rules: \"Put these in your orchestrator's skill and adjust to your app.\""
+- id: B40
+  requirement: The orchestrator's working context is the queue, not product code.
+  status: met
+  evidence:
+    tests:
+      - card.outside-session-roles
+  source: 'Part 2, Misconceptions: "Keep it deciding and delegating. Its context should be the queue, not the code."'
+- id: B41
+  requirement: A worker reads the ticket's verification criteria before it starts.
+  status: met
+  evidence:
+    tests:
+      - card.ticket-criteria-shown-first
+  source: 'Part 3.4: "The worker reads it first"'
+- id: B42
+  requirement: A ticket's GUI criteria route the agent to the app-verification step.
+  status: met
+  evidence:
+    tests:
+      - brief.ui-required-for-ui-signal
+      - ui.ac-needs-screenshot
+  source: 'Part 3.5: "The ticket can also trigger an agent to use a custom verification skill that you build specifically for your app."'
+- id: B43
+  requirement: Project-specific guidance for GUI verification (test-account login, key flows, what "looks right") can be supplied and is read by the verify step.
+  status: met
+  evidence:
+    tests:
+      - guide.load-file-default-branch
+      - guide.reviewer-role-card
+  source: "Part 3.5: \"Fill in the app-specific parts: how to log in with a test account, which flows matter most, what 'looks right' means for your product.\""
+- id: B44
+  requirement: A human checks intake output for quality before it feeds the factory.
+  status: met
+  evidence:
+    tests:
+      - intake.source-defaults-needs-review
+  source: "Part 1, How to set up intake: \"Review intake output yourself at first. You're checking whether it filters well, not just whether it runs.\""
+- id: B45
+  requirement: Intake pulls only items newer than its previous run.
+  status: recipe
+  evidence:
+    readme_heading: "**Scheduled intake.**"
+  source: 'Part 1, How to set up intake: "Pull new messages and items since the last run"'
+- id: B46
+  requirement: The readiness audit also reports which areas are safe to work on in parallel and which shared contracts force sequence.
+  status: met
+  evidence:
+    tests:
+      - doctor.parallel-areas-from-risk
+  source: 'Paste-in audit prompt, F. Orchestration: "Which parts of this repo are safe to work on in parallel, and which shared contracts (schema, API types, config) force work into sequence?"'
+- id: B47
+  requirement: The app-verification step stops the app it started.
+  status: met
+  evidence:
+    tests:
+      - env.down-runs-stop-only
+  source: "Part 3.5, starter skill: \"Stop the dev server when you're done.\""
+- id: B48
+  requirement: A failed GUI criterion sends the agent back to fix and re-verify.
+  status: met
+  evidence:
+    tests:
+      - ui.ac-needs-screenshot
+      - review.repair-two-rounds-then-stuck
+  source: 'Part 3.5: "If anything fails, fix it and run this skill again."'
+- id: B51
+  requirement: The factory can hold several distinct rule sets (for example general code, UI/frontend, data migration) and keep them separate from one another.
+  status: met
+  evidence:
+    tests:
+      - "config.guide-schema: the shipped proposals, the worked example and the limits are valid"
+  source: 'Owner, addendum section 3: "several distinct rule sets"; absent from reference README'
+- id: B52
+  requirement: Only the rule set a step needs is loaded into the agent's context.
+  status: met
+  evidence:
+    tests:
+      - guide.load-file-default-branch
+      - guide.load-skill-current-host
+  source: 'Owner, addendum section 3: "Only the rule set a step needs"; closest reference: Part 2, "Its context should be the queue, not the code."'
+- id: B53
+  requirement: The agent is shown a menu of the other available rule sets by name and one-line summary, without their bodies.
+  status: met
+  evidence:
+    tests:
+      - guide.list-all-flagged-first
+  source: 'Owner, addendum section 3: "a menu of the other available rule sets"; absent from reference README'
+- id: B54
+  requirement: The agent is guided to the right rule set by the step it is on or by the ticket, not left to find it.
+  status: met
+  evidence:
+    tests:
+      - guide.match-and-across-keys
+      - guide.reviewer-role-card
+  source: 'Owner, addendum section 3: "guided to the right rule set"; closest reference: Part 3.5, "The ticket can also trigger an agent"'
+- id: B55
+  requirement: Design, UI and frontend guidance is one such rule set, loaded for UI work.
+  status: met
+  evidence:
+    tests:
+      - "guide.worked-example: a UI ticket at plan, build and verify (ADR 0013 A8)"
+      - guide.match-gui-check-adds-ui
+  source: 'Owner, addendum section 3: "Design, UI and frontend guidance"; reference Part 3.5 covers GUI verification only'
