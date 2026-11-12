@@ -108,6 +108,19 @@ edit was lost to a concurrent write before commit and restored ~12:45 the same d
 | 16 Conformance on real hosts and other platforms | Needs the owner: a push for hosted CI, a live Claude Code and Codex session, a real GitHub landing. Listed as unverified |
 | 22 Aggregate completion | The auditor reruns the ledger after the closing pass |
 
+## R60: dogfood findings and the cap (2026-11-12)
+
+On 2026-11-12 the first real ticket ran through ADLC on this repo ([RUN.md](../../dogfood/RUN.md),
+`adlc@332c7a4`): every stage passed, 28 of 31 printed NEXT commands worked, and it found 8 major friction
+points that no review or test had (F1–F5, F9–F11 in RUN.md). As of `adlc@cde7271` the source was exactly
+5,200 of 5,200 lines.
+
+Ruling: the dogfood majors are fixed now; they are the best evidence of real-use quality this project has.
+The hard cap rises to **5,300** for this pass only, on three conditions: each fix prefers data, config,
+templates or a better NEXT over new code; the pass reports its net line cost per finding; and a final
+whole-repo simplification pass runs afterwards and must bring the total back to ≤ 5,200. Supersedes the
+number in R58. The dogfood patch (`docs/dogfood/change.patch`) is applied with the reviewer's minor fixed.
+
 ## Environment facts learned
 
 - On 2026-11-11 the owner's global git config had `core.fsmonitor=true`; each temporary test repo left a
