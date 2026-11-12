@@ -1,0 +1,62 @@
+From bf54ee7b7cf52f6f6995ae9ea180da587a58015a Mon Sep 17 00:00:00 2001
+From: ADLC Dogfood <dogfood@example.invalid>
+Date: Thu, 12 Nov 2026 15:32:22 +0530
+Subject: [PATCH] fix(contracts): input refusals carry the first issue and a
+ pointer to the full shape
+
+reason() kept every Zod issue joined with '; '. It now returns the first issue and, when more issues were dropped, '; see fix for the full shape' (m6-spark m2). Regression test: contracts.reason-first-issue.
+---
+ src/contracts.ts       |  7 ++++---
+ test/contracts.test.ts | 10 ++++++++++
+ 2 files changed, 14 insertions(+), 3 deletions(-)
+
+diff --git a/src/contracts.ts b/src/contracts.ts
+index b0fd38d..625fac0 100644
+--- a/src/contracts.ts
++++ b/src/contracts.ts
+@@ -67,9 +67,10 @@ export function refusal(id: ProblemId, cmd: string, detail = '', fix: string | n
+ export function refuse(ok: unknown, id: ProblemId, cmd: string, detail?: string): asserts ok {
+   if (!ok) throw refusal(id, cmd, detail);
+ }
+-export const reason = (error: unknown) =>
+-  error instanceof z.ZodError
+-    ? error.issues.map((i) => [i.path.join('.'), i.message].filter(Boolean).join(': ')).join('; ')
++export const reason = (error: unknown, i = (error as z.ZodError)?.issues?.[0]) =>
++  error instanceof z.ZodError && i
++    ? [i.path.join('.'), i.message].filter(Boolean).join(': ') +
++      (error.issues.length > 1 ? '; see fix for the full shape' : '')
+     : String((error as Error)?.message ?? error).split('\n')[0]!;
+ export const hasHeading = (text: string) => /^#{1,6}(?:\s|$)/m.test(text);
+ export function within(root: string, path: string) {
+diff --git a/test/contracts.test.ts b/test/contracts.test.ts
+index e0abe33..ec734f6 100644
+--- a/test/contracts.test.ts
++++ b/test/contracts.test.ts
+@@ -12,7 +12,9 @@ import {
+   product,
+   inScope,
+   evidenceImage,
++  reason,
+ } from '../src/contracts.js';
++import { z } from 'zod';
+ import { configSchema } from '../src/config.js';
+ import { sessionSchema, readSession } from '../src/session.js';
+ import { ticketSchema } from '../src/tracker/markdown.js';
+@@ -67,6 +69,14 @@ test('contracts.sections', () => {
+   expect(section(body, 'Brief')).toBe(briefText);
+   expect(section(putSection(body, 'Evidence', 'fact'), 'Brief')).toBe(briefText);
+ });
++test('contracts.reason-first-issue', () => {
++  const two = z.object({ a: z.string(), b: z.number() }).safeParse({}).error;
++  expect(reason(two)).toBe(
++    'a: Invalid input: expected string, received undefined; see fix for the full shape',
++  );
++  expect(reason(z.object({ a: z.string() }).safeParse({}).error)).not.toContain('see fix');
++  expect(reason(new Error('first\nsecond'))).toBe('first');
++});
+ test('trust-boundaries.reject-unknown-schema', () => {
+   expect(() => readSession('not frontmatter')).toThrow();
+   expect(sessionSchema.safeParse({ adlc: 99 }).success).toBe(false);
+-- 
+2.54.0.windows.1
+
