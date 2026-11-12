@@ -6,7 +6,7 @@ import pkg from '../package.json' with { type: 'json' };
 import { repository, snapshot, type Git } from './git.js';
 import { loadConfig, type Config } from './config.js';
 import type { Command, ProblemId } from './contracts.js';
-import { parseKey, human, isAgent, refusal, refuse } from './contracts.js';
+import { parseKey, human, isAgent, reason, refusal, refuse } from './contracts.js';
 
 import { loadSession, type Document } from './session.js';
 import { commands as hostCommands } from './host.js';
@@ -54,14 +54,38 @@ const globals = {
   help: { type: 'boolean' },
   version: { type: 'boolean' },
 } as const;
+const purpose = (c: Command<Git, Config, Document>) =>
+  `${c.humanOnly ? 'Human-only. ' : ''}${c.purpose}`;
 const usage =
-  'Usage: adlc <command> [--json] [-C <path>]\n\n  Command / arguments                                            Purpose\n' +
-  definitions
-    .map(
-      (c) =>
-        `  ${`${c.name} ${c.synopsis}`.padEnd(100)} ${c.humanOnly ? 'Human-only. ' : ''}${c.purpose}`,
-    )
-    .join('\n');
+  'Usage: adlc <command> [--json] [-C <path>]   (adlc <command> --help: flags, exits, example)\n\n' +
+  `  ${'Command / arguments'.padEnd(100)} Purpose\n` +
+  definitions.map((c) => `  ${`${c.name} ${c.synopsis}`.padEnd(100)} ${purpose(c)}`).join('\n');
+// DESIGN §5 exit classes, and which of them each command can return (help is data, not prose).
+const meaning =
+  '0 ok|2 invalid input|3 gate refused: follow NEXT|4 human stop|5 conflict|7 retry later|8 human-only';
+const exits =
+  'init:0237 doctor:0237 ticket:02578 status:07 start:023578 next:02345 advance:023457 regress:02357 proof:023457 review:023458 handoff:02357 take:03578 wait:2345 approve:0234578 split:02357 drop:02578 env:02378 land:0234578 hook:02';
+function help(c: Command<Git, Config, Document>) {
+  let example = `adlc ${c.name} ${c.synopsis}`;
+  while (example.includes('[')) example = example.replace(/\s*\[[^[\]]*\]/g, '');
+  example = example.split(' | ')[0]!.replace(/\|[^\s"]+|\.\.\./g, '');
+  example = example.replace(/\bkey\b/, 't-1');
+  const flags = Object.entries(c.args ?? {}).map(
+    ([n, o]) => `${n.length > 1 ? '--' : '-'}${n}${o.type === 'string' ? ' <value>' : ''}`,
+  );
+  const codes = exits.match(new RegExp(`\\b${c.name}:(\\d+)`))![1]!;
+  return [
+    `adlc ${c.name} ${c.synopsis}`,
+    purpose(c),
+    `Flags: ${[...flags, '--json', '-C <path>'].join(', ')}`,
+    `Exits: ${meaning
+      .split('|')
+      .filter((m) => codes.includes(m[0]!))
+      .join(', ')}; 1 is a bug`,
+    `Example: ${example}`,
+    c.help ?? '',
+  ].join('\n');
+}
 let json = false;
 let data: unknown = null;
 let syncAge: number | null | undefined;
@@ -98,11 +122,7 @@ async function main() {
     positionals: [, arg, ...rest],
   } = parseArgs({ args: argv, options: { ...globals, ...command?.args }, allowPositionals: true });
   if (v.version || v.help) {
-    data = v.version
-      ? pkg.version
-      : command?.help
-        ? `${command.name} ${command.synopsis}\n${command.help}`
-        : usage;
+    data = v.version ? pkg.version : command ? help(command).trim() : usage;
     if (json) emit(0, { cmd: 'adlc status', why: 'Inspect tickets' });
     else console.log(data);
     return;
@@ -175,7 +195,7 @@ main().catch((error: unknown) => {
           ? 7
           : 1;
   const cmd = e.cmd ?? 'adlc status';
-  const problem = e.id || code === 1 ? e : refusal('input.invalid', cmd, e.message, code);
+  const problem = e.id || code === 1 ? e : refusal('input.invalid', cmd, reason(error), code);
   emit(code, { cmd, why: e.message }, [
     { id: problem.id ?? 'input.invalid', msg: problem.message, fix: problem.fix ?? cmd },
   ]);

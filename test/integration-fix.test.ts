@@ -64,7 +64,13 @@ test.each(['missing-file', 'missing-hook', 'linked-file'])(
     const at = (await a.run(['start', 't-1'])).json.data.worktree as string,
       file = join(at, '.adlc.env'),
       outside = join(w.dir, 'retained.env');
-    if (fault !== 'missing-file') expect((await a.run(['env', 'up', 't-1'])).code).toBe(0);
+    // ADR 0023: env up runs the ready hook, so a missing hook binary refuses there (exit 7).
+    if (fault !== 'missing-file') {
+      const up = await a.run(['env', 'up', 't-1']);
+      expect([up.code, up.json.problems[0]?.id]).toEqual(
+        fault === 'missing-hook' ? [7, 'env.hook-missing'] : [0, undefined],
+      );
+    }
     if (fault === 'linked-file') {
       await unlink(file);
       await writeFile(outside, 'RETAINED DATA');
@@ -72,10 +78,8 @@ test.each(['missing-file', 'missing-hook', 'linked-file'])(
     }
     const tip = await a.git(['rev-parse', 'HEAD'], at),
       bad = await a.run(['proof', 't-1', 'unit'], { at });
-    const expected =
-      fault === 'missing-hook'
-        ? [7, 'env.hook-missing']
-        : [3, fault === 'missing-file' ? 'env.not-up' : 'env.linked'];
+    // Without a readiness receipt the check refuses; a linked file is refused outright.
+    const expected = [3, fault === 'linked-file' ? 'env.linked' : 'env.not-up'];
     expect([bad.code, bad.json.problems[0].id], bad.stdout).toEqual(expected);
     expect(await a.git(['rev-parse', 'HEAD'], at)).toBe(tip);
     if (fault === 'linked-file') {

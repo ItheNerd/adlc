@@ -2,7 +2,7 @@ Resolve decisions with facts or human intent.
 
 Read Brief, Evidence, Answers, the project glossary and ADR directory.
 Invoke the packet slot; dispatch explorer at the packet model/effort rung.
-xs: at most three questions. l: traverse the design tree.
+xs/s: at most three questions. m/l: traverse the design tree.
 Submit YAML with closed Decision lines:
 
 ```yaml

@@ -736,7 +736,7 @@ test('status.ticket-key-must-match-its-path', async () => {
   // crash; the row carries the path's key, never the one the file claims, and `start` refuses it.
   const rows = await status(git);
   expect(rows.map((r) => [r.key, r.state, r.warnings])).toEqual([
-    ['t-1', 'invalid', ['Ticket key differs from path']],
+    ['t-1', 'invalid', ['The ticket file is invalid: Ticket key differs from path']],
   ]);
   const start = () => run(claimCommands, 'start', { git, config: config(), key: 't-1' });
   expect(await refusal(start)).toBe('2 ticket.invalid');

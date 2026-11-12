@@ -51,17 +51,16 @@ export async function attest(git: Git, key: string, stage: string, token?: strin
     await unlink(used).catch(() => {});
   }
 }
+/** No product path changed since the reviewed commit. */
+const current = async (git: Git, sha: string) =>
+  !C.product(await git.diff(sha, 'HEAD', true)).length;
 export const gates: Record<string, session.Gate> = {
   async verify({ git, config, doc }) {
     const s = doc.meta,
       cmd = reviewCmd(s.key),
       row = s.review;
     refuse(!open(doc), 'review.repair', `adlc next ${s.key} --card`);
-    refuse(
-      row?.stage === 'code' && !C.product(await git.diff(row.sha, 'HEAD', true)).length,
-      'review.stale',
-      cmd,
-    );
+    refuse(row?.stage === 'code' && (await current(git, row.sha)), 'review.stale', cmd);
     const attested = row.attested === 'hook' && row.agent === 'adlc-reviewer';
     const independent = config.roles.reviewer.attest === 'self' || attested;
     refuse(independent, 'review.attestation', `adlc next ${s.key} --card`);
@@ -75,13 +74,8 @@ export const gates: Record<string, session.Gate> = {
   async plan({ git, doc }) {
     if (!['m', 'l'].includes(C.brief(C.section(doc.body, 'Brief')).size)) return;
     const row = doc.meta.review;
-    refuse(
-      row?.stage === 'plan' &&
-        !C.product(await git.diff(row.sha, 'HEAD', true)).length &&
-        !open(doc),
-      'plan.review',
-      reviewCmd(doc.meta.key, 'plan'),
-    );
+    const fresh = row?.stage === 'plan' && (await current(git, row.sha)) && !open(doc);
+    refuse(fresh, 'plan.review', reviewCmd(doc.meta.key, 'plan'));
   },
 };
 export const commands: Command<Git, Config, session.Document>[] = [
@@ -115,8 +109,9 @@ export const commands: Command<Git, Config, session.Document>[] = [
           parse(await session.readInput(C.stringFlag(values, 'input') ?? '-', 'review', key)),
         );
       } catch (error) {
-        throw refusal('review.input', cmd, (error as Error).message, C.reviewExample);
+        throw refusal('review.input', cmd, C.reason(error), C.reviewExample);
       }
+      refuse(doc.meta.brief_hash, 'review.brief', `adlc next ${key} --card`);
       const s = doc.meta,
         head = (await git.tip('HEAD'))!,
         round = (s.review?.round ?? 0) + 1;
@@ -143,7 +138,7 @@ export const commands: Command<Git, Config, session.Document>[] = [
         const axes = config.review.axes,
           axis = f.axis ?? '';
         if (!axes.includes(axis))
-          throw refusal('review.axis', cmd, axes.join(', '), `axis: ${axes.join(' | ')}`);
+          throw refusal('review.axis', cmd, axes.join(', '), C.reviewExample);
         s.findings.push({ ...f, axis, id: `R${++n}`, sha: head, status: 'open', round });
       }
       for (const id of input.closed) {
@@ -201,23 +196,16 @@ export const approvals: session.ApprovalRule[] = [
       const id = C.stringFlag(values, 'waive');
       if (!id) return;
       const key = doc.meta.key;
-      refuse(
-        !no && messages.length && messages.every((m) => m.trim()),
-        'review.waiver',
-        `adlc approve ${key} --waive ${id} -m "Accepted risk"`,
-      );
-      const updated = await session.pushFirst(
-        git,
-        key,
-        (d) => {
-          const f = d.meta.findings.find((f) => f.id === id && f.status === 'open');
-          refuse(f, 'review.id', `adlc status ${key}`, 'No open finding with this ID');
-          const answer = session.recordAnswers(d, messages, false);
-          f.status = 'waived';
-          f.resolution = { why: messages.join('; '), cite: answer };
-        },
-        true,
-      );
+      const said = !no && messages.length && messages.every((m) => m.trim());
+      refuse(said, 'review.waiver', `adlc approve ${key} --waive ${id} -m "Accepted risk"`);
+      const waive = (d: session.Document) => {
+        const f = d.meta.findings.find((f) => f.id === id && f.status === 'open');
+        refuse(f, 'review.id', `adlc status ${key}`, 'No open finding with this ID');
+        const answer = session.recordAnswers(d, messages, false);
+        f.status = 'waived';
+        f.resolution = { why: messages.join('; '), cite: answer };
+      };
+      const updated = await session.pushFirst(git, key, waive, true);
       return {
         data: session.view(updated),
         next: { cmd: `adlc next ${key}`, why: 'Accepted risk recorded; any human stop remains' },

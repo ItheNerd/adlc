@@ -56,7 +56,8 @@ export function refusal(id: ProblemId, cmd: string, detail = '', fix: string | n
   const code = typeof fix === 'number' ? fix : primary,
     text = code === primary ? msg : alternate[code];
   if (text === undefined) throw new Error(`Uncatalogued exit ${code} for ${id}`);
-  const message = text.replace('{}', () => detail),
+  // `Message: {}` reads as `Message` when the call site has nothing to add.
+  const message = text.replace(/(: )?\{\}/, (_, sep = '') => (detail ? sep + detail : '')),
     repair = typeof fix === 'string' ? fix : cmd;
   return new Refusal(code, id, message, cmd, repair);
 }
@@ -64,11 +65,19 @@ export function refusal(id: ProblemId, cmd: string, detail = '', fix: string | n
 export function refuse(ok: unknown, id: ProblemId, cmd: string, detail?: string): asserts ok {
   if (!ok) throw refusal(id, cmd, detail);
 }
+/** One readable line: a schema issue names its field and expected shape, never raw JSON. */
+export const reason = (error: unknown) =>
+  error instanceof z.ZodError
+    ? error.issues.map((i) => [i.path.join('.'), i.message].filter(Boolean).join(': ')).join('; ')
+    : String((error as Error)?.message ?? error).split('\n')[0]!;
 export const hasHeading = (text: string) => /^#{1,6}(?:\s|$)/m.test(text);
 export function within(root: string, path: string) {
   const rest = relative(root, path);
   return !isAbsolute(rest) && !/^\.\.(?:[/\\]|$)/.test(rest);
 }
+/** The repair command: build is a narrow repair, an earlier stage a material one. */
+export const regressCmd = (key: string, stage: string, why: string) =>
+  `adlc regress ${key} ${stage} --kind ${stage === 'build' ? 'narrow' : 'material'} --reason "${why}"`;
 export const isAgent = () => process.env.ADLC_AGENT === '1';
 export const terminal = (s: { state: string }) => s.state === 'done' || s.state === 'dropped';
 const sectionNames = ['Brief', 'Evidence', 'Decisions', 'Answers', 'Plan', 'Handoff', 'Result'];
@@ -93,10 +102,11 @@ export function putSection(body: string, name: string, value: string): string {
 }
 export function brief(text: string) {
   const ac = [...text.matchAll(/^\s*AC(\d+)\s*[:.)-]\s*(.+)$/gm)];
-  const size = sizeSchema.parse(text.match(/^Size:\s*(\S+)\s*$/m)?.[1]);
+  const field = (name: string) => text.match(new RegExp(`^${name}:\\s*(\\S+)\\s*$`, 'm'))?.[1];
+  const size = sizeSchema.parse(field('Size'), { error: () => 'Brief needs Size: xs, s, m or l' });
   const disposition = z
     .enum(['proceed', 'defer', 'cancel'])
-    .parse(text.match(/^Disposition:\s*(\S+)\s*$/m)?.[1]);
+    .parse(field('Disposition'), { error: () => 'Brief needs Disposition: proceed|defer|cancel' });
   if (
     !['Problem', 'Outcome', 'Non-goals'].every((n) =>
       new RegExp(`^${n}:\\s*\\S`, 'm').test(text),
@@ -173,7 +183,8 @@ export const literalGlobs = (globs: string[]) =>
       !g.includes('\\') &&
       !g.split('/').includes('..') &&
       !/\{[^}]*\//.test(g) &&
-      g.split('/').some((s) => /^[a-zA-Z0-9_.-]+$/.test(s) && s !== '.'),
+      !g.split('/').some((s) => s === '.' || !s) &&
+      g.split('/').some((s) => /^[a-zA-Z0-9_.-]+$/.test(s)),
   );
 export function scope(globs: string[]) {
   if (!globs.length || !literalGlobs(globs))
@@ -188,7 +199,7 @@ export function ticketBody(text: string, complete = false) {
     if (!section(body, name) && complete) throw new Error(`Missing ${name}`);
   return body;
 }
-const wild = (segment: string) => /[?*[{]/.test(segment);
+const wild = (segment: string) => /[?*[{(!]/.test(segment);
 // Wild segments conservatively meet; directional context ** cannot absorb a guide literal.
 function meet(a: string[], b: string[], dir: boolean): boolean {
   const [x, y] = [a[0], b[0]],
@@ -197,11 +208,14 @@ function meet(a: string[], b: string[], dir: boolean): boolean {
   if (y === '**')
     return meet(a, b.slice(1), dir) || (!!x && (!dir || wild(x)) && meet(rest, b, dir));
   if (x === undefined || y === undefined) return x === y;
-  const same = x === y || (wild(x) ? wild(y) || matchesGlob(y, x) : wild(y) && matchesGlob(x, y));
+  const same = (wild(x) && wild(y)) || matchesGlob(y, x) || matchesGlob(x, y);
   return same && meet(rest, b.slice(1), dir);
 }
+// Case folds where the file system folds it (Windows, macOS), as the hooks do.
+const fold = (glob: string) =>
+  (['win32', 'darwin'].includes(process.platform) ? glob.toLowerCase() : glob).split('/');
 export const overlaps = (a: string[], b: string[], dir = false) =>
-  a.some((x) => b.some((y) => meet(x.split('/'), y.split('/'), dir)));
+  a.some((x) => b.some((y) => meet(fold(x), fold(y), dir)));
 export const uiTicket = (t: { labels: string[]; body: string }) =>
   t.labels.includes('ui') ||
   /^\W*GUI check:/im.test(section(t.body.replaceAll('\r\n', '\n'), 'Verification'));
@@ -218,9 +232,11 @@ export const guideList = (guides: Record<string, { summary: string; when: When }
     })
     .sort((a, b) => Number(b.match) - Number(a.match));
 export const guideBlock = (list: GuideRow[], key: unknown) =>
-  [`guides (> = this step; load: adlc next ${key ? `${key as string} ` : ''}--guide <name>):`]
-    .concat(list.map((g) => `${g.match ? '>' : ' '} ${g.name}: ${g.summary}`))
-    .join('\n');
+  !list.some((g) => g.match)
+    ? `guides: none match this step (${list.length} configured; all in --json)`
+    : [`guides (> = this step; load: adlc next ${key ? `${key as string} ` : ''}--guide <name>):`]
+        .concat(list.map((g) => `${g.match ? '>' : ' '} ${g.name}: ${g.summary}`))
+        .join('\n');
 export const commandMatches = (text: string, entry: string, at = 0) =>
   entry
     .toLowerCase()
@@ -280,16 +296,20 @@ export function human(value: unknown): string {
   const d = value as Record<string, unknown>;
   if (typeof d.area === 'string') return [d.area, d.state, d.detail, '|', d.fix].join(' ');
   if (Array.isArray(d.metrics)) return d.metrics.join('\n');
+  if (Array.isArray(d.wrote)) {
+    const guides = d.guides as string[] | undefined;
+    const proposed =
+      guides && `${guides.join(', ') || 'none proposed'} (only skills in this repository count)`;
+    return `wrote: ${d.wrote.join(', ') || 'nothing'}\nguides: ${proposed ?? 'unchanged'}\npre-commit: ${d.precommit as string}`;
+  }
   const block = Array.isArray(d.guides) ? guideBlock(d.guides as GuideRow[], d.key) : '',
     table = Array.isArray(d.areas) ? (d.areas as Record<string, string>[]) : [],
     tail =
       (block && `\n${block}`) + table.map((a) => `\n${a.area} / ${a.state} / ${a.fix}`).join('');
   if (Array.isArray(d.rows)) return (d.rows.map(human).join('\n') || 'No matching tickets') + tail;
   if (d.rows && typeof d.rows === 'object')
-    return Object.entries(d.rows)
-      .map(
-        ([name, row]) => `${name}: ${(row as { exit: number }).exit === 0 ? 'passed' : 'failed'}`,
-      )
+    return Object.entries(d.rows as Record<string, { exit: number }>)
+      .map(([name, row]) => `${name}: ${row.exit === 0 ? 'passed' : 'failed'}`)
       .join('\n');
   const wait = d.wait as { reason: string } | undefined;
   const summary = [d.key, d.stage, d.state, wait?.reason, d.title].filter(Boolean).join(' ');
@@ -334,12 +354,8 @@ export function admission(
   })?.meta.key;
 }
 
-export function readiness(t: {
-  status: string;
-  size: string | null;
-  body: string;
-  labels: string[];
-}) {
+type Readiness = { status: string; size: string | null; body: string; labels: string[] };
+export function readiness(t: Readiness) {
   return [
     ...(!t.size || t.status !== 'open' ? ['missing size or ticket not open'] : []),
     ...(!section(t.body.replaceAll('\r\n', '\n'), 'Verification') ? ['missing Verification'] : []),

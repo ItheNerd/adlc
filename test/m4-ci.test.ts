@@ -250,14 +250,17 @@ test.concurrent('doctor.branch-protection-check: required checks; agent merge ne
   const open = await doctor();
   expect([open.code, open.gaps.map((r) => r.detail)]).toEqual([
     3,
-    ['main requires no status checks; a human protects it'],
+    ['Branch is unprotected: main requires no status checks; a human protects it'],
   ]);
   expect(open.gaps[0]!.fix).toContain(
     'gh api -X PUT repos/{owner}/{repo}/branches/main/protection',
   );
   await github({ rules: [{ match: ['api'], code: 1, stderr: 'HTTP 502\n' }] });
   const down = await doctor();
-  expect([down.code, down.unknown.map((r) => r.detail)]).toEqual([7, ['HTTP 502']]);
+  expect([down.code, down.unknown.map((r) => r.detail)]).toEqual([
+    7,
+    ['GitHub CLI failed: HTTP 502'],
+  ]);
   // Human merge: any required check will do.
   const loose = { required_status_checks: { strict: false, contexts: ['ci'] } };
   await github({ protection: loose });
@@ -314,7 +317,7 @@ test.concurrent('doctor.composes-land-checks: CI labels reach the session check;
   const unknown = await s.run(['doctor', '--fix']);
   expect(unknown.code).toBe(7);
   expect(unknown.data.rows).toContainEqual(
-    expect.objectContaining({ state: 'unknown', detail: 'HTTP 502' }),
+    expect.objectContaining({ state: 'unknown', detail: 'GitHub CLI failed: HTTP 502' }),
   );
 });
 

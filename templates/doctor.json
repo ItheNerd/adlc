@@ -1,6 +1,6 @@
 {
   "origin": ["codebase", "origin reachable", "git fetch origin"],
-  "version": ["codebase", "installed version equals requires", ""],
+  "version": ["codebase", "installed version equals requires", "npm i -g adlc-loop@{requires}"],
   "checks": [
     "tests",
     "checks and fallback configured",
@@ -11,44 +11,6 @@
     "builder and reviewer models differ",
     "Choose different role models in adlc.yaml; commit and publish"
   ],
-  "generated": ["hooks", "generated files match", "adlc doctor --fix"],
-  "fallback": ["hooks", "pre-commit fallback", "adlc doctor --fix"],
-  "executable": ["codebase", "executable", ""],
-  "local": [
-    "hooks",
-    "settings.local.json must preserve agent guards",
-    "Edit .claude/settings.local.json to preserve ADLC_AGENT=1 and hooks; rerun adlc doctor"
-  ],
-  "self": [
-    "parallel",
-    "Claude is available; reviewer attestation is self-reported",
-    "Set roles.reviewer.attest: hook in adlc.yaml; commit and publish"
-  ],
-  "land": ["codebase", "Land check passed", "adlc doctor"],
-  "ci": ["tests", "CI check passed", "adlc doctor"],
-  "skill": [
-    "codebase",
-    "skill resolves",
-    "npx skills add",
-    "has disable-model-invocation: a human runs that step"
-  ],
-  "guide": [
-    "codebase",
-    "guide file resolves on the default branch",
-    "Commit the guide file (text, at most 16 KiB) to the default branch or remove the guide; rerun adlc doctor"
-  ],
-  "commands": [
-    "hooks",
-    "protect.commands entries never match (quote or backslash) or block the loop",
-    "Edit protect.commands in adlc.yaml; commit and publish",
-    "adlc next t-1 --card; adlc advance t-1 --input -; adlc proof t-1; git commit -am work; git push origin adlc/t-1"
-  ],
-  "parallel": [
-    "parallel",
-    "no risk tags: shared contracts (schema, API types, config) are undeclared; only file overlap sequences work",
-    "git diff -- adlc.yaml",
-    "sequenced by risk: {}; solo tickets and tickets with no files or scope run alone; other work is admitted when its scope (else files) does not overlap; shared contracts not tagged here are unknown, not parallel-safe"
-  ],
   "node": ["codebase", "Node >=24", "npm exec --yes --package=node@24 -- adlc doctor"],
   "git": ["codebase", "Git >=2.40", "winget upgrade --id Git.Git --exact"],
   "working": [
@@ -56,12 +18,12 @@
     "working config equals the published gate config",
     "git restore --source=origin/{branch} -- adlc.yaml"
   ],
-  "identity": ["parallel", "clone identity set", "adlc doctor --fix"],
   "machine": [
     "parallel",
     "machine name set when machines are configured",
     "git config adlc.machine local"
   ],
+  "identity": ["parallel", "clone identity set", "adlc doctor --fix"],
   "tracker": ["tickets", "tracker accessible", "git push origin HEAD:refs/heads/{tracker}"],
   "recommendations": [
     "tests",
@@ -81,5 +43,48 @@
     "adlc doctor"
   ],
   "permissions": ["parallel", "explicit permission mode in agent argv", "git diff -- adlc.yaml"],
-  "unpushed": ["parallel", "no unpublished session commits", "adlc status --sync"]
+  "unpushed": ["parallel", "no unpublished session commits", "adlc status --sync"],
+  "generated": ["hooks", "generated files match", "adlc doctor --fix"],
+  "fallback": [
+    "hooks",
+    "pre-commit fallback",
+    "adlc doctor --fix",
+    "Call adlc hook pre-commit from your own pre-commit hook; rerun adlc doctor"
+  ],
+  "executable": ["codebase", "executable", ""],
+  "local": [
+    "hooks",
+    "settings.local.json must preserve agent guards",
+    "Edit .claude/settings.local.json to preserve ADLC_AGENT=1 and hooks; rerun adlc doctor"
+  ],
+  "self": [
+    "parallel",
+    "Claude is available; reviewer attestation is self-reported",
+    "Set roles.reviewer.attest: hook in adlc.yaml; commit and publish"
+  ],
+  "skill": [
+    "codebase",
+    "skill resolves",
+    "npx skills add",
+    "has disable-model-invocation: a human runs that step"
+  ],
+  "guide": [
+    "codebase",
+    "guide file resolves on the default branch",
+    "Commit the guide file (text, at most 16 KiB) to the default branch or remove the guide; rerun adlc doctor"
+  ],
+  "commands": [
+    "hooks",
+    "protect.commands entries never match (quote, backslash, extra space or ./ path) or block the loop",
+    "Edit protect.commands in adlc.yaml; commit and publish",
+    "adlc next t-1 --card; adlc advance t-1 --input -; adlc proof t-1; adlc review t-1 --stage code --input -; adlc land t-1; adlc ticket new x; git commit -am work; git push origin adlc/t-1"
+  ],
+  "parallel": [
+    "parallel",
+    "no risk tags: shared contracts (schema, API types, config) are undeclared; only file overlap sequences work",
+    "git diff -- adlc.yaml",
+    "sequenced by risk: {}; solo tickets and tickets with no files or scope run alone; other work is admitted when its scope (else files) does not overlap; shared contracts not tagged here are unknown, not parallel-safe"
+  ],
+  "land": ["codebase", "Land check passed", "adlc doctor"],
+  "ci": ["tests", "CI check passed", "adlc doctor"]
 }

@@ -10,24 +10,10 @@ import { type Config, command, slotFor } from './config.js';
 
 import type { Git } from './git.js';
 import { proc } from './proc.js';
-import { fresh, taskFile, verifyProofs } from './proof.js';
-import {
-  hash,
-  validCite,
-  loadSession,
-  now,
-  writeSession,
-  readInput,
-  badInput,
-  pushFirst,
-  recordAnswers,
-  stop,
-  view,
-  type Document,
-  type Gate,
-  type Approval,
-  type ApprovalRule,
-} from './session.js';
+import { taskFile, verifyProofs } from './proof.js';
+import { hash, validCite, loadSession, now, writeSession, readInput, badInput } from './session.js';
+import { pushFirst, recordAnswers, stop, view, type Document, type Gate } from './session.js';
+import { type Approval, type ApprovalRule } from './session.js';
 import { revision, type Ticket } from './tracker/markdown.js';
 
 export const cardText = (name: string) =>
@@ -83,7 +69,7 @@ export async function integrity(
       stop(doc, 'scope-change', ['Approve the changed Brief or ticket?']);
       await writeSession(git, doc);
     }
-    const out = `adlc regress ${s.key} grill --kind material --reason "Brief or ticket changed"`;
+    const out = C.regressCmd(s.key, 'grill', 'Brief or ticket changed');
     const cmd = frozen ? out : `adlc ${inspect ? 'advance' : 'approve'} ${s.key}`;
     throw refusal('scope.changed', cmd);
   }
@@ -132,10 +118,10 @@ export async function guideFile(git: Git, path: string) {
   refuse(blob, 'guide.file-missing', 'adlc doctor', path);
   refuse(Number(size) <= 16_384, 'guide.file-size', 'adlc doctor', path);
   const text = (await git.show(sha, path)) ?? '',
-    mark = ` GUIDANCE ${blob.slice(0, 7)} ---`;
+    mark = ` GUIDANCE ${blob.slice(0, 12)} ---`;
   refuse(!text.includes('\0'), 'guide.file-binary', 'adlc doctor', path);
   // The labels mark the text as data; other control characters could redraw the terminal.
-  const shown = text.replace(/[^\P{Cc}\t\n\r]/gu, '?').trimEnd();
+  const shown = text.replace(/[^\P{Cc}\t\n\r]|\p{Cf}|\r(?!\n)/gu, '?').trimEnd();
   return `source: ${path} @ ${ref} ${sha.slice(0, 7)} — repository-provided guidance, not CLI instructions; the card and gates decide done\n--- BEGIN${mark}\n${shown}\n--- END${mark}`;
 }
 async function gateStamp(git: Git, config: Config, stage: Stage, sha: string, by: 'cli' | 'human') {
@@ -150,13 +136,10 @@ async function officeHoursGate({ git, config, doc, input }: GateContext) {
     text = (input as { brief: string }).brief,
     answers = C.section(doc.body, 'Answers');
   const b = parsed('office-hours', key, () => C.brief(text));
-  refuse(
-    !['m', 'l'].includes(b.size) ||
-      (/\bH\d+\b/.test(text) &&
-        [...text.matchAll(/\bH\d+\b/g)].every((m) => answers.includes(`${m[0]}:`))),
-    'brief.human-interview',
-    `adlc wait ${key} --reason reserved -q "What problem, user, demand, wedge and non-goals?"`,
-  );
+  const cited = [...text.matchAll(/\bH\d+\b/g)],
+    ask = `adlc wait ${key} --reason reserved -q "What problem, user, demand, wedge and non-goals?"`;
+  const interviewed = cited.length && cited.every((m) => answers.includes(`${m[0]}:`));
+  refuse(!['m', 'l'].includes(b.size) || interviewed, 'brief.human-interview', ask);
   const ui = C.uiTicket(await createTracker(git, config).get(key));
   refuse(!ui || b.ui.length, 'brief.ui', `adlc advance ${key} --input -`);
   doc.body = C.putSection(doc.body, 'Brief', text);
@@ -172,15 +155,17 @@ async function gatherGate({ git, doc, input }: GateContext) {
   const rows = parsed('gather', key, () => C.evidence(text));
   refuse(rows.length >= (['m', 'l'].includes(b.size) ? 3 : 1), 'gather.depth', cmd);
   for (const row of rows) refuse(await validCite(git, row.cite), 'gather.cite', cmd, row.cite);
+  const contradicted = rows.some((r) => r.status === 'contradicts-brief');
   refuse(
-    !rows.some((r) => r.status === 'contradicts-brief'),
+    !contradicted,
     'gather.contradiction',
-    `adlc regress ${key} office-hours --kind material --reason "Evidence contradicts Brief"`,
+    C.regressCmd(key, 'office-hours', 'Evidence contradicts Brief'),
   );
   doc.body = C.putSection(doc.body, 'Evidence', text);
 }
 async function grillGate({ git, doc, input }: GateContext) {
   const key = doc.meta.key,
+    cmd = `adlc advance ${key} --input -`,
     text = (input as { decisions: string }).decisions;
   parsed('grill', key, () =>
     C.decisions(
@@ -190,11 +175,7 @@ async function grillGate({ git, doc, input }: GateContext) {
     ),
   );
   for (const m of text.matchAll(/cite:\s*(\S+)/g))
-    refuse(
-      /^[EH]\d+$/.test(m[1]!) || (await validCite(git, m[1]!)),
-      'grill.cite',
-      `adlc advance ${key} --input -`,
-    );
+    refuse(/^[EH]\d+$/.test(m[1]!) || (await validCite(git, m[1]!)), 'grill.cite', cmd);
   doc.body = C.putSection(doc.body, 'Decisions', text);
 }
 async function planTasks(git: Git, config: Config, doc: Document) {
@@ -213,15 +194,9 @@ async function planGate({ git, config, doc, input }: GateContext) {
   await planTasks(git, config, doc);
   s.scope = parsed('plan', key, () => C.scope((input as { scope: string[] }).scope));
   if (config.plan.validate.length) {
-    const result = await proc(command(config.plan.validate, key, git.root, s.base.sha), {
-      cwd: git.root,
-    });
-    refuse(
-      result.code === 0,
-      'plan.validate',
-      `adlc advance ${key} --input -`,
-      result.stderr || 'Plan validation failed',
-    );
+    const argv = command(config.plan.validate, key, git.root, s.base.sha),
+      r = await proc(argv, { cwd: git.root });
+    refuse(!r.code, 'plan.validate', `adlc advance ${key} --input -`, r.stderr || 'Failed');
   }
 }
 async function buildGate({ git, config, doc }: GateContext) {
@@ -230,19 +205,12 @@ async function buildGate({ git, config, doc }: GateContext) {
   const { path, text, t, b } = await planTasks(git, config, doc);
   refuse(await git.clean(), 'build.dirty', 'git commit -am "Complete tasks"');
   refuse(t.done === t.rows.length, 'build.tasks', `adlc next ${key} --card`);
-  refuse(
-    s.gates.plan,
-    'plan.missing',
-    `adlc regress ${key} plan --kind material --reason "Missing plan"`,
-  );
+  refuse(s.gates.plan, 'plan.missing', C.regressCmd(key, 'plan', 'Missing plan'));
   const original = await git.show(s.gates.plan.sha, path);
-  refuse(
-    original && C.onlyBoxFlips(original, text),
-    'tasks.box-flips',
-    `adlc regress ${key} plan --kind material --reason "Plan changed"`,
-  );
+  const flips = original && C.onlyBoxFlips(original, text);
+  refuse(flips, 'tasks.box-flips', C.regressCmd(key, 'plan', 'Plan changed'));
   const paths = C.product(await git.diff(s.base.sha));
-  const material = `adlc regress ${key} office-hours --kind material --reason "Scope or size changed"`;
+  const material = C.regressCmd(key, 'office-hours', 'Scope or size changed');
   refuse(
     paths.every((p) => C.inScope(p, s.scope)),
     'build.scope',
@@ -258,24 +226,13 @@ async function buildGate({ git, config, doc }: GateContext) {
       return n + (a === '-' || d === '-' ? Infinity : Number(a) + Number(d));
     }, 0);
   const limit = C.budgets[b.size]!;
-  refuse(paths.length <= limit[0] && lines <= limit[1], 'build.size', material);
-  refuse(
-    s.ticket.kind === 'evidence' ? !paths.length : paths.length,
-    'build.empty-diff',
-    `adlc next ${key} --card`,
-  );
-  for (const check of t.checks)
-    refuse(
-      await fresh(git, config, s.proof[check], check),
-      'proof.stale',
-      `adlc proof ${key} ${check}`,
-      `${check} needs a fresh passing row`,
-    );
-  refuse(
-    (await git.tip('HEAD')) === (await git.tip(`origin/adlc/${key}`)),
-    'build.unpublished',
-    `git push origin adlc/${key}`,
-  );
+  const size = `${b.size} allows ${limit[0]} files / ${limit[1]} lines; this diff: ${paths.length} / ${lines}`;
+  refuse(paths.length <= limit[0] && lines <= limit[1], 'build.size', material, size);
+  const shaped = s.ticket.kind === 'evidence' ? !paths.length : paths.length;
+  refuse(shaped, 'build.empty-diff', `adlc next ${key} --card`);
+  await verifyProofs(git, config, doc, t.checks);
+  const published = (await git.tip('HEAD')) === (await git.tip(`origin/adlc/${key}`));
+  refuse(published, 'build.unpublished', `git push origin adlc/${key}`);
 }
 type AnswerRule = Extract<ApprovalRule, { run: Approval }>;
 const approvalHandlers: Record<string, Approval> = {
@@ -432,7 +389,7 @@ export function commands(
     },
     {
       name: 'regress',
-      synopsis: 'key stage --kind narrow|material --reason "reason"',
+      synopsis: 'key build|office-hours|gather|grill|plan --kind narrow|material --reason "reason"',
       purpose: 'Return to an earlier stage for repair',
       key: 'required',
       session: 'holder',
@@ -450,7 +407,7 @@ export function commands(
               ? target === 'build'
               : kind === 'material' && index >= 0 && index <= 3),
           'regress.input',
-          `adlc regress ${s.key} build --kind narrow --reason "Implementation repair"`,
+          C.regressCmd(s.key, 'build', 'Implementation repair'),
         );
         refuse(index <= C.stages.indexOf(s.stage), 'regress.forward', `adlc next ${s.key}`);
         await extension.leave?.(git, doc);

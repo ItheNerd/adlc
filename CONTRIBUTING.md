@@ -54,7 +54,7 @@ spikes have explicit ADR 0001 rationales in the spec-sync allowlist.
 | No unused export in `src/`                                                                                                                        | `test/guardrails.test.ts`                    |
 | Every DESIGN §12 acceptance id of a built milestone names a test                                                                                  | `test/guardrails.test.ts` (`built` list)     |
 | Human-only commands, flags and fields exit 8 under `ADLC_AGENT=1`                                                                                 | `test/human-only.test.ts`                    |
-| Every `src/` file has a line cap (DESIGN §11; ADR 0019 measured ceilings); 5,200 source and 900 prose lines; `AGENTS.md` 25, `CONTRIBUTING.md` 80 | `test/budget.test.ts`                        |
+| Every `src/` file has a line cap (DESIGN §11; ADR 0019 measured ceilings); 5,100 source and 900 prose lines; `AGENTS.md` 25, `CONTRIBUTING.md` 80 | `test/budget.test.ts`                        |
 | `DESIGN.md` changes only with an ADR                                                                                                              | `spec` job in `.github/workflows/ci.yml`     |
 
 Budgets count non-blank lines. Raising a cap is an ADR naming the feature it

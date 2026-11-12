@@ -146,7 +146,7 @@ function unavailable() {
 export const commands: Command<Git, Config>[] = [
   {
     name: 'hook',
-    synopsis: 'event',
+    synopsis: 'PreToolUse|PostToolUse|SessionStart|pre-commit',
     purpose: 'Run fail-closed host guards and edit feedback',
     async bootstrap({ cwd, arg: event }) {
       const deadline =
@@ -203,7 +203,7 @@ export const commands: Command<Git, Config>[] = [
         if (event === 'SessionStart') {
           const r = await proc([process.execPath, process.argv[1]!, 'next'], { cwd });
           const lines = r.stdout.split('\n'),
-            at = lines.findIndex((l) => l.startsWith('guides ('));
+            at = lines.findIndex((l) => l.startsWith('guides'));
           const guides = lines.splice(at < 0 ? lines.length : at);
           return { ...passed, output: [...lines.slice(0, 15), ...guides].join('\n') };
         }

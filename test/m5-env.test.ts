@@ -77,8 +77,10 @@ test.concurrent('env.down-runs-stop-only', async () => {
   const down = await a.run(['env', 'down', 't-1']);
   expect(down.code, down.stdout).toBe(0);
   expect(down.json.data.removed).toBe(false);
+  // env up runs create then ready (the readiness receipt); down runs stop and nothing else.
   expect((await hooks(w.dir)).map((h) => [h[0], h[2]])).toEqual([
     ['create', project],
+    ['ready', project],
     ['stop', project],
   ]);
   expect(existsSync(join(at, '.adlc.env'))).toBe(true);

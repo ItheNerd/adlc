@@ -10,6 +10,7 @@ import { type Config, command, template } from './config.js';
 import type { Git } from './git.js';
 import { proc } from './proc.js';
 import * as session from './session.js';
+type Doc = session.Document;
 import { dotenv } from './env.js';
 
 export async function taskFile(git: Git, config: Config, doc: session.Document) {
@@ -70,45 +71,42 @@ async function runProof(git: Git, config: Config, doc: session.Document, request
   const s = doc.meta,
     key = s.key,
     names = requested.length ? [...new Set(requested)] : await selected(git, config, doc);
+  const known = Object.keys(config.verify.checks),
+    cwd = await git.worktree(`adlc/${key}`);
+  refuse(names.length, 'proof.none', `adlc proof ${key} ${known[0] ?? '--help'}`);
   refuse(
-    names.length,
-    'proof.none',
-    `adlc proof ${key} ${Object.keys(config.verify.checks)[0] ?? '--help'}`,
-    'No check selected',
-  );
-  refuse(
-    names.every((n) => Object.hasOwn(config.verify.checks, n)),
+    names.every((n) => known.includes(n)),
     'proof.unknown',
     `adlc proof ${key}`,
   );
-  const cwd = await git.worktree(`adlc/${key}`);
-  refuse(
-    cwd === git.root,
-    'proof.cwd',
-    cwd ? `cd "${cwd}"` : `git worktree add "${git.root}/../${key}" adlc/${key}`,
-  );
+  const add = `git worktree add "${git.root}/../${key}" adlc/${key}`;
+  refuse(cwd === git.root, 'proof.cwd', cwd ? `cd "${cwd}"` : add);
   const head = (await git.tip('HEAD'))!,
     clean = await git.clean(),
     rows: session.Session['proof'] = {};
   const host = s.claim.holder!.split('/')[0]!,
-    configured = await session.machine(git);
+    configured = await session.machine(git),
+    why = `adlc.machine ${configured} disagrees with claim holder ${host}`;
   refuse(
     !configured || configured === host,
     'proof.machine',
     `git config adlc.machine "${host}"`,
-    `adlc.machine ${configured} disagrees with claim holder ${host}`,
+    why,
   );
   for (const name of names) {
     const check = config.verify.checks[name]!,
       began = Date.now();
     let ready = true;
-    if (check.env === 'ready' && config.env.hooks.ready.length) {
+    if (check.env === 'ready') {
+      // The receipt `env up` recorded; a configured ready hook still probes it before the check.
       const file = await dotenv(cwd!),
         retry = `adlc env up ${key}`,
         cmd = command(config.env.hooks.ready, key, git.root);
-      refuse(file.exists, 'env.not-up', retry);
-      refuse(await proc.available(cmd[0], cwd!), 'env.hook-missing', retry, cmd[0]);
-      ready = (await proc(cmd, { cwd, env: file.vars })).code === 0;
+      refuse(file.text.startsWith('# up\n') && file.vars.ADLC_READY_AT, 'env.not-up', retry);
+      if (cmd.length) {
+        refuse(await proc.available(cmd[0], cwd!), 'env.hook-missing', retry, cmd[0]);
+        ready = (await proc(cmd, { cwd, env: file.vars })).code === 0;
+      }
     }
     const argv = command(check.run, key, git.root, s.base.sha);
     const dir = join(git.common, 'adlc', 'logs', key);
@@ -131,15 +129,10 @@ async function runProof(git: Git, config: Config, doc: session.Document, request
       log.end();
       await finished(log);
     }
-    rows[name] = {
-      exit,
-      sha: head,
-      ms: Date.now() - began,
-      machine: host,
-      platform: process.platform,
-      epoch: s.claim.epoch,
-      at: session.now(),
-    };
+    const ms = Date.now() - began,
+      { platform } = process,
+      { epoch } = s.claim;
+    rows[name] = { exit, sha: head, ms, machine: host, platform, epoch, at: session.now() };
   }
   const cleanAfter = await git.clean();
   const diagnostic = !clean || head !== (await git.tip('HEAD')) || !cleanAfter;
@@ -197,15 +190,17 @@ export const commands: Command<Git, Config, session.Document>[] = [
     },
   },
 ];
-export async function verifyProofs(git: Git, config: Config, doc: session.Document) {
-  const s = doc.meta,
-    names = await selected(git, config, doc);
-  refuse(names.length, 'proof.none', `adlc next ${s.key} --card`, 'No checks selected');
+/** Every named check (default: the selected profile) has fresh passing proof. */
+export async function verifyProofs(git: Git, config: Config, doc: Doc, named?: string[]) {
+  const { key, proof } = doc.meta,
+    names = named ?? (await selected(git, config, doc)),
+    why = 'needs fresh passing proof on a permitted machine';
+  refuse(names.length, 'proof.none', `adlc next ${key} --card`);
   for (const name of names)
     refuse(
-      await fresh(git, config, s.proof[name], name),
+      await fresh(git, config, proof[name], name),
       'proof.stale',
-      `adlc proof ${s.key} ${name}`,
-      `${name} needs fresh passing proof on a permitted machine`,
+      `adlc proof ${key} ${name}`,
+      `${name} ${why}`,
     );
 }

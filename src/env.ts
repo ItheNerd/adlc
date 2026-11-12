@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
-import { cp, lstat, readdir, readFile, realpath, rm } from 'node:fs/promises';
+import { cp, lstat, readdir, readFile, realpath, rm, stat } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { createServer } from 'node:net';
 import { basename, dirname, join, posix } from 'node:path';
 import { parseEnv } from 'node:util';
@@ -15,12 +16,9 @@ import { type Document, holds, loadSession, machine } from './session.js';
 const free = async (base: number) => {
   const servers = Array.from({ length: 10 }, () => createServer());
   try {
+    const at = (i: number) => ({ port: base + i, host: '127.0.0.1', exclusive: true });
     for (const [i, server] of servers.entries())
-      await new Promise<void>((done, fail) => {
-        server
-          .once('error', fail)
-          .listen({ port: base + i, host: '127.0.0.1', exclusive: true }, done);
-      });
+      await new Promise((done, fail) => server.once('error', fail).listen(at(i), () => done(i)));
     return true;
   } catch {
     return false;
@@ -29,12 +27,31 @@ const free = async (base: number) => {
     await Promise.all(open.map((s) => new Promise((done) => s.close(done))));
   }
 };
-async function portBase(repo: string, key: string) {
+// shortcut: one temp dir per OS user, so other users' sessions are unseen; use a shared root then.
+const reservation = (base: number) => join(tmpdir(), 'adlc-ports', String(base));
+/** A block is reserved for one worktree before anything binds; a removed worktree's is stale. */
+const holder = (base: number) => readFile(reservation(base), 'utf8').catch(() => '');
+const taken = async (base: number, owner: string) => {
+  const held = await holder(base);
+  return !!held && held !== owner && !!(await stat(held).catch(() => null));
+};
+async function reserve(base: number, owner: string) {
+  if (await taken(base, owner)) return false;
+  if ((await holder(base)) === owner) return true;
+  await rm(reservation(base), { force: true });
+  return writeAtomic(reservation(base), owner, true)
+    .then(() => true)
+    .catch(() => false);
+}
+async function portBase(repo: string, key: string, owner: string) {
   let hash = 0x811c9dc5;
   for (const byte of Buffer.from(repo + key)) hash = Math.imul(hash ^ byte, 0x01000193) >>> 0;
-  for (let tries = 0; tries < 20; tries++) {
-    const base = 20000 + ((hash + tries) % 1000) * 10;
-    if (await free(base)) return String(base);
+  // 20 bind collisions at most; a block another live worktree reserved is skipped uncounted.
+  for (let i = 0, tries = 0; i < 1000 && tries < 20; i++) {
+    const base = 20000 + ((hash + i) % 1000) * 10;
+    if (await taken(base, owner)) continue;
+    if ((await free(base)) && (await reserve(base, owner))) return String(base);
+    tries++;
   }
   throw refusal('env.ports', `adlc env up ${key}`);
 }
@@ -48,9 +65,8 @@ const isLink = async (path: string) =>
   (await lstat(path).catch(() => null))?.isSymbolicLink() ?? false;
 async function linkAt(root: string, rel: string) {
   const parts = rel.split('/').filter((p) => p && p !== '.');
-  const links = await Promise.all(
-    parts.map((_, i) => isLink(join(root, ...parts.slice(0, i + 1)))),
-  );
+  const prefix = (i: number) => join(root, ...parts.slice(0, i + 1));
+  const links = await Promise.all(parts.map((_, i) => isLink(prefix(i))));
   const found = links.indexOf(true);
   return found < 0 ? undefined : parts.slice(0, found + 1).join('/');
 }
@@ -70,9 +86,9 @@ const serialize = (vars: Record<string, string>) =>
   });
 type Env = NodeJS.Dict<string>;
 type At = { git: Git; config: Config; key: string; cwd: string };
-async function hook(name: 'create' | 'stop', { git, config, key, cwd }: At, env: Env) {
+async function hook(name: 'create' | 'ready' | 'stop', { git, config, key, cwd }: At, env: Env) {
   const argv = config.env.hooks[name],
-    retry = `adlc env ${name === 'create' ? 'up' : 'down'} ${key}`;
+    retry = `adlc env ${name === 'stop' ? 'down' : 'up'} ${key}`;
   if (!argv.length) return;
   const cmd = command(argv, key, git.root);
   refuse(await proc.available(cmd[0], cwd), 'env.hook-missing', retry, cmd[0]);
@@ -80,13 +96,13 @@ async function hook(name: 'create' | 'stop', { git, config, key, cwd }: At, env:
   refuse(!r.code, `env.${name}-failed`, retry, r.stderr.slice(-2000));
 }
 async function up(git: Git, config: Config, key: string) {
-  refuse(!git.stale, 'publish.offline', `adlc env up ${key}`, 'Origin unavailable');
+  refuse(!git.stale, 'publish.offline', `adlc env up ${key}`);
   const cwd = await worktree(git, key),
     main = dirname(git.common);
   const published = (await git.tip(`origin/adlc/${key}`)) ? `origin/adlc/${key}` : undefined;
   const doc = await loadSession(git, key, published);
   const next = doc.meta.claim.holder ? `adlc status ${key}` : `adlc take ${key}`;
-  refuse(await holds(git, doc.meta.claim), 'claim.held', next, 'Not the holder');
+  refuse(await holds(git, doc.meta.claim), 'claim.held', next);
   const ignored = (await git.run(['check-ignore', '-q', '.adlc.env'], { cwd })).code === 0;
   const exclude = join(git.common, 'info', 'exclude').replaceAll('\\', '/');
   const fix = `node -e "fs.appendFileSync('${exclude}', '\\n.adlc.env\\n')"`;
@@ -108,21 +124,25 @@ async function up(git: Git, config: Config, key: string) {
     clone = createHash('sha1').update(git.common).digest('hex').slice(0, 6);
   const saved = Number(file.vars.ADLC_PORT_BASE);
   const valid = Number.isInteger(saved) && saved >= 20000 && saved < 30000 && saved % 10 === 0;
-  const keep = valid && (file.text.startsWith('# up\n') || (await free(saved)));
+  const keep =
+    valid && (await reserve(saved, cwd)) && (file.text.startsWith('# up\n') || (await free(saved)));
   const vars = {
     ADLC_KEY: key,
     ADLC_EPOCH: String(doc.meta.claim.epoch),
     ADLC_WORKTREE: cwd,
-    ADLC_PORT_BASE: keep ? String(saved) : await portBase(repo, key),
+    ADLC_PORT_BASE: keep ? String(saved) : await portBase(repo, key, cwd),
     ADLC_PORT_SPAN: '10',
     ADLC_MACHINE: await machine(git),
     COMPOSE_PROJECT_NAME: `${repo}-${key}-${clone}`.toLowerCase().replace(/[^a-z0-9_-]/g, '-'),
   };
-  const text = serialize(vars).join('');
-  await writeAtomic(file.path, text);
+  await writeAtomic(file.path, serialize(vars).join(''));
   await hook('create', { git, config, key, cwd }, vars);
-  await writeAtomic(file.path, `# up\n${text}`); // only a block that came up is owned; down drops this
-  return { key, ...vars };
+  await hook('ready', { git, config, key, cwd }, vars);
+  // The readiness receipt: only a block that came up is owned; `env down` drops the mark.
+  const head = await git.exec(['rev-parse', 'HEAD'], { cwd }),
+    ready = { ...vars, ADLC_READY_AT: new Date().toISOString(), ADLC_READY_HEAD: head };
+  await writeAtomic(file.path, `# up\n${serialize(ready).join('')}`);
+  return { key, ...ready };
 }
 async function entries(git: Git, cwd: string, disposable: string[], force: boolean) {
   const status = ['status', '--porcelain', '-z', '--ignored', '--untracked-files=all'];
@@ -194,6 +214,8 @@ async function down(git: Git, config: Config, key: string, remove: boolean, forc
   const repair = `node -e "fs.rmSync(process.argv[1],{recursive:true,force:true})" "${cwd}"`;
   refuse(!r.code, 'env.rm-failed', registered ? retry : repair, r.stderr.slice(-2000));
   await rm(recovery, { force: true });
+  const base = Number(file.vars.ADLC_PORT_BASE);
+  if ((await holder(base)) === cwd) await rm(reservation(base), { force: true });
   return { key, worktree: cwd, removed: true };
 }
 

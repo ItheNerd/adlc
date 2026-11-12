@@ -1,5 +1,30 @@
 # Changelog
 
-## Unreleased
+## 0.1.0 (unreleased)
 
-- M0: TypeScript ESM CLI scaffold and toolchain acceptance spikes.
+The first release of `adlc`, published on npm as `adlc-loop` (the name `adlc` is taken).
+
+What ships:
+
+- **Commands (19):** `init`, `doctor`, `ticket`, `status`, `next`, `start`, `take`, `handoff`,
+  `advance`, `regress`, `proof`, `review`, `wait`, `approve`, `drop`, `split`, `env`, `land`,
+  `hook`. `adlc <command> --help` prints each one's flags, exit codes and an example.
+- **Stages:** office-hours → gather → grill → plan → build → verify → land, with deterministic
+  gates, independent review and human stops; evidence tickets end with a `## Result`.
+- **One config, `adlc.yaml`:** `tracker`, `slots`, `intake`, `protect` (paths, main checkout,
+  commands), `plan`, `review.axes`, `guides`, `roles`, `human`, `risk`, `rounds`, `concurrency`,
+  `env` (root, include, disposable, create/ready/stop hooks), `machines`, `verify` (checks,
+  profiles, rules, fallback, `on_edit`), `land`.
+- **Extension points:** skill slots, guides, checks and profiles, env hooks, `plan.validate`,
+  `land.archive`, `concurrency.gate`, machine agents (all data); tracker adapters (one file plus
+  one registration line); `x-*` config keys; raw session facts from `status --metrics --json`.
+- **Parallel work:** one worktree per session, admission by file and risk overlap, claim epochs
+  with `handoff`/`take`, port blocks reserved per worktree, a readiness receipt that checks
+  needing the environment require.
+- **Host files:** the `adlc` skill and stage cards, Claude Code hooks and agents, the `AGENTS.md`
+  block for Codex, a git pre-commit fallback, the CI witness workflow.
+
+Not verified: Linux, macOS, Node 24, live Claude Code hooks and subagents, Codex, live GitHub
+landing (pull requests, branch protection, hosted CI), a real remote machine over ssh, and the npm
+publish. Verified on Windows 11 with Node 26 against local bare origins and stubbed `gh`, `ssh`,
+`claude` and `openspec`.

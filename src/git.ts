@@ -163,12 +163,8 @@ export class Git {
     if (!(await this.fetch()))
       throw refusal('publish.offline', `adlc next ${ref.slice(5)}`, result.stderr);
     if ((await this.tip(`origin/${ref}`)) === sha) return true;
-    refuse(
-      /\[rejected\]|\[remote rejected\]/.test(result.stdout + result.stderr),
-      'publish.failed',
-      `adlc next ${ref.slice(5)}`,
-      result.stderr || result.stdout,
-    );
+    const rejected = /\[rejected\]|\[remote rejected\]/.test(result.stdout + result.stderr);
+    refuse(rejected, 'publish.failed', `adlc next ${ref.slice(5)}`, result.stderr || result.stdout);
     return false;
   }
   async refresh(ref: string, path: string) {
@@ -187,25 +183,14 @@ export class Git {
 export const commitMessage = (key: string, epoch: number, human = false) =>
   `adlc: ${key}\n\nAdlc-Key: ${key}\nAdlc-Epoch: ${epoch}\nAdlc-By: ${human ? 'human' : 'cli'}\n`;
 export async function repository(cwd: string, empty = false) {
-  refuse(
-    await fs
-      .stat(cwd)
-      .then((s) => s.isDirectory())
-      .catch(() => false),
-    'git.repository',
-    'git status',
+  const directory = await fs.stat(cwd).then(
+    (s) => s.isDirectory(),
+    () => false,
   );
+  refuse(directory, 'git.repository', 'git status');
+  const ask = '--show-toplevel --path-format=absolute --git-common-dir --symbolic-full-name';
   const location = await proc(
-    [
-      'git',
-      'rev-parse',
-      '--show-toplevel',
-      '--path-format=absolute',
-      '--git-common-dir',
-      '--symbolic-full-name',
-      '--verify',
-      'refs/remotes/origin/HEAD',
-    ],
+    ['git', 'rev-parse', ...ask.split(' '), '--verify', 'refs/remotes/origin/HEAD'],
     { cwd },
   );
   const [root, common, head] = location.stdout.trim().split('\n');

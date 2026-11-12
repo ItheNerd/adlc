@@ -1,19 +1,9 @@
 import { z } from 'zod';
 import { parse, parseDocument, stringify } from 'yaml';
 import { createHash } from 'node:crypto';
-import {
-  keySchema,
-  sizeSchema,
-  kindSchema,
-  ticketBody,
-  splitDoc,
-  literalGlobs,
-  isAgent,
-  ticketSkeleton,
-  refuse,
-  refusal,
-  Refusal,
-} from '../contracts.js';
+import { keySchema, sizeSchema, kindSchema, ticketBody, splitDoc } from '../contracts.js';
+import { literalGlobs, isAgent, ticketSkeleton, refuse, reason, refusal } from '../contracts.js';
+import { Refusal } from '../contracts.js';
 import { type Git, lock } from '../git.js';
 
 import type { Config } from '../config.js';
@@ -89,13 +79,12 @@ export class MarkdownTracker {
     const read = async (p: string) => {
       const key = p.slice(8, -3);
       try {
-        const ticket = decode((await this.git.show(ref, p))!),
-          why = 'Ticket key differs from path';
-        refuse(ticket.key === key, 'ticket.key', 'adlc status', why);
+        const ticket = decode((await this.git.show(ref, p))!);
+        refuse(ticket.key === key, 'ticket.key', 'adlc status');
         return [ticket];
       } catch (error) {
         const fix = `git log -p ${ref} -- ${p}`;
-        this.invalid.set(key, refusal('ticket.invalid', fix, (error as Error).message));
+        this.invalid.set(key, refusal('ticket.invalid', fix, reason(error)));
         return [];
       }
     };
@@ -132,7 +121,7 @@ export class MarkdownTracker {
       if (body !== undefined) body = ticketBody(body, !!key);
     } catch (error) {
       const again = `adlc ticket ${key ? 'edit ' + key : 'new "Ticket"'} --body -`;
-      throw refusal('ticket.body', again, (error as Error).message);
+      throw refusal('ticket.body', again, reason(error));
     }
     const expected = key ? JSON.stringify(await this.get(key)) : null;
     return this.mutate((tickets) => {
@@ -185,7 +174,7 @@ export class MarkdownTracker {
     return lock(this.git, 'tickets', async () => {
       const ref = this.config.tracker.branch;
       for (let attempt = 0; attempt < 3; attempt++) {
-        refuse(!this.git.stale, 'tracker.offline', 'adlc status', 'Origin unavailable');
+        refuse(!this.git.stale, 'tracker.offline', 'adlc status');
         const { changed, result } = apply(await this.list());
         if (!changed.length) return result;
         const sha = await this.git.commitFiles(

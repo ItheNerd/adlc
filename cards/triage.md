@@ -1,6 +1,6 @@
 Clarify and size the ticket before starting.
 
-Read the ticket, related tickets and live sessions.
+Read the ticket (`adlc ticket show <key> --json`), related tickets and live sessions.
 Invoke triage slot; dispatch explorer at the configured model/effort rung.
 Choose xs/s/m/l for the smallest useful outcome.
 Set priority P0–P3, files globs, blockers and non-empty Verification criteria.

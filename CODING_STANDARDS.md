@@ -56,6 +56,8 @@ Each rule names the finding it came from: `C*` = [M1 correctness review](docs/re
 - **O1 `next.cmd` is the command that makes progress from this state, runnable as printed with real key and quoted
   path. `adlc --help`, a command that refuses again, or a loop is a finding.**
   Why: C6, C7, C8, D5, D19 all sent agents round in circles. Good: `guardFile` → `git diff HEAD -- <path>`.
+  Exception: at a stage whose input must be produced first, NEXT is the card (`adlc next <key> --card`) and `why`
+  names the submitting `advance` (Spark M6 m12).
 - **O2 The exit code matches its DESIGN §5 class; 7 only when a retry can succeed.**
   Why: C8 (missing file was 7, should be 2) and C12 (lost CAS was 7, should be 5).
 - **O3 Human output is one line of state plus `NEXT:`; full data only under `--json`.** Why: D1, D2, N4.

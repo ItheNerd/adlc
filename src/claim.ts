@@ -11,20 +11,8 @@ import { type Config, worktreePath, command } from './config.js';
 
 import { type Git, lock } from './git.js';
 
-import {
-  identity,
-  holds,
-  loadSession,
-  now,
-  commitSession,
-  sessionPath,
-  park,
-  pushFirst,
-  readInput,
-  view,
-  type Document,
-  type Session,
-} from './session.js';
+import { identity, holds, loadSession, now, commitSession, sessionPath, park } from './session.js';
+import { pushFirst, readInput, view, type Document, type Session } from './session.js';
 import { proc } from './proc.js';
 import { agent, quote, remote } from './env.js';
 import { type Ticket, ranked, revision } from './tracker/markdown.js';
@@ -33,7 +21,7 @@ export async function sync(git: Git, key: string, stale: boolean, human = false)
   const ref = `adlc/${key}`,
     remote = await git.tip(`origin/${ref}`),
     local = await git.tip(ref);
-  refuse(remote || (stale && local), 'session.missing', `adlc start ${key}`, 'No session');
+  refuse(remote || (stale && local), 'session.missing', `adlc start ${key}`);
   if (remote && local && remote !== local) {
     if (await git.ancestor(local, remote)) {
       await git.adopt(ref, remote, local);
@@ -48,12 +36,7 @@ export async function sync(git: Git, key: string, stale: boolean, human = false)
   if (human) return doc;
   const mine = await holds(git, doc.meta.claim);
   if (mine && !local) throw refusal('session.detached', `adlc take ${key}`);
-  refuse(
-    mine,
-    'claim.held',
-    doc.meta.claim.holder ? `adlc status ${key}` : `adlc take ${key}`,
-    'Session belongs to another holder',
-  );
+  refuse(mine, 'claim.held', doc.meta.claim.holder ? `adlc status ${key}` : `adlc take ${key}`);
   return doc;
 }
 async function admit(
@@ -93,12 +76,8 @@ async function workspace(git: Git, config: Config, key: string) {
       refuse(e.code === 'ENOENT', 'start.worktree', `adlc status ${key}`, e.message);
       return [];
     });
-    refuse(
-      !entries.length,
-      'start.worktree',
-      `git diff origin/${git.branch} -- adlc.yaml`,
-      'Worktree path occupied; choose another env.root',
-    );
+    const why = 'Worktree path occupied; choose another env.root';
+    refuse(!entries.length, 'start.worktree', `git diff origin/${git.branch} -- adlc.yaml`, why);
     await mkdir(dirname(path), { recursive: true });
   }
   return {
@@ -117,31 +96,27 @@ async function start(
 ) {
   const key = ticket.key;
   return lock(git, key, async () => {
-    const preflight = C.readiness(ticket);
-    refuse(
-      !preflight.some((p) => p.includes('size')),
-      'start.unsized',
-      `adlc ticket edit ${key} --size xs`,
-    );
+    const preflight = C.readiness(ticket).join(),
+      edit = `adlc ticket edit ${key}`,
+      // `--label=` form: PowerShell drops an empty quoted argument.
+      labels = ticket.labels
+        .filter((l) => l !== 'needs-review')
+        .map((l) => `--label=${/[\s,;]/.test(l) ? `"${l}"` : l}`);
+    refuse(!preflight.includes('size'), 'start.unsized', `${edit} --size xs`);
     refuse(
       !preflight.includes('missing Verification'),
       'start.no-verification',
-      `adlc ticket edit ${key} --body -`,
+      `${edit} --body -`,
     );
     refuse(
       !preflight.includes('needs-review'),
       'start.needs-review',
-      `adlc ticket edit ${key} --label "${ticket.labels.filter((l) => l !== 'needs-review').join('" --label "')}"`,
+      `${edit} ${labels.join(' ') || '--label='}`,
     );
     for (const blocker of ticket.blocked_by)
       refuse(await tracker.done(blocker), 'start.blocked', `adlc status ${blocker}`, blocker);
     const ref = `adlc/${key}`;
-    refuse(
-      !(await git.tip(`origin/${ref}`)),
-      'start.exists',
-      `adlc take ${key}`,
-      'Session already exists',
-    );
+    refuse(!(await git.tip(`origin/${ref}`)), 'start.exists', `adlc take ${key}`);
     refuse(!allowOverlap || !C.isAgent(), 'start.overlap-human', `adlc start ${key}`);
     const { path, attach } = await workspace(git, config, key);
     await admit(git, config, tracker, ticket, [], allowOverlap, 'adlc status');
@@ -227,22 +202,14 @@ async function handoff(git: Git, doc: Document, message: string) {
   );
   refuse(!cwd || (await git.clean(cwd)), 'handoff.dirty', 'git commit');
   refuse(!C.terminal(doc.meta), 'session.terminal', 'adlc status --ready');
-  return pushFirst(
-    git,
-    key,
-    (d) => {
-      refuse(
-        d.meta.claim.holder === doc.meta.claim.holder &&
-          d.meta.claim.epoch === doc.meta.claim.epoch,
-        'claim.lost',
-        `adlc status ${key}`,
-        'Claim changed',
-      );
-      d.body = C.putSection(d.body, 'Handoff', message);
-      d.meta.claim.holder = null;
-    },
-    false,
-  );
+  const { holder, epoch } = doc.meta.claim;
+  const release = (d: Document) => {
+    const same = d.meta.claim.holder === holder && d.meta.claim.epoch === epoch;
+    refuse(same, 'claim.lost', `adlc status ${key}`);
+    d.body = C.putSection(d.body, 'Handoff', message);
+    d.meta.claim.holder = null;
+  };
+  return pushFirst(git, key, release, false);
 }
 
 function attached(data: { worktree: string; key: string }, config: Config) {

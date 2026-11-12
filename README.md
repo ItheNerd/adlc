@@ -23,7 +23,10 @@ Contents: [Quickstart](#quickstart) · [Adoption order](#adoption-order) ·
 ## Quickstart
 
 Needs Node 24.11+ or 26, Git 2.40+, and `bash` on PATH (Git Bash on Windows; the hooks run in it).
-Landing a change also needs the GitHub CLI `gh`, signed in. Commands below are for a POSIX shell.
+Landing a change also needs a GitHub origin and the GitHub CLI `gh`, signed in. The default roles
+name Claude models (`haiku`, `sonnet`, `opus` in `adlc.yaml`); change them to what you can use.
+Each CLI step takes about 2–4 s. Commands below are for a POSIX shell: on Windows run them in Git
+Bash, not PowerShell (the heredocs are POSIX).
 
 ### 1. Install
 
@@ -58,8 +61,9 @@ git add -A && git commit -m "Configure ADLC" && git push -u origin HEAD && adlc 
 
 The first `init` drafts `adlc.yaml` (checks from the `lint`, `test`, `typecheck`, `build` and `e2e`
 scripts in `package.json`, a `secrets` check if `gitleaks` is installed, guides for design skills
-it finds), the skill, the agent files, hooks, the `AGENTS.md` block, a git pre-commit fallback and
-the CI workflow. The second line is the NEXT it prints: gates read the config from the default
+installed in this repository's `.claude/skills` or `.agents/skills`), the skill, the agent files,
+hooks, the `AGENTS.md` block, a git pre-commit fallback and the CI workflow, and prints what it
+wrote (`wrote:`, `guides:`, `pre-commit:`). The second line is the NEXT it prints: gates read the config from the default
 branch, so it must be published. Then `init` runs `adlc doctor`, the readiness audit. Each row
 has an area, a state (`ok`, `warning`, `gap`, `unknown`) and its fix; the table at the end gives
 each area's worst state and whether `adlc doctor --fix` repairs it (`auto`) or you do (`manual`).
@@ -93,6 +97,7 @@ agent follows `adlc next`; you are needed at the human stops, which exit 4:
 | ------------------------ | ------------------------------------------------------- |
 | Brief approval (always)  | `adlc approve t-1`, or `adlc approve t-1 --no -m "why"` |
 | A question (`adlc wait`) | `adlc approve t-1 -m "answer"`                          |
+| `needs-review` (triage)  | `adlc ticket edit t-1 --label=` (keeps no other label)  |
 | Merge (default policy)   | `adlc approve t-1` once CI is green on the pull request |
 
 `adlc status --human` lists everything waiting on you. `adlc status` and `next` read cached refs without fetching or publishing. `adlc status --sync` refreshes explicitly; Structured JSON data includes `sync_age_ms`, and older snapshots get one short age line. Writes sync first. `adlc ticket list` and `adlc ticket show t-1` are read aliases.
@@ -103,8 +108,8 @@ agent follows `adlc next`; you are needed at the human stops, which exit 4:
 The demo repository this assumes: `package.json` with `{ "scripts": { "test": "node --test" } }`,
 `src/greeting.mjs` exporting `greeting = "hi"`, and a test importing it. With Claude Code
 installed, `init` drafts `roles.reviewer.attest: hook`, which only the reviewer subagent can
-satisfy; to review by hand set it to `self` before the "Configure ADLC" commit:
-`sed -i.bak 's/attest: hook/attest: self/' adlc.yaml && rm adlc.yaml.bak`.
+satisfy; step 2 already set it to `self` before the "Configure ADLC" commit. If you skipped that,
+run the same `sed`, then `git commit -am "Self attestation" && git push`.
 
 ```sh
 cd ../app.wt/t-1                       # the worktree `adlc start t-1` printed
@@ -171,9 +176,12 @@ cd "$(git rev-parse --path-format=absolute --git-common-dir)/.."
 adlc env down t-1 --rm                 # remove the worktree after landing
 ```
 
-`land` refuses unless the default branch requires status checks. Without GitHub, a session
-stops here (exit 7, `NEXT: gh auth status`); an [evidence ticket](#recipes) lands with no pull
-request.
+`land` refuses unless the default branch requires status checks. Without GitHub (a local or
+other-host origin) `land` exits 3 with `gh.not-hosted` and `NEXT: git push origin HEAD:main`: a
+human may push the verified branch to the default branch, which marks the ticket done; repairs
+(`adlc regress`) keep working. With a GitHub origin but `gh` signed out, `land` exits 7 (`gh.failed`):
+run `gh auth login`, then its NEXT. An [evidence ticket](#recipes) lands with
+no pull request.
 
 ## Adoption order
 
@@ -196,25 +204,25 @@ the `adlc-config` label. Unknown keys are refused, except `x-*`. Paths are repos
 globs with at least one literal segment. Commands are argv arrays, never shell strings;
 `{key}`, `{repo}` and `{base}` are filled in.
 
-| Section               | Sets                                                                                                                                      | Notes                                                                                                                       |
-| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| `version`, `requires` | Schema major; the exact `adlc` version every command and hook requires                                                                    | A mismatch exits 7 with the install command; upgrade by editing and publishing `requires` before using the new CLI          |
-| `tracker`             | `{ kind: markdown, branch: adlc/tickets }` or `{ kind: github, repo: owner/name }`                                                        | Pick once per repository                                                                                                    |
-| `slots`               | The skill for each judgement step: `intake`, `triage`, `office-hours`, `gather`, `grill`, `plan`, `build`, `debug`, `review`, `verify-ui` | Missing slots default to `builtin`, which uses the stage card as the method                                                 |
-| `intake.sources`      | Hints printed on the intake card                                                                                                          | Never executed                                                                                                              |
-| `plan`                | `tasks`: where the plan slot writes tasks; `validate`: argv that must exit 0 at the plan gate                                             | `[]` for none                                                                                                               |
-| `roles`               | `explorer`, `builder`, `reviewer`: `models` (allowlist, first is rung 0), `effort`, `escalate`; reviewer `attest: hook\|self`             | Builder and reviewer models must differ                                                                                     |
-| `human`               | Human gates ⊆ `plan`, `verify`, `merge`                                                                                                   | Default `[merge]`; Brief approval is always on                                                                              |
-| `risk`                | Tags `{ paths, human }`                                                                                                                   | Touching a tag adds its human gates; two tickets on one tag never run together                                              |
-| `protect`             | `paths` agents may not edit; `main_checkout: true` denies edits outside a session worktree; `commands` denies shell commands              | `commands` entries are substrings or `*` globs, e.g. `'migrate deploy'`; a guard against accidents, not a security boundary |
-| `review.axes`         | The axes a new finding must name                                                                                                          | Default `spec, standards, architecture, simplicity, security`                                                               |
-| `guides`              | Optional guidance per step ([below](#add-a-guide))                                                                                        | At most 16                                                                                                                  |
-| `rounds.cap`          | Repair and cold-read rounds before a `stuck` human stop                                                                                   |                                                                                                                             |
-| `concurrency`         | `max_live_sessions`; `gate`: argv run once per `start`, non-zero queues                                                                   |                                                                                                                             |
-| `env`                 | `root` for worktrees (outside the repository), `include`, `disposable`, `hooks: { create, ready, stop }`                                  | `adlc env up <key>` allocates ports and writes `.adlc.env`                                                                  |
-| `machines`            | Named machines: `labels`, `ssh`, `path`, `agent` argv                                                                                     | For `adlc handoff --to` and `start --spawn`                                                                                 |
-| `verify`              | `checks` (the only commands `adlc proof` runs), `profiles`, `rules` by path, `fallback`, `on_edit`                                        | A check may need `env: ready` or `machines: [label]`                                                                        |
-| `land`                | `method`: squash, merge or rebase; `ci`: `required` or a list of check names; `archive` argv                                              |                                                                                                                             |
+| Section               | Sets                                                                                                                                      | Notes                                                                                                                                                               |
+| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `version`, `requires` | Schema major; the exact `adlc` version every command and hook requires                                                                    | A mismatch exits 7 with the install command; upgrade by editing and publishing `requires` before using the new CLI                                                  |
+| `tracker`             | `{ kind: markdown, branch: adlc/tickets }` or `{ kind: github, repo: owner/name }`                                                        | Pick once per repository                                                                                                                                            |
+| `slots`               | The skill for each judgement step: `intake`, `triage`, `office-hours`, `gather`, `grill`, `plan`, `build`, `debug`, `review`, `verify-ui` | Missing slots default to `builtin`, which uses the stage card as the method                                                                                         |
+| `intake.sources`      | Hints printed on the intake card                                                                                                          | Never executed                                                                                                                                                      |
+| `plan`                | `tasks`: where the plan slot writes tasks; `validate`: argv that must exit 0 at the plan gate                                             | `[]` for none                                                                                                                                                       |
+| `roles`               | `explorer`, `builder`, `reviewer`: `models` (allowlist, first is rung 0), `effort`, `escalate`; reviewer `attest: hook\|self`             | Builder and reviewer models must differ                                                                                                                             |
+| `human`               | Human gates ⊆ `plan`, `verify`, `merge`                                                                                                   | Default `[merge]`; Brief approval is always on                                                                                                                      |
+| `risk`                | Tags `{ paths, human }`                                                                                                                   | Touching a tag adds its human gates; two tickets on one tag never run together                                                                                      |
+| `protect`             | `paths` agents may not edit; `main_checkout: true` denies edits outside a session worktree; `commands` denies shell commands              | `commands` entries are substrings or `*` globs, e.g. `'migrate deploy'`; a guard against accidents, not a security boundary                                         |
+| `review.axes`         | The axes a new finding must name                                                                                                          | Default `spec, standards, architecture, simplicity, security`                                                                                                       |
+| `guides`              | Optional guidance per step ([below](#add-a-guide))                                                                                        | At most 16                                                                                                                                                          |
+| `rounds.cap`          | Repair and cold-read rounds before a `stuck` human stop                                                                                   |                                                                                                                                                                     |
+| `concurrency`         | `max_live_sessions`; `gate`: argv run once per `start`, non-zero queues                                                                   |                                                                                                                                                                     |
+| `env`                 | `root` for worktrees (outside the repository), `include`, `disposable`, `hooks: { create, ready, stop }`                                  | `adlc env up <key>` reserves a port block, runs `create` then `ready`, and records a readiness receipt in `.adlc.env`; a check with `env: ready` needs that receipt |
+| `machines`            | Named machines: `labels`, `ssh`, `path`, `agent` argv                                                                                     | For `adlc handoff --to` and `start --spawn`                                                                                                                         |
+| `verify`              | `checks` (the only commands `adlc proof` runs), `profiles`, `rules` by path, `fallback`, `on_edit`                                        | A check may need `env: ready` or `machines: [label]`                                                                                                                |
+| `land`                | `method`: squash, merge or rebase; `ci`: `required` or a list of check names; `archive` argv                                              |                                                                                                                                                                     |
 
 The full annotated example is in [DESIGN.md §6](docs/design/DESIGN.md).
 
@@ -265,8 +273,11 @@ guides:
 - `skill`: the agent is told to invoke it with the `use` text. `file`: its text is printed, read
   from the default branch, at most 16 KiB.
 - `adlc init` proposes the four UI guides in [templates/guides.yaml](templates/guides.yaml) when
-  `impeccable` or `emil-design-eng` is installed. It never edits an existing config: copy entries
-  from that file.
+  `impeccable` or `emil-design-eng` is installed in this repository (a skill only in your home
+  folder is not a teammate's). It never edits an existing config: copy entries from that file.
+- A guide's skill missing on a machine is a doctor `warning` with the install path, never a gap.
+- When no guide matches the step, the list is one line (`guides: none match this step …`); the
+  full list stays in `--json`.
 
 What an agent sees on a `ui` ticket at build:
 
@@ -298,7 +309,8 @@ The contract is the `Tracker` type in `src/tracker/index.ts`: `list`, `invalid`,
 
 ## Commands and exit codes
 
-`adlc --help` lists every command with its arguments. Add `--json` for one envelope: `{ ok, code, data, next: { cmd, why }, problems: [{ id, msg, fix }] }`.
+`adlc --help` lists every command with its arguments; `adlc <command> --help` prints that
+command's flags, exit codes and an example. Add `--json` for one envelope: `{ ok, code, data, next: { cmd, why }, problems: [{ id, msg, fix }] }`.
 
 | Exit | Meaning                             | Do                                                     |
 | ---- | ----------------------------------- | ------------------------------------------------------ |
@@ -337,7 +349,7 @@ path or a guide. A `factory-repair` share above 25% is the signal to simplify.
 
 **Verify-to-CI latency.** A script, not core:
 
-1. `adlc status --metrics --json > facts.json`
+1. `adlc status --metrics --json > facts.json` (the facts are under `.data.facts`)
 2. Per fact with `done` and `pr`: `gh pr checks <pr> --json name,startedAt,completedAt`
 3. Latency = earliest `startedAt` − `gates.verify.at` (includes land and push time, not only
    queue wait); run time = latest `completedAt` − earliest `startedAt`. Skip empty or running
@@ -410,6 +422,8 @@ The full list with what still catches each case is [DESIGN.md §15](docs/design/
 - **A screenshot proves a step was captured**, not that it shows what the criterion says.
 - **GitHub only for landing changes.** Classic branch protection binds a required check to a
   name, not a workflow file; use a ruleset "require workflows to pass" where that matters.
+- **Port reservations are per OS user** (a temp directory), so two users on one machine can still
+  be handed the same block; a block is released by `env down --rm` or when its worktree is gone.
 - **Remote machines must be POSIX and preprovisioned.** Long Windows paths can still fail in
   child tools: keep `env.root` short.
 

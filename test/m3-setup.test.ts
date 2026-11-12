@@ -43,6 +43,12 @@ test.concurrent('precommit.skipped-when-existing', async () => {
   const { a, r } = await setup(custom);
   expect(r.json.data.precommit).toBe('skipped: existing hook');
   expect(await readFile(join(a.cwd, '.git/hooks/pre-commit'), 'utf8')).toBe(custom);
+  // F5: a skipped fallback is a warning that says how to chain it, never a silent `ok`.
+  const rows = (await a.run(['doctor'])).json.data.rows as { detail: string; state: string }[];
+  expect(rows.find((row) => row.detail === 'skipped: existing hook')).toMatchObject({
+    state: 'warning',
+    fix: 'Call adlc hook pre-commit from your own pre-commit hook; rerun adlc doctor',
+  });
   await a.git(['config', 'core.hooksPath', 'custom-hooks']);
   const result = await a.run(['init', '--yes']);
   expect(result.code).toBe(0);

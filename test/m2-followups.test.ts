@@ -36,7 +36,8 @@ test.concurrent('ticket.labels-stay-literal-and-review-next-preserves-them', asy
   expect(parse(raw.split('---')[1]!).labels).toEqual(['needs-review', 'release,ready', 'api']);
   const refused = await a.run(['start', 't-1']);
   expect(refused.json.problems[0].id).toBe('start.needs-review');
-  expect(refused.json.next.cmd).toBe('adlc ticket edit t-1 --label "release,ready" --label "api"');
+  // X5: `--label=` form, quoted only where a shell would split the value.
+  expect(refused.json.next.cmd).toBe('adlc ticket edit t-1 --label="release,ready" --label=api');
   expect(
     (await a.run(['ticket', 'edit', 't-1', '--label', 'release,ready', '--label', 'api'])).code,
   ).toBe(0);

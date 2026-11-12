@@ -5,11 +5,12 @@ description: Drive an ADLC ticket or resume an ADLC session through its gated de
 
 Run `adlc next --json`. Choose a ready ticket if outside a session.
 Outside a worktree you are the orchestrator: `adlc next --card --role orchestrator`; never edit product code, dispatch.
-Run `adlc next <key> --card --json` in its worktree.
+Run `adlc next <key> --card --json` (triage: the main checkout; later: its worktree).
+`adlc ticket show <key> --json` reads the ticket body.
 Keep one chat per session. Read the card and its context paths.
 At each new stage or role rerun `adlc next <key> --card`; load each `>` guide with `adlc next <key> --guide <name>` before acting, and any other guide the work needs.
-Dispatch the packet's role, model, effort and slot in the agent host.
-Use `builtin` instructions when the slot has no external skill.
+Dispatch an `adlc-<role>` agent with the packet's model, effort and slot.
+A `builtin` slot means the card is the method.
 Submit the card's YAML contract through `adlc advance <key> --input <file|->`.
 Keep input files outside the worktree so proof runs on a clean tree.
 Run only configured named checks through `adlc proof <key> [check…]`.

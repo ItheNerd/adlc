@@ -33,7 +33,7 @@ test.concurrent('review.axis-required-new: a new finding without an axis is refu
   expect(refused.problems[0]).toEqual({
     id: 'review.axis',
     msg: `A new finding needs axis, one of: ${axes}`,
-    fix: `axis: ${axes.replaceAll(', ', ' | ')}`,
+    fix: expect.stringContaining('findings: [{sev: major, axis: spec, title:'), // n4: a pastable line
   });
   expect(refused.next.cmd).toBe('adlc review t-1 --stage code --input -');
   expect(refused.data.findings).toEqual([]);
@@ -112,7 +112,10 @@ test.concurrent('review.axis-removed-open-finding: a finding whose axis left the
   const fresh = await review(r, at, {
     findings: [{ id: 'R3', ...finding() }, finding({ axis: 'architecture' })],
   });
-  expect(fresh.problems[0]).toMatchObject({ id: 'review.axis', fix: 'axis: spec' });
+  expect(fresh.problems[0]).toMatchObject({
+    id: 'review.axis',
+    fix: expect.stringContaining('axis: spec,'),
+  });
 });
 
 test.concurrent('doctor.parallel-areas-from-risk: the audit reports what the risk tags sequence, or warns that nothing is declared', async () => {
@@ -160,7 +163,16 @@ test.concurrent('doctor.parallel-areas-from-risk: the audit reports what the ris
 test.concurrent('config.protect-commands-shape: doctor refuses an entry that can never match or that blocks the loop', async () => {
   const w = await world({
       config: (c) => {
-        c.protect.commands = ['migrate deploy', 'adlc', "it's", 'git * origin'];
+        c.protect.commands = [
+          'migrate deploy',
+          'adlc',
+          "it's",
+          'git * origin',
+          'adlc review',
+          'adlc land',
+          'git  push',
+          './x',
+        ];
       },
     }),
     a = w.machines[0]!;
@@ -173,7 +185,7 @@ test.concurrent('config.protect-commands-shape: doctor refuses an entry that can
       area: 'hooks',
       state: 'gap',
       detail:
-        "protect.commands entries never match (quote or backslash) or block the loop: adlc, it's, git * origin",
+        "protect.commands entries never match (quote, backslash, extra space or ./ path) or block the loop: adlc, it's, git * origin, adlc review, adlc land, git  push, ./x",
       fix: 'Edit protect.commands in adlc.yaml; commit and publish',
     },
   ]);

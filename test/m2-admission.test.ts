@@ -50,7 +50,7 @@ test.concurrent('cap.max-live-sessions', async () => {
   await refused(a, key, 'start.cap');
   expect((await a.run(['status', '--ready'])).json.data.rows).toEqual([]);
   expect((await a.run(['status', key])).json.data.rows[0].warnings).toContain(
-    `${key}: live session cap reached`,
+    'live session cap reached', // n5: the row names its key once
   );
   // The override bypasses admission, never capacity.
   await refused(a, key, 'start.cap', ['--allow-overlap']);
@@ -169,7 +169,7 @@ test.concurrent('admission.files-overlap-refused: planned scope replaces ticket 
   expect(await r.git(['ls-remote', '--heads', 'origin', `adlc/${key}`])).toBe('');
   expect(await r.git(['branch', '--list', `adlc/${key}`])).toBe('');
   expect((await r.run(['status', key])).data.rows[0].warnings).toContain(
-    `${key}: admission conflicts with t-1`,
+    'admission conflicts with t-1',
   );
   expect((await r.run(['status', '--ready'])).data.rows).toEqual([]);
   await begin(await add('src/a/**'));

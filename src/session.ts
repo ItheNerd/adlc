@@ -140,7 +140,7 @@ export async function loadSession(git: Git, key: string, ref = `adlc/${key}`) {
     throw refusal(
       'session.invalid',
       `git log -p adlc/${key} -- ${sessionPath(key)}`,
-      (error as Error).message,
+      C.reason(error),
     );
   }
   return { ...doc, tip: tip! };
@@ -162,29 +162,25 @@ export async function writeSession(
   return lock(git, s.key, async () => {
     const tip = await git.tip(ref);
     // Exit 5 here, not the catalogue's 3: the ref vanished under a holder, which is a conflict.
-    if (!tip) throw refusal('session.missing', `adlc status ${s.key}`, 'Missing session ref', 5);
-    const moved = 'Session changed during command';
-    refuse(!doc.tip || doc.tip === tip, 'session.moved', `adlc next ${s.key}`, moved);
+    if (!tip) throw refusal('session.missing', `adlc status ${s.key}`, '', 5);
+    refuse(!doc.tip || doc.tip === tip, 'session.moved', `adlc next ${s.key}`);
     const previous = await loadSession(git, s.key, tip);
     refuse(!C.terminal(previous.meta), 'session.terminal', 'adlc status --ready');
     doc.body = C.putSection(doc.body, 'Answers', C.section(previous.body, 'Answers'));
     await git.guardFile(ref, path);
     const held = await holds(git, previous.meta.claim, s.claim.epoch);
-    refuse(held, 'claim.lost', `adlc status ${s.key}`, 'Claim held elsewhere');
+    refuse(held, 'claim.lost', `adlc status ${s.key}`);
     const blobs: Record<string, string> = {};
     for (const path of evidence) {
       const file = resolve(git.root, path);
       const bytes = await readFile(file).catch(() => Buffer.alloc(0));
       const signature = bytes.subarray(0, 12).toString('hex');
-      refuse(
-        (await realpath(file).catch(() => '')) === file &&
-          (await stat(file).catch(() => null))?.isFile() &&
-          bytes.length >= 24 &&
-          (/^89504e470d0a1a0a|^ffd8ff|^474946383[79]61/.test(signature) ||
-            (signature.startsWith('52494646') && signature.slice(16) === '57454250')),
-        'review.evidence',
-        `adlc next ${s.key} --card`,
-      );
+      const image =
+        /^89504e470d0a1a0a|^ffd8ff|^474946383[79]61/.test(signature) ||
+        (signature.startsWith('52494646') && signature.slice(16) === '57454250');
+      const regular = (await stat(file).catch(() => null))?.isFile() && bytes.length >= 24;
+      const real = (await realpath(file).catch(() => '')) === file;
+      refuse(real && regular && image, 'review.evidence', `adlc next ${s.key} --card`);
       blobs[path] = await git.exec(['hash-object', '-w', '--', path]);
     }
     const parent = evidence.length
@@ -196,19 +192,14 @@ export async function writeSession(
       { [path]: serialize(s, doc.body) },
       s.key,
       s.claim.epoch,
-      false,
     );
     await git.update(ref, sha, tip);
     await git.refresh(ref, path);
     for (const file of evidence) await git.refresh(ref, file);
     doc.tip = sha;
     if (!git.stale && !(await git.accepted(sha, ref))) await park(git, doc);
-    refuse(
-      !git.stale || allowOffline,
-      'publish.offline',
-      `adlc next ${s.key}`,
-      'Committed locally; publish when online',
-    );
+    const local = 'Committed locally; publish when online';
+    refuse(!git.stale || allowOffline, 'publish.offline', `adlc next ${s.key}`, local);
     return sha;
   });
 }
@@ -228,7 +219,7 @@ export async function pushFirst(
     const ref = `adlc/${key}`,
       cmd = `adlc status ${key}`;
     for (let attempt = 0; attempt < (human ? 3 : 1); attempt++) {
-      refuse(!git.stale, 'publish.offline', cmd, 'Origin unavailable');
+      refuse(!git.stale, 'publish.offline', cmd);
       const doc = await loadSession(git, key, `origin/${ref}`);
       await git.guardFile(ref, sessionPath(key));
       await change(doc);
@@ -256,13 +247,9 @@ export async function pushFirst(
         doc.tip = sha;
         return doc;
       }
-      if (!human)
-        refuse(
-          await holds(git, (await loadSession(git, key, `origin/${ref}`)).meta.claim),
-          'claim.lost',
-          cmd,
-          'Claim changed',
-        );
+      if (human) continue;
+      const theirs = (await loadSession(git, key, `origin/${ref}`)).meta.claim;
+      refuse(await holds(git, theirs), 'claim.lost', cmd);
     }
     throw refusal('publish.conflict', cmd);
   });
@@ -280,7 +267,7 @@ export function badInput(stage: string, key: string, error: unknown) {
   return refusal(
     `${stage}.input` as ProblemId,
     `adlc ${command} ${key} --input -`,
-    (error as Error).message,
+    C.reason(error),
     fix,
   );
 }

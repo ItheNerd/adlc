@@ -96,7 +96,7 @@ export const commands: Command<Git, Config>[] = [
       const one = rest.length === 1 || (arg === 'new' && !rest.length && v.title),
         choose = arg === 'new' || arg === 'edit';
 
-      refuse(!stale, 'tracker.offline', 'adlc status', 'Cannot fetch tracker');
+      refuse(!stale, 'tracker.offline', 'adlc status');
 
       refuse(choose, 'ticket.command', 'adlc status');
 

@@ -65,7 +65,7 @@ async function status(git: Git, config: Config, filter: Filter) {
       ...((!doc || !doc.meta.claim.holder) && live.length >= config.concurrency.max_live_sessions
         ? ['live session cap reached']
         : []),
-    ].map((msg) => `${t.key}: ${msg}`);
+    ];
     const unready =
       warnings.length ||
       done ||
@@ -153,7 +153,7 @@ async function triage(config: Config, ticket: Ticket) {
     `size: ${ticket.size ?? 'unsized'}`,
     `slot: ${config.slots.triage}`,
     `role: explorer; rung: 0; model: ${explorer.models[0]}; effort: ${explorer.effort}`,
-    `ticket: ${config.tracker.branch}:tickets/${ticket.key}.md`,
+    `ticket: adlc ticket show ${ticket.key} --json`,
   ];
   return `${await cardText('triage')}\n${packet.join('\n')}`;
 }
@@ -183,7 +183,9 @@ async function card(git: Git, config: Config, doc: Document, ticket: Ticket, rol
       .map((f) => f.id)
       .join(', ')}`,
     `answers: .adlc/sessions/${s.key}.md#answers`,
-    ...(role === 'reviewer' || reviews(s.stage) ? [`axes: ${config.review.axes.join(', ')}`] : []),
+    ...((role === 'reviewer' || s.stage === 'verify') && s.stage !== 'land'
+      ? [`axes: ${config.review.axes.join(', ')}`]
+      : []),
   ];
   return `${await cardText(s.stage)}\n${packet.join('\n')}`;
 }
@@ -200,10 +202,9 @@ async function guide(git: Git, config: Config, key: string, name: string) {
     : await guideFile(git, g.file!);
   return { data: `guide ${name}: ${g.summary}\n${body}`, next: { cmd, why: 'Return to the card' } };
 }
-function tally(counts: Map<string, number>, text: string) {
-  counts.set(text, (counts.get(text) ?? 0) + 1);
-}
-const frequencies = (counts: Map<string, number>) => [...counts].sort((a, b) => b[1] - a[1]);
+type Counts = Map<string, number>;
+const tally = (counts: Counts, text: string) => counts.set(text, (counts.get(text) ?? 0) + 1);
+const frequencies = (counts: Counts) => [...counts].sort((a, b) => b[1] - a[1]);
 function fact(config: Config, t: Ticket, { meta: s, body }: Document, done: boolean, pr: unknown) {
   const regressions = C.section(body, 'Plan').matchAll(/^Regression \((\w+)\): (.+)$/gm);
   return {
@@ -229,37 +230,31 @@ async function metrics(git: Git, config: Config) {
   const tracker = createTracker(git, config),
     facts: (Fact | { key: string; invalid: true })[] = [],
     prs = new Map((await sessionPrs(git).catch(() => [])).map((p) => [p.headRefName, p.number]));
+  // One listing: a merged session's branch may be deleted, its final file is on the default branch.
+  const merged = new Set(await git.files(`origin/${git.branch}`, '.adlc/sessions/'));
   for (const t of await tracker.list()) {
-    // A merged session's branch may be deleted: its final file is on the default branch.
     const branch = `origin/adlc/${t.key}`,
       ref = (await git.tip(branch)) ? branch : `origin/${git.branch}`;
-    if ((await git.show(ref, sessionPath(t.key))) === null) continue;
+    if (ref !== branch && !merged.has(sessionPath(t.key))) continue;
     try {
-      const pr = prs.get(`adlc/${t.key}`) ?? null;
-      facts.push(
-        fact(config, t, await loadSession(git, t.key, ref), await tracker.done(t.key), pr),
-      );
+      const pr = prs.get(`adlc/${t.key}`) ?? null,
+        doc = await loadSession(git, t.key, ref);
+      facts.push(fact(config, t, doc, await tracker.done(t.key), pr));
     } catch (error) {
       if (!(error instanceof Refusal) || error.id !== 'session.invalid') throw error;
       facts.push({ key: t.key, invalid: true });
     }
   }
-  const stamps = new Map<string, number>(),
-    landed = new Map<string, number>(),
-    reasons = new Map<string, number>(),
-    titles = new Map<string, number>();
+  const [stamps, landed, reasons, titles] = [1, 2, 3, 4].map((): Counts => new Map());
   const totals = { sessions: 0, done: 0, repair: 0, touches: 0 };
-  let max = 0,
-    key = '';
+  let [max, key] = [0, ''];
   for (const f of facts) {
     if ('invalid' in f) continue;
     totals.sessions++;
     totals.repair += Number(f.labels.includes('factory-repair'));
-    for (const [stage, g] of Object.entries(f.gates)) {
-      const stamp = `${stage} ${g.skill}`;
-      tally(stamps, stamp);
-      if (f.done) tally(landed, stamp);
-    }
+    for (const [stage, g] of Object.entries(f.gates))
+      for (const counts of f.done ? [stamps!, landed!] : [stamps!])
+        tally(counts, `${stage} ${g.skill}`);
     if (!f.done) continue;
     totals.done++;
     const n = f.answers + f.human_gates + Number(f.merge_policy_human);
@@ -267,7 +262,8 @@ async function metrics(git: Git, config: Config) {
     if (!key || n > max || (n === max && Number(f.key.slice(2)) < Number(key.slice(2))))
       [max, key] = [n, f.key];
     for (const r of f.regress) tally(reasons, r.reason);
-    for (const x of f.findings) tally(titles, `[${x.axis}] ${x.title}`);
+    for (const x of f.findings)
+      if (x.status !== 'withdrawn') tally(titles, `[${x.axis}] ${x.title}`);
   }
   const topReasons = frequencies(reasons).slice(0, 5),
     topTitles = frequencies(titles).slice(0, 5),
@@ -331,6 +327,13 @@ export function commands(): Command<Git, Config, Document>[] {
           work = stage === 'plan' || stage === 'build' ? 'builder' : 'explorer',
           own = !stage ? 'orchestrator' : reviews(stage) ? 'reviewer' : work,
           role = ticket && !stage ? 'triage' : (flag ?? own);
+        const why = '--role needs --card and a role of this context (triage before start)';
+        refuse(
+          !flag || (v.card && flag === role),
+          'role.unknown',
+          `adlc next ${key} --card`.replace('  ', ' '),
+          why,
+        );
         const ui =
           doc && (C.uiTicket(ticket!) || /^\s*AC\d+\W.*\[ui\]/m.test(C.section(doc.body, 'Brief')));
         const list = C.guideList(config.guides, {

@@ -27,7 +27,12 @@ const check = z.strictObject({
 const relative = z
   .string()
   .regex(/^(?![/\\]|[A-Za-z]:)(?!.*(\.\.|\\)).+$/, 'Repository-relative path');
-const line = z.string().regex(/^\P{Cc}{1,80}$/u, 'One line of 1 to 80 characters');
+const line = z.string().regex(/^[^\p{Cc}\p{Cf}]{1,80}$/u, 'One line of 1 to 80 characters');
+const protectedCommand = z
+  .string()
+  .min(2)
+  .max(200)
+  .regex(/[^*\s]/);
 const unique = (values: unknown[]) => new Set(values).size === values.length;
 const some = <T extends z.ZodType>(item: T) =>
   z.optional(z.array(item).min(1).refine(unique, 'Duplicate value'));
@@ -83,7 +88,7 @@ const configObject = z.strictObject({
   protect: z.strictObject({
     paths: strings,
     main_checkout: z.boolean(),
-    commands: z.array(z.string().min(2).max(200).regex(/[^*]/)).max(32).default([]),
+    commands: z.array(protectedCommand).max(32).default([]),
   }),
   plan: z.strictObject({ tasks: relative, validate: argv }),
   review: z

@@ -11,8 +11,8 @@ const lines = (paths: string[]) =>
     0,
   );
 // R58 and ADR 0018: v1 hard cap supersedes the temporary integration ceilings.
-test('budget.src: at most 5,200 non-blank runtime source lines (R58, ADR 0018)', () => {
-  expect(lines(globSync('src/**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}'))).toBeLessThanOrEqual(5_200);
+test('budget.src: at most 5,100 non-blank runtime source lines (R58, ADR 0018, ADR 0023)', () => {
+  expect(lines(globSync('src/**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}'))).toBeLessThanOrEqual(5_100);
 });
 test('budget.prose: at most 900 non-blank shipped agent prose lines', () => {
   const paths = [
@@ -24,27 +24,27 @@ test('budget.prose: at most 900 non-blank shipped agent prose lines', () => {
   ].filter(existsSync);
   expect(lines(paths)).toBeLessThanOrEqual(900);
 });
-// R58 / ADR 0022: every built module is measured and rounded up to the next ten; ADR 0021
+// R58 / ADR 0022 / ADR 0023: every built module is measured and rounded up to the next ten; ADR 0021
 // raises config, contracts, host, setup, stages and status for guides, round 5 and M6.
 const overrides: Record<string, number> = {
-  'claim.ts': 320,
-  'cli.ts': 180,
-  'config.ts': 190,
-  'contracts.ts': 390,
-  'env.ts': 290,
-  'git.ts': 330,
+  'claim.ts': 290,
+  'cli.ts': 200,
+  'config.ts': 200,
+  'contracts.ts': 410,
+  'env.ts': 310,
+  'git.ts': 320,
   'host.ts': 310,
-  'land.ts': 350,
+  'land.ts': 330,
   'proc.ts': 120,
   'proof.ts': 210,
-  'review.ts': 230,
-  'session.ts': 320,
-  'setup.ts': 530,
-  'stages.ts': 560,
-  'status.ts': 370,
+  'review.ts': 220,
+  'session.ts': 310,
+  'setup.ts': 510,
+  'stages.ts': 520,
+  'status.ts': 380,
   'tracker/github.ts': 230,
   'tracker/index.ts': 90,
-  'tracker/markdown.ts': 240,
+  'tracker/markdown.ts': 230,
 };
 const caps = readFileSync('docs/design/DESIGN.md', 'utf8')
   .split(/\r?\n/)

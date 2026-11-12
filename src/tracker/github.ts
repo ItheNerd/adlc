@@ -1,4 +1,4 @@
-import { type ProblemId, ticketBody, refuse, refusal } from '../contracts.js';
+import { type ProblemId, ticketBody, reason, refuse, refusal } from '../contracts.js';
 import { z } from 'zod';
 
 import type { Git } from '../git.js';
@@ -15,6 +15,7 @@ export async function gh(git: Git, args: string[], input?: string) {
   }
 }
 const refusals: [RegExp, ProblemId, string?][] = [
+  [/none of the git remotes|known GitHub host/i, 'gh.not-hosted'],
   [/Head branch was modified/i, 'gh.head-moved'],
   [/policy prohibits|not mergeable|is not allowed/i, 'gh.refused', 'adlc status --human'],
   [/gh auth login|HTTP 401/i, 'gh.failed', 'gh auth status'],
@@ -43,8 +44,11 @@ const text = z.string(),
     isCrossRepository: z.boolean(),
   };
 export async function openPrs(git: Git, key: string, retry?: string) {
-  const list = ['pr', 'list', '--head', `adlc/${key}`, '--state', 'open', '--json'];
-  return reply(await gh(git, [...list, Object.keys(pull).join()]), z.array(z.object(pull)), retry);
+  const list = ['pr', 'list', '--head', `adlc/${key}`, '--state', 'open', '--json'],
+    r = await gh(git, [...list, Object.keys(pull).join()]);
+  // An origin GitHub does not host can have no pull request: nothing is frozen.
+  if (r.code && refusals[0]![0].test(r.stderr)) return [];
+  return reply(r, z.array(z.object(pull)), retry);
 }
 export async function openPr(git: Git, key: string, retry?: string) {
   const prs = await openPrs(git, key, retry),
@@ -190,7 +194,7 @@ export class GithubTracker extends MarkdownTracker {
         return [ticketOf(issue)];
       } catch (error) {
         const fix = `gh issue view ${issue.number}`;
-        const invalid = refusal('ticket.invalid', fix, (error as Error).message);
+        const invalid = refusal('ticket.invalid', fix, reason(error));
         this.invalid.set(`t-${issue.number}`, invalid);
         return [];
       }

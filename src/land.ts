@@ -1,7 +1,7 @@
 import { fileURLToPath } from 'node:url';
 import { parseDocument } from 'yaml';
 import * as C from './contracts.js';
-import { refuse, refusal } from './contracts.js';
+import { refuse, refusal, type Refusal } from './contracts.js';
 
 import type { Command, CommandGuard, DoctorCheck, ProblemId } from './contracts.js';
 import { type Config, command } from './config.js';
@@ -9,16 +9,8 @@ import { type Config, command } from './config.js';
 import { type Git, commitMessage } from './git.js';
 
 import { proc } from './proc.js';
-import {
-  blocking,
-  hash,
-  loadSession,
-  sessionPath,
-  pushFirst,
-  recordAnswers,
-  view,
-  writeSession,
-} from './session.js';
+import { blocking, hash, loadSession, sessionPath, pushFirst, recordAnswers } from './session.js';
+import { view, writeSession } from './session.js';
 import type { ApprovalRule, Document, Gate } from './session.js';
 import { integrity, landing, next, regressTo, verifyGate } from './stages.js';
 import { gates as reviewGates } from './review.js';
@@ -28,8 +20,7 @@ import * as github from './tracker/github.js';
 
 const { gh, sent, openPr } = github;
 const again = (key: string) => `adlc land ${key}`;
-const narrow = (key: string, why: string) =>
-  `adlc regress ${key} build --kind narrow --reason "${why}"`;
+const narrow = (key: string, why: string) => C.regressCmd(key, 'build', why);
 async function verified(git: Git, doc: Document, head: string) {
   if (!doc.meta.gates.verify || !doc.meta.review) return false;
   // Field edits cannot move the commits that introduced the gate and this review round.
@@ -111,17 +102,10 @@ async function integrated(git: Git, config: Config, doc: Document, pr: Pr) {
 async function finish(git: Git, config: Config, doc: Document, pr: Pr, human: boolean) {
   const { key } = doc.meta,
     head = pr.headRefOid;
-  refuse(
-    head === (await git.tip(`origin/adlc/${key}`)) && (await verified(git, doc, head)),
-    'land.head-moved',
-    narrow(key, 'PR head changed after verify'),
-  );
-  refuse(
-    await integrated(git, config, doc, pr),
-    'land.pr-open',
-    `gh pr close ${pr.number} && adlc land ${key}`,
-    String(pr.number),
-  );
+  const pinned = head === (await git.tip(`origin/adlc/${key}`)) && (await verified(git, doc, head));
+  refuse(pinned, 'land.head-moved', narrow(key, 'PR head changed after verify'));
+  const close = `gh pr close ${pr.number} && adlc land ${key}`;
+  refuse(await integrated(git, config, doc, pr), 'land.pr-open', close, String(pr.number));
   await github.required(git);
   const ci = await github.ciRead(git, pr.number, config.land.ci, again(key)),
     cmd = ci.state === 'failed' ? narrow(key, 'CI failed') : ci.wait + again(key);
@@ -145,11 +129,8 @@ async function land(git: Git, config: Config, doc: Document, input: unknown) {
     tracker = createTracker(git, config),
     cwd = await git.worktree(ref);
   if (await tracker.done(key)) return landed(doc);
-  refuse(
-    s.stage === 'land' && cwd === git.root,
-    'land.stage',
-    s.stage === 'land' && cwd ? `cd "${cwd}"` : next(doc).cmd,
-  );
+  const here = s.stage === 'land' && cwd;
+  refuse(here && cwd === git.root, 'land.stage', here ? `cd "${cwd}"` : next(doc).cmd);
   await integrity(git, config, doc, tracker);
   refuse(s.state === 'running', 'human.wait', next(doc).cmd, 'Session is not running');
   const open = landing(doc) ? await openPr(git, key, again(key)) : null,
@@ -165,11 +146,8 @@ async function land(git: Git, config: Config, doc: Document, input: unknown) {
   if (open && !left) return finish(git, config, doc, open, false);
   if (open) sent(await gh(git, ['pr', 'close', String(open.number)]), again(key));
   const clean = await git.clean();
-  refuse(
-    clean && (await verified(git, doc, 'HEAD')),
-    'land.verify',
-    clean ? narrow(key, 'Verify again before land') : 'git status',
-  );
+  const reverify = clean ? narrow(key, 'Verify again before land') : 'git status';
+  refuse(clean && (await verified(git, doc, 'HEAD')), 'land.verify', reverify);
   await verifyGate({ git, config, doc, input: null }, reviewGates.verify!);
   if (!landing(doc)) {
     const text = input === '-' ? (await proc.stdin()).trim() : '',
@@ -214,7 +192,9 @@ async function land(git: Git, config: Config, doc: Document, input: unknown) {
     await writeSession(git, doc);
     throw refusal(id as ProblemId, `adlc next ${key}`, why);
   }
-  await github.required(git);
+  await github.required(git).catch((e: Refusal) => {
+    throw e.id === 'gh.not-hosted' ? refusal(e.id, `git push origin HEAD:${git.branch}`) : e;
+  });
   if (s.base.sha !== base || head !== (await git.tip(tip))) {
     s.base.sha = base;
     await writeSession(git, doc);
@@ -235,7 +215,7 @@ async function land(git: Git, config: Config, doc: Document, input: unknown) {
 export const commands: Command<Git, Config, Document>[] = [
   {
     name: 'land',
-    help: 'Once a PR is open the branch is frozen. Repair: adlc regress key build --kind narrow --reason "Repair" closes it first. Human merge: adlc approve key. Exits: 0 landed; 1 bug; 2 input; 3 follow NEXT (CI or repair); 4 human stop; 5 conflict; 7 retry; 8 human-only. Full policy: adlc next key --card.',
+    help: 'Once a PR is open the branch is frozen. Repair: adlc regress key build --kind narrow --reason "Repair" closes it first. Human merge: adlc approve key. Full policy: adlc next key --card.',
     synopsis: 'key [--input -]',
     purpose: 'Integrate, open the PR, read CI once, then merge or stop for the human',
     key: 'required',

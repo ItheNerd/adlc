@@ -94,7 +94,10 @@ test.concurrent('plan.refuses-failed-validation-and-stops-for-human-plan-gate', 
   await writeTasks(at);
   await r.session(at, (d) => void (d.meta.human = ['merge', 'plan']));
   const invalid = await r.submit('t-1', { scope: ['src/**'] }, at);
-  expect([id(invalid), invalid.problems[0].msg]).toEqual(['plan.validate', 'spec invalid']);
+  expect([id(invalid), invalid.problems[0].msg]).toEqual([
+    'plan.validate',
+    'plan.validate failed: spec invalid',
+  ]);
   expect((await r.session(at)).meta.gates.plan).toBeUndefined();
   await configure(r, (c) => {
     c.plan.validate = [node, '-e', 'process.exit(0)'];
@@ -233,8 +236,13 @@ test.concurrent('proof.none-red-timeout-and-failed-ready-hook-never-pass', async
   const none = await r.run(['proof', 't-1'], at);
   expect([none.code, id(none)]).toEqual([3, 'proof.none']);
   await writeFile(join(r.cwd, '.git/info/exclude'), '\n.adlc.env\n', { flag: 'a' });
-  expect((await r.run(['env', 'up', 't-1'], at)).ok).toBe(true);
-  for (const name of ['slow', 'needs-env']) {
+  // A failing ready hook refuses env up and writes no readiness receipt (ADR 0023)...
+  const up = await r.run(['env', 'up', 't-1'], at);
+  expect([up.code, id(up)]).toEqual([3, 'env.ready-failed']);
+  // ...so a check that needs the environment cannot pass: it is refused, not run.
+  const needs = await r.run(['proof', 't-1', 'needs-env'], at);
+  expect([needs.code, id(needs), needs.next.cmd]).toEqual([3, 'env.not-up', 'adlc env up t-1']);
+  for (const name of ['slow']) {
     const result = await r.run(['proof', 't-1', name], at);
     expect([name, result.code, result.data.failed, result.data.rows[name].exit]).toEqual([
       name,

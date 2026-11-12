@@ -243,7 +243,7 @@ test.concurrent('plan.ac-uncovered-refused', async () => {
   const result = await r.submit('t-1', { scope: ['src/**'] }, at);
   expect(result.code).toBe(2);
   expect(result.problems[0].id).toBe('plan.input');
-  expect(result.problems[0].msg).toBe('Every AC needs a task');
+  expect(result.problems[0].msg).toBe('Plan input is invalid: Every AC needs a task');
 });
 test.concurrent('scope.root-glob-refused', async () => {
   const r = await repo(),

@@ -28,6 +28,8 @@ configured proof check and in CI, so a plain `git commit` cannot bypass it.
 | **Claim / epoch** | `claim.holder` = clone id (`<machine>/<4 hex>`, in `git config adlc.id`) that may write; `claim.epoch` increments on every take. The non-force push is the fence (R7) | Frontmatter `claim`; trailer `Adlc-Epoch` |
 | **Environment** | Worktree outside the repo + `ADLC_*` env + port block + project hooks (R20) | Worktree, `<worktree>/.adlc.env` |
 | **Disposable** | An untracked or ignored worktree file `env down --rm` may delete because it matches `env.disposable`; a link matches as one entry and is unlinked, never entered (ADR 0016) | `adlc.yaml` `env.disposable` |
+| **Readiness receipt** | The `# up` mark with `ADLC_READY_AT` and `ADLC_READY_HEAD` that `env up` writes to `.adlc.env` after `hooks.create` and `hooks.ready` succeed; a check with `env: ready` requires it (ADR 0023) | `<worktree>/.adlc.env` |
+| **Port reservation** | An exclusive file naming the worktree that holds a port block, taken before anything binds; stale once that worktree is gone (ADR 0023) | `<tmpdir>/adlc-ports/<base>` |
 | **Slot** | A judgement step bound to a skill name: `slots.grill: grilling` (R18) | `adlc.yaml` |
 | **Role** | Who executes a step: `explorer`, `builder`, `reviewer`; allowed models, effort, escalation. The **orchestrator** is the main chat outside any worktree: its context is the queue (`status`), it starts and dispatches, it never edits product code (R42) | `adlc.yaml` `roles` |
 | **Card** | ≤40-line instructions printed by `adlc next --card`: 7 stage cards + 3 ticket-level cards (`triage`, `intake`, `orchestrate`) | Package `cards/<name>.md` |
@@ -325,23 +327,23 @@ against `requires` in the base `adlc.yaml` (mismatch: exit 7, `NEXT: npm i -g ad
 | `doctor` | `adlc doctor [--fix] [--ci]` | Every check in §10; `--fix` regenerates owned files; `--ci` is the required CI check | 0,2,3,7 |
 | `ticket` | `adlc ticket new "<title>" [--kind] [--priority] [--size] [--blocked-by k] [--label l] [--files g]… [--source url] [--body -]` · `edit <k> [--field v] [--add-source url]` | Read aliases `ticket list` and `ticket show <k>` use cached refs; writes go through the adapter; `--source` matching a non-dropped ticket writes nothing and returns it (`data.merged_into`); removing a blocker or `needs-review` is human-only | 0,2,5,7,8 |
 | `status` | `adlc status [key] [--ready] [--human] [--metrics] [--sync]` | Read model: tickets, sessions, ranking, preflight problems; `--ready` = admissible queue; `--human` = everything waiting on a human; `--metrics` (R23, §13) | 0,7 |
-| `start` | `adlc start <ticket> [--human plan,verify] [--spawn] [--allow-overlap]` | Readiness, admission, usage gate, claim (§3); `--allow-overlap` **human-only** | 0,3,5,7,8 |
-| `next` | `adlc next [key] [--card] [--role r] [--guide name]` | State + exact next action. Key defaults to the cwd's `adlc/<key>` branch; outside a session worktree it offers only released sessions and ready tickets, and `--card --role orchestrator\|intake\|triage` prints that ticket-level card. `--card` prints the stage card with the context packet; every form ends with the guide list, and `--guide` loads one (ADR 0013 A) | 0,3,4,5 |
+| `start` | `adlc start <ticket> [--human plan,verify] [--spawn] [--allow-overlap]` | Readiness, admission, usage gate, claim (§3); `--allow-overlap` **human-only** | 0,2,3,5,7,8 |
+| `next` | `adlc next [key] [--card] [--role r] [--guide name]` | State + exact next action. Key defaults to the cwd's `adlc/<key>` branch; outside a session worktree it offers only released sessions and ready tickets, and `--card --role orchestrator\|intake\|triage` prints that ticket-level card. `--card` prints the stage card with the context packet; every form ends with the guide list, and `--guide` loads one (ADR 0013 A) | 0,2,3,4,5 |
 | `advance` | `adlc advance <key> [--input <file\|->]` | Submit stage output, evaluate gate, move stage, publish | 0,2,3,4,5,7 |
-| `regress` | `adlc regress <key> <stage> --kind narrow\|material --reason "…"` | Correction rule | 0,2,5,7 |
+| `regress` | `adlc regress <key> <stage> --kind narrow\|material --reason "…"` | Correction rule | 0,2,3,5,7 |
 | `proof` | `adlc proof <key> [check…]` | Run named checks (none named = selected profile, §9); record rows | 0,2,3,4,5,7 |
 | `review` | `adlc review <key> --stage plan\|code [--input -]` | Submit a findings YAML; apply the bar | 0,2,3,4,5,8 |
-| `handoff` | `adlc handoff <key> -m "…" [--to machine]` | Release the claim; `--to` takes and spawns remotely | 0,3,5,7 |
+| `handoff` | `adlc handoff <key> -m "…" [--to machine]` | Release the claim; `--to` takes and spawns remotely | 0,2,3,5,7 |
 | `take` | `adlc take <key> [--steal]` | Take a released session, or resume own; `--steal` **human-only** | 0,3,5,7,8 |
-| `wait` | `adlc wait <key> --reason <enum> -q "…" [-q "…"]…` | Raise a human stop (agent enum subset) | 4,2 |
+| `wait` | `adlc wait <key> --reason <enum> -q "…" [-q "…"]…` | Raise a human stop (agent enum subset) | 2,3,4,5 |
 | `approve` | `adlc approve <key> [-m "…"]… [--no] [--waive R<n>]` | **Human-only.** Clear the current stop or waive a finding (§4 table) | 0,2,3,4,5,7,8 |
-| `split` | `adlc split <key> --into "<title>"… [--kind evidence]` | Child tickets; parent blocked (derived) | 0,3,5,7 |
-| `drop` | `adlc drop <key> --reason "…" [--defer]` | **Human-only.** Abandon (`dropped`, terminal) or defer (`blocked: deferred`); branch kept | 0,5,7,8 |
-| `env` | `adlc env up\|down <key> [--rm [--force]]` | Environment lifecycle (§8); `--force` **human-only** | 0,3,7,8 |
-| `land` | `adlc land <key> [--input -]` | Integrate, verify, PR, CI, merge or human stop (change tickets need `gh`); evidence: `## Result`, done | 0,3,4,5,7,8 |
+| `split` | `adlc split <key> --into "<title>"… [--kind evidence]` | Child tickets; parent blocked (derived) | 0,2,3,5,7 |
+| `drop` | `adlc drop <key> --reason "…" [--defer]` | **Human-only.** Abandon (`dropped`, terminal) or defer (`blocked: deferred`); branch kept | 0,2,5,7,8 |
+| `env` | `adlc env up\|down <key> [--rm [--force]]` | Environment lifecycle (§8); `--force` **human-only** | 0,2,3,7,8 |
+| `land` | `adlc land <key> [--input -]` | Integrate, verify, PR, CI, merge or human stop (change tickets need `gh`); evidence: `## Result`, done | 0,2,3,4,5,7,8 |
 | `hook` | `adlc hook <event>` | Entry point for agent-host hooks (stdin JSON) and the git `pre-commit` fallback | 0,2 |
 
-Nineteen commands; `--help` text is generated from this table. Human-only commands and fields refuse with exit 8 when
+Nineteen commands; `--help` text is generated from this table, and `adlc <command> --help` prints the command's synopsis, flags, exit classes and an example generated from its command-table row (ADR 0023). Human-only commands and fields refuse with exit 8 when
 `ADLC_AGENT=1`, which `init` sets in the top-level `env` of `.claude/settings.json` so it reaches every agent shell; the
 deny hook also blocks them (R15). This is a fence, not identity (§15). Folded on purpose: `brief` → `next --card`,
 `verify` → `proof`, `resolve` → reviewer resubmission, `answer` → `approve -m`, `inbox`/`triage`/`env ls` → `status`, `sync` → `status --sync` (refresh) or `take` (publish pending holder commits), `resume` → `take`, `checkpoint` → plain git, `intake`/`orchestrate` → `next
@@ -520,15 +522,21 @@ Cards seed each GUI check into a `[ui]` AC. Reviewers write failure hypotheses b
 `start` and `take` create the worktree at `env.root` on `adlc/<key>`. `adlc env up <key>`, run by the claim holder only
 (online only, checked read-only on the published session, so `env` never pushes), adds the rest:
 1. Copy files listed in `.worktreeinclude` that exist and are gitignored.
-2. Port base: `20000 + (fnv1a(repo + key) % 1000) * 10`; bind-test every port in the span on `127.0.0.1`; on a
-   collision try the next block, up to 20 tries, else exit 7 (R20).
+2. Port base: `20000 + (fnv1a(repo + key) % 1000) * 10`; bind-test every port in the span on `127.0.0.1` and reserve the
+   block for this worktree (an exclusive file `<tmpdir>/adlc-ports/<base>` naming the worktree; a reservation whose
+   worktree is gone is stale); on a collision or another live reservation try the next block, up to 20 tries, else
+   exit 7 (R20). `env down --rm` releases the reservation (ADR 0023).
 3. Write `<worktree>/.adlc.env`: `ADLC_KEY`, `ADLC_EPOCH`, `ADLC_WORKTREE`, `ADLC_PORT_BASE`, `ADLC_PORT_SPAN=10`,
    `ADLC_MACHINE`, `COMPOSE_PROJECT_NAME=<repo>-<key>-<first 6 hex of sha1(<common>)>` (unique per clone). The file is
    ADLC-owned: written as a fresh sibling temp file renamed into place; a link there is refused. A rerun keeps a valid
    saved block that came up (a `# up` first line, written after create succeeds and dropped by `env down`) or is free.
 4. Run `hooks.create` argv (cross-spawn, cwd = worktree, env above). Non-zero → exit 3 with stderr tail; the worktree
    and `.adlc.env` are kept for diagnosis.
-5. Checks with `env: ready` run `hooks.ready` first; non-zero → that proof fails. A configured ready hook requires a regular `.adlc.env` (missing: exit 3, NEXT `adlc env up <key>`); a missing hook binary is exit 7. Proof and environment commands share the same link-refusing dotenv reader (ADR 0018).
+5. Run `hooks.ready` (non-zero → exit 3 `env.ready-failed`, no receipt), then record the **readiness receipt**: the `# up`
+   mark plus `ADLC_READY_AT` and `ADLC_READY_HEAD` in `.adlc.env`. A check with `env: ready` requires the receipt
+   (missing: exit 3 `env.not-up`, NEXT `adlc env up <key>`); a configured ready hook still probes before the check,
+   non-zero → that proof fails; a missing hook binary is exit 7. Proof and environment commands share the same
+   link-refusing dotenv reader (ADR 0018, ADR 0023).
 
 `adlc env down <key>` runs `hooks.stop` and nothing else; it remains available offline. `--rm` also removes
 an outside-context worktree whose tracked state is clean and pushed (being behind origin is allowed). A human's
@@ -647,7 +655,7 @@ prints `npx skills add …` per suggested slot. The README gives host-scheduler 
 hand-written tickets → hooks and `protect` → CI and branch protection → checks at three levels → `verify-ui` →
 orchestrator with a low `max_live_sessions` → scheduled intake.
 
-`init --yes` takes markdown and human merge defaults; interactive answers are validated before writing. It proposes guide entries only when their skill resolves for either host and is not already the slot for every selected stage.
+`init --yes` takes markdown and human merge defaults; interactive answers are validated before writing. It proposes guide entries only when their skill resolves in the repository's own `.claude/skills` or `.agents/skills` (a home-folder skill is not a teammate's) and is not already the slot for every selected stage; it prints what it wrote and which guides it proposed.
 
 `adlc doctor` is the repo-readiness audit (R46): each check has an area, a `fix` line (`--fix` applies the safe ones)
 and ends `ok`, `warning`, `gap` or `unknown` (could not check, e.g. offline; never ok); then a table: area / state / fix `auto|manual|none`. Checks are keyed functions over data rows (id, area, description, fix). Configuration choices and installations remain manual; `--fix` generates owned files and creates a missing clone identity only after any required machine name is set. Unreachable services are unknown with a retry/fix, never a pass. Hosted checks are skipped with a warning only for a non-hosted markdown repository with no change at land; a landing change or GitHub tracker still requires them.
@@ -659,11 +667,11 @@ and ends `ok`, `warning`, `gap` or `unknown` (could not check, e.g. offline; nev
 | 3 | codebase | Installed adlc equals `requires` | error |
 | 4 | parallel | `adlc.id` set; `adlc.machine` set if `machines` used | fix |
 | 5 | tickets | Tracker: `adlc/tickets` exists on remote / `gh auth status` + repo access | error |
-| 6 | codebase | Every named slot resolves per detected agent host; `disable-model-invocation` warns; installer-lock drift warns | error/warn |
+| 6 | codebase | Every named slot resolves per detected agent host; a skill only guides use that is missing warns with its install path (guides are optional, ADR 0023); `disable-model-invocation` warns; installer-lock drift warns | error/warn |
 | 7 | codebase | `plan.validate`, `land.archive`, `concurrency.gate`, every check, hook and `on_edit` argv[0] resolve on PATH; OpenSpec in its pinned range (`>=1.17 <2`) when used | error |
 | 8 | tests | ≥1 check, `fallback` set, profiles reference real checks; no `secrets`-like check, no `on_edit`, or no `concurrency.gate` → warn | error/warn |
 | 9 | parallel | Role models within allowlists; reviewer and builder rung-0 models differ | error |
-| 10 | hooks | Git pre-commit fallback installed, or skipped with its reason (existing hook, `core.hooksPath`) | warn |
+| 10 | hooks | Git pre-commit fallback installed; skipped (existing hook, `core.hooksPath`) is a warning whose fix chains `adlc hook pre-commit` | warn |
 | 11 | hooks | Generated files equal a fresh in-memory generation | fix |
 | 12 | hooks | Claude hooks (SessionStart, PreToolUse, PostToolUse) registered with `\|\| exit 2`; top-level `ADLC_AGENT=1`; `.gitignore` lines | fix |
 | 13 | parallel | `env.root` outside repo; temporary-directory creation/removal proves nearest existing ancestor writable; Windows: `core.longpaths=true` or resolved sample root ≤60 characters | error/warn |
@@ -695,24 +703,24 @@ adlc/
 | Module | Purpose | Lines |
 |---|---|---|
 | `proc.ts` | cross-spawn wrapper: argv, cwd, env, timeout with tree kill, tail capture, stdin; executable lookup; `spawnDetached` | 120 |
-| `contracts.ts` | Pure parsers/validators: Brief (+`Measure:`, `[ui]`), Evidence, Decisions, tasks + box-flip diff, cites, sections, scope/`files` globs, size table; `Refusal` and the problem catalogue lookup (`refuse`, `refusal`); the shared predicates (`terminal`, `hasHeading`, `within`, `isAgent`); admission and readiness; envelope text; the `Command` definition types | 390 |
-| `git.ts` | git exec, plumbing write (one or more files), fetch/push classification, worktrees and clean-worktree adoption, diff, ls-tree, lock, atomic file write, the ref and object snapshot (one `for-each-ref`, one `cat-file --batch`) | 330 |
-| `config.ts` | zod schema (`version`, `x-*`), load from `origin/<default>`, version check, templating, stage → slot | 190 |
-| `session.ts` | Session schema, read/serialise, clone identity, holder and push-first writes, the claim fence (`holds`), park, human stops and answers, the review bar, gate and approval types | 320 |
-| `claim.ts` | sync-in; commands `start` (readiness, admission, cap, usage gate, `--spawn`), `take`, `handoff` (`--to` via env, ADR 0011) | 320 |
+| `contracts.ts` | Pure parsers/validators: Brief (+`Measure:`, `[ui]`), Evidence, Decisions, tasks + box-flip diff, cites, sections, scope/`files` globs, size table; `Refusal` and the problem catalogue lookup (`refuse`, `refusal`); the shared predicates (`terminal`, `hasHeading`, `within`, `isAgent`); admission and readiness; envelope text; the `Command` definition types | 410 |
+| `git.ts` | git exec, plumbing write (one or more files), fetch/push classification, worktrees and clean-worktree adoption, diff, ls-tree, lock, atomic file write, the ref and object snapshot (one `for-each-ref`, one `cat-file --batch`) | 320 |
+| `config.ts` | zod schema (`version`, `x-*`), load from `origin/<default>`, version check, templating, stage → slot | 200 |
+| `session.ts` | Session schema, read/serialise, clone identity, holder and push-first writes, the claim fence (`holds`), park, human stops and answers, the review bar, gate and approval types | 310 |
+| `claim.ts` | sync-in; commands `start` (readiness, admission, cap, usage gate, `--spawn`), `take`, `handoff` (`--to` via env, ADR 0011) | 290 |
 | `proof.ts` | Command `proof`: check runner with before/after guard, selection, freshness, platform labels; M3 adds AC and `[ui]` coverage | 210 |
-| `review.ts` | M3. Command `review`: findings merge, closure and withdrawal-cite rules, waiver, bar, attestation; the verify gate | 230 |
+| `review.ts` | M3. Command `review`: findings merge, closure and withdrawal-cite rules, waiver, bar, attestation; the verify gate | 220 |
 | `tracker/index.ts` | Adapter interface and factory; command `ticket` | 90 |
-| `tracker/markdown.ts` | Markdown adapter: ticket schema, ranking, `ticket.rev`, source dedupe, skeleton, idempotent split, corrupt-ticket isolation | 240 |
+| `tracker/markdown.ts` | Markdown adapter: ticket schema, ranking, `ticket.rev`, source dedupe, skeleton, idempotent split, corrupt-ticket isolation | 230 |
 | `tracker/github.ts` | M4. GitHub adapter: labels and body lines, zod `gh` parsing | 230 |
-| `stages.ts` | Gates office-hours → build and skill stamps; commands `advance`, `regress`, `wait`, `approve`, `drop`, `split`; approval rules; `next`; card text | 560 |
-| `env.ts` | M5. Command `env`: ports, `.adlc.env`, env hooks, disposable-file removal; ssh handoff; agent spawn | 290 |
-| `land.ts` | M4. Archive and evidence removal, base merge, verify re-entry, protection read, PR, one CI read, merge, measure follow-up | 350 |
-| `status.ts` | Commands `status` and `next`: ready queue, ranking, preflight problems, `--human`, ticket-level and stage cards; metrics and raw session facts | 370 |
+| `stages.ts` | Gates office-hours → build and skill stamps; commands `advance`, `regress`, `wait`, `approve`, `drop`, `split`; approval rules; `next`; card text | 520 |
+| `env.ts` | M5. Command `env`: ports, `.adlc.env`, env hooks, disposable-file removal; ssh handoff; agent spawn | 310 |
+| `land.ts` | M4. Archive and evidence removal, base merge, verify re-entry, protection read, PR, one CI read, merge, measure follow-up | 330 |
+| `status.ts` | Commands `status` and `next`: ready queue, ranking, preflight problems, `--human`, ticket-level and stage cards; metrics and raw session facts | 380 |
 | `host.ts` | M3. Hook handlers (deny list, `protect`, main checkout, post-edit, pre-commit), attestation rewrite, generated files | 310 |
-| `setup.ts` | M3/M6. init (+ pre-commit install), 18 doctor table rows with areas, `unknown` and audit table, `--ci` | 530 |
-| `cli.ts` | Static composition of the owners' `commands`; argument parsing, bootstrap dispatch, human-only policy, pre-sync guards, envelope, exit codes, help | 180 |
-| **Total** | Hard cap **5,200** (R58); measured after integration and audit fixes (ADR 0022). Per-module caps are each measured size rounded up to ten | **5,195** |
+| `setup.ts` | M3/M6. init (+ pre-commit install), 18 doctor table rows with areas, `unknown` and audit table, `--ci` | 510 |
+| `cli.ts` | Static composition of the owners' `commands`; argument parsing, bootstrap dispatch, human-only policy, pre-sync guards, envelope, exit codes, help | 200 |
+| **Total** | Hard cap **5,100** (R58 lowered by ADR 0023); measured after the final fix-and-trim pass. Per-module caps are each measured size rounded up to ten | **5,100** |
 
 Shipped agent prose measures 253 non-blank lines: skill 27, ten cards 185, agent template 12, AGENTS block 8 and guide template 21; hard cap 900 (R24). The refusal catalogue measures 281 lines under its separate 290-line cap.
 Both caps are tests (`budget.test.ts` counts non-blank lines), and so is every module: a built module's cap is its
@@ -763,7 +771,7 @@ Each milestone is releasable to npm and usable alone. Tests run the packed CLI a
 | **M3** Agents and review | `init`/`doctor --fix` generation, Claude hooks (PreToolUse with `protect` and main-checkout deny, PostToolUse `on_edit`), git pre-commit fallback, generated AGENTS block, `review` (withdrawal cites, evidence commit), `approve --waive`, `[ui]` coverage, verify gate, repair rounds, stuck, escalation | `hook.deny.force-push`; `hook.deny.powershell-force-push`; `hook.deny.session-edit`; `hook.deny.agent-env-unset`; `hook.deny.allow-overlap`; `hook.deny.protected-path`; `hook.deny.main-checkout-edit`; `hook.post-edit-feedback` (exit 2, tail returned); `hook.post-edit-nomatch-fast` (< 300 ms); `hook.fail-closed.bad-json`; `hook.missing-binary-blocks`; `hook.attest-rewrite`; `precommit.installed-when-absent`; `precommit.skipped-when-existing`; `precommit.not-authority` (gates identical with the hook bypassed); `agents-block.lists-checks`; `review.self-attested-refused`; `review.close-needs-change`; `review.withdraw-needs-cite`; `approve.waive-human-only`; `review.major-needs-impact`; `review.repair-two-rounds-then-stuck`; `ui.ac-needs-screenshot`; `ui.evidence-not-staling-proof`; `escalate.red-twice-bumps-rung`; `verify.profile-union`; `verify.unknown-path-fallback`; `verify.machine-labels`; `proof.platform-label-mismatch`; `windows.hook-shell-form`. Dogfooding starts (PRs opened by hand) |
 | **M4** Land and GitHub | `land` (gh required; protection read; one CI read; evidence removal; `Unverified:` line; measure follow-up), github tracker (labels and body lines), evidence tickets, `doctor --ci` (`[ui]` cites, `adlc-protected`), CI template with commented `preview` job, doctor 15 and 17 | `land.requires-gh` (exit 7 without it); `land.refuses-without-required-checks` (human merge mode too); `land.pinned-live-head`; `land.no-writes-after-pr`; `land.base-merge-reenters-verify`; `land.archive-idempotent`; `land.conflict-regresses-build`; `land.ci-pending-exit-3` (NEXT is `gh pr checks … --watch`); `land.evidence-removed-before-pr`; `land.pr-body-unverified-line`; `land.measure-files-followup`; `land.ci-list-requires-preview`; `land.branch-kept`; `evidence.done-without-pr`; `tracker.github.stubbed`; `split.github-retry-idempotent`; `ci.doctor-detects-forged-brief`; `ci.protected-path-needs-label`; `ci.ui-cite-resolves`; `ci.version-from-base`; `doctor.pr-workflow-check`; opt-in `live.github-land` |
 | **M5** Environments and remote | `env up/down`, ports, hooks, `handoff --to`, agent spawn through `proc.spawnDetached` | `env.port-bind-collision-next-block`; `env.down-runs-stop-only`; `env.rm-refuses-unlisted-ignored-file`; `env.rm-refuses-unpushed`; `env.compose-name-per-clone`; `env.windows-path-with-spaces`; `env.windows-long-root`; `env.hooks-argv-no-shell`; `remote.ssh-stub-take-and-spawn`; `remote.agent-log-outside-worktree`; `handoff.implement-A-final-test-B` (two clones, `machines: [linux]` check passes only on B) |
-| **M6** Onboarding and 1.0 | `init` detection, doctor as audit (areas, `unknown`, table, skill-lock drift), `status --metrics` with raw facts, human touches and top reasons, README adoption order and host-scheduler recipes, Codex files (AGENTS block, skill, git fallback) | `init.fresh-repo-yes` (doctor green with all slots `builtin`); `init.idempotent`; `init.drafts-secrets-check`; `doctor.each-check-has-fix`; `doctor.audit-table-areas`; `doctor.unknown-offline`; `doctor.skill-lock-drift`; `status.metrics-from-gates`; `status.metrics-top-reasons-next`; `codex.agents-block-skill-and-precommit`; `smoke.packed-bin` (install tarball, `init --yes`, `ticket new`, `start`, `next`) on 3 OSes. Guides and the round-5 items (ADR 0013 E, ADR 0021): `guide.list-all-flagged-first`; `guide.plain-next-and-hook`; `guide.reviewer-role-card`; `guide.role-card-orchestrator`; `guide.match-and-across-keys`; `guide.match-preplan-labels-and-files`; `guide.match-gui-check-adds-ui`; `guide.match-ui-ac-adds-ui`; `guide.glob-directional`; `admission.glob-segments`; `guide.load-skill-current-host`; `guide.load-file-default-branch`; `guide.file-size-binary`; `guide.unknown-exit-2`; `guide.during-human-wait`; `config.guide-schema`; `doctor.guide-resolves`; `init.proposes-installed-guides`; `brief.ui-required-for-ui-signal`; `review.axis-required-new`; `review.axis-configured`; `review.axis-removed-open-finding`; `status.metrics-human-touches`; `status.metrics-json-raw-facts`; `hook.deny.protected-command`; `hook.protect-commands-denied`; `config.protect-commands-shape`; `ticket.x-keys-preserved`; `doctor.parallel-areas-from-risk`; `cards.r56-lines`; `init.questions`; `doctor.identity-machine`; `doctor.working-config`; `doctor.tracker-remote`; `doctor.recommendations-env`; `doctor.openspec-range`; `doctor.remote-permissions`; `doctor.unpublished`; `doctor.runtime-versions`; `ticket.edit-body-validates`; `reads.cached-no-fetch-no-write`; `cli.missing-C-is-repository`; `doctor.github-optional`; `config.default-slots`; `budget.catalogue` |
+| **M6** Onboarding and 1.0 | `init` detection, doctor as audit (areas, `unknown`, table, skill-lock drift), `status --metrics` with raw facts, human touches and top reasons, README adoption order and host-scheduler recipes, Codex files (AGENTS block, skill, git fallback) | `init.fresh-repo-yes` (doctor green with all slots `builtin`); `init.idempotent`; `init.drafts-secrets-check`; `doctor.each-check-has-fix`; `doctor.audit-table-areas`; `doctor.unknown-offline`; `doctor.skill-lock-drift`; `status.metrics-from-gates`; `status.metrics-top-reasons-next`; `codex.agents-block-skill-and-precommit`; `smoke.packed-bin` (install tarball, `init --yes`, `ticket new`, `start`, `next`) on 3 OSes. Guides and the round-5 items (ADR 0013 E, ADR 0021): `guide.list-all-flagged-first`; `guide.plain-next-and-hook`; `guide.reviewer-role-card`; `guide.role-card-orchestrator`; `guide.match-and-across-keys`; `guide.match-preplan-labels-and-files`; `guide.match-gui-check-adds-ui`; `guide.match-ui-ac-adds-ui`; `guide.glob-directional`; `admission.glob-segments`; `guide.load-skill-current-host`; `guide.load-file-default-branch`; `guide.file-size-binary`; `guide.unknown-exit-2`; `guide.during-human-wait`; `config.guide-schema`; `doctor.guide-resolves`; `init.proposes-installed-guides`; `brief.ui-required-for-ui-signal`; `review.axis-required-new`; `review.axis-configured`; `review.axis-removed-open-finding`; `status.metrics-human-touches`; `status.metrics-json-raw-facts`; `hook.deny.protected-command`; `hook.protect-commands-denied`; `config.protect-commands-shape`; `ticket.x-keys-preserved`; `doctor.parallel-areas-from-risk`; `cards.r56-lines`; `init.questions`; `doctor.identity-machine`; `doctor.working-config`; `doctor.tracker-remote`; `doctor.recommendations-env`; `doctor.openspec-range`; `doctor.remote-permissions`; `doctor.unpublished`; `doctor.runtime-versions`; `ticket.edit-body-validates`; `reads.cached-no-fetch-no-write`; `cli.missing-C-is-repository`; `doctor.github-optional`; `config.default-slots`; `budget.catalogue`. Final pass (ADR 0023): `env.ready-receipt-required-by-check`; `env.port-block-reserved-before-bind`; `land.not-hosted`; `help.per-command`; `doctor.guide-skill-missing-warns`; `init.guides-repo-skills-only`; `refusal.plain-words`; `refusal.readable-schema` |
 
 ## 13. Self-development
 
@@ -789,7 +797,7 @@ Each milestone is releasable to npm and usable alone. Tests run the packed CLI a
 | 7 | Triage, in-session progress, subloops | §4 intake, triage and orchestrate cards, preflight, admission; `status` columns; §4 task, repair, cold-read loops, regress, split |
 | 8 | Context-appropriate testing | §9 path-rule profiles ∪ plan checks, fallback, AC coverage, machine labels |
 | 9 | Best of both references, no stack opinions | `next` + refusals + bounded rounds (Forge); merge gate + exit codes + "no checks = no pass" (super-board); review axes, impact rule, test-placement ladder, success measures, evidence-cited dismissal; no starters |
-| 10 | Lean | 19 commands, ≤5,200 runtime source lines plus a separately capped refusal catalogue, ≤900 shipped prose lines, tested (§11) |
+| 10 | Lean | 19 commands, ≤5,100 runtime source lines plus a separately capped refusal catalogue, ≤900 shipped prose lines, tested (§11) |
 | 11 | Markdown first; no JSON state; no TOON | §2 (R4) |
 | 12 | Structured tool calling | §5 envelope, exit table, `--json`, every refusal's `next.cmd`, help from one table |
 | 13 | Swappable skills via one config | §6 `slots`, `roles`, `human`; §16 extension points |
@@ -856,7 +864,7 @@ Each milestone is releasable to npm and usable alone. Tests run the packed CLI a
 | Remote executable lookup and child-start acknowledgement cannot guarantee that the agent remains alive or its service is healthy | Agent log, ready hooks and fresh proof checks; human recovery on the actual holder |
 | A screenshot proves the step was captured, not that it shows what the AC says | Independent reviewer cites it; the PR links it; human merge |
 | No TTL: a crashed clone holding a claim strands the session | `status` shows holder age; human `take --steal` |
-| Lock staleness is "pid not alive" (a reused pid keeps a dead lock); the port bind check is check-then-use | The exit-5 refusal names the lock file; projects bind `ADLC_PORT_BASE` early, so collisions surface as hook failures |
+| Lock staleness is "pid not alive" (a reused pid keeps a dead lock); the port bind check is check-then-use; port reservations live in the OS user's temp directory, so another user's sessions are unseen | The exit-5 refusal names the lock file; projects bind `ADLC_PORT_BASE` early, so collisions surface as hook failures |
 | A host that auto-deletes merged branches loses the attempt log and evidence files behind a squash merge | Doctor #15 warns; the final session file stays on the default branch |
 | GitHub split is not atomic across issue creations | Rerunning `split` reuses existing children |
 | AC "checkable", cite "resolves" and fact-vs-intent are syntactic or agent-chosen | Independent reviewer; brief approval by a human |
@@ -908,3 +916,4 @@ What a third party can add without touching core (R49), and what needs a core PR
 - [ADR 0020](../adr/0020-fix-round-2.md): Whole-entry removal, precise hook rules and history-bound review.
 - [ADR 0021](../adr/0021-guides-m6-build.md): guides, the round-5 items and M6 as built.
 - [ADR 0022](../adr/0022-integration-m6-and-audit.md): Integrating M6 and completing the readiness audit.
+- [ADR 0023](../adr/0023-final-fix-and-trim.md): Final fix-and-trim pass: M6 review fixes, readiness receipts and port reservations, 5,100 cap.
