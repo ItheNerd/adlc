@@ -67,11 +67,12 @@ export function refusal(id: ProblemId, cmd: string, detail = '', fix: string | n
 export function refuse(ok: unknown, id: ProblemId, cmd: string, detail?: string): asserts ok {
   if (!ok) throw refusal(id, cmd, detail);
 }
-export const reason = (error: unknown, i = (error as z.ZodError)?.issues?.[0]) =>
-  error instanceof z.ZodError && i
-    ? [i.path.join('.'), i.message].filter(Boolean).join(': ') +
-      (error.issues.length > 1 ? '; see fix for the full shape' : '')
-    : String((error as Error)?.message ?? error).split('\n')[0]!;
+export function reason(error: unknown) {
+  const i = error instanceof z.ZodError ? error.issues[0] : undefined;
+  if (!i) return String((error as Error)?.message ?? error).split('\n')[0]!;
+  const more = (error as z.ZodError).issues.length > 1 ? '; see fix for the full shape' : '';
+  return [i.path.join('.'), i.message].filter(Boolean).join(': ') + more;
+}
 export const hasHeading = (text: string) => /^#{1,6}(?:\s|$)/m.test(text);
 export function within(root: string, path: string) {
   const rest = relative(root, path);

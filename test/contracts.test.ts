@@ -77,6 +77,11 @@ test('contracts.reason-first-issue', () => {
   expect(reason(z.object({ a: z.string() }).safeParse({}).error)).not.toContain('see fix');
   expect(reason(new Error('first\nsecond'))).toBe('first');
 });
+test('contracts.reason-one-parameter: a caller cannot override the issue (R1)', () => {
+  const two = z.object({ a: z.string(), b: z.number() }).safeParse({}).error;
+  expect(reason.length).toBe(1);
+  expect([two].map(reason)[0]).toBe(reason(two));
+});
 test('trust-boundaries.reject-unknown-schema', () => {
   expect(() => readSession('not frontmatter')).toThrow();
   expect(sessionSchema.safeParse({ adlc: 99 }).success).toBe(false);
