@@ -173,6 +173,23 @@ sdlc-loop skills become stage-scoped guides: `domain-modeling` (grill), `codebas
 (gather). This repo's `adlc.yaml` uses the same mapping. Swapping stays a one-line edit, shown in README.
 Built after R62; a Spark review checks the mapping against `sdlc-loop/references/skill-routing.md`.
 
+## R64: close every benchmark loss (2026-11-13)
+
+On 2026-11-13 Spark ran the objective benchmark at `adlc@6d67cbe` ([RESULTS.md](../../benchmark/RESULTS.md)).
+Verdict: not objectively better. Features LOSS against all three references (12 GAP rows, 10 distinct fixes
+G1–G10); usability LOSS against super-board and symphony-forge (more commands per ticket); cost TIE with
+sdlc-loop; safety TIE with symphony-forge (no destructive-shell guard, G10).
+
+Ruling (owner's R61 requirement outranks leanness here): close all of G1–G10 and the usability loss in one
+parity pass, after R62 and together with R63.
+- Runnable examples (G1 wave driver, G4 browser verifier, G6 latency/cost, G7 payback) go in `examples/`,
+  each with a test, outside the runtime source cap; README links them.
+- Core additions (G2 optional usage provider, G3 env-key presence doctor row, G5 `status` HTML projection,
+  batched stage submission for usability) get a total cap of **5,350** for this pass (supersedes R58/R60's
+  number); G8–G10 are card lines and data rows.
+- After the pass: Spark re-runs the whole benchmark, including C2 and C4 under R62; Opus audits RESULTS.md
+  for honesty; any remaining TIE/LOSS gets one more targeted pass.
+
 ## Environment facts learned
 
 - On 2026-11-11 the owner's global git config had `core.fsmonitor=true`; each temporary test repo left a
