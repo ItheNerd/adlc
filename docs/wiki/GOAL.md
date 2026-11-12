@@ -112,6 +112,24 @@ when a delegate asks a question, so a Sol delegate sat blocked. Rule: while any 
 answer from the rulings. Also on 2026-11-12, ruling R59 was lost to a concurrent write by another agent
 before the director's commit; commit director edits to shared docs immediately, alone.
 
+## State as of `adlc@a484927` (2026-11-12 ~17:10) — supersedes the states above
+
+- Done since `de16f19`: final fix-and-trim pass; closing pass on the R59 ledger (`cc0bd7f`); mutation
+  campaign 2 (98.7%) merged and its two hook defects fixed (`287e857`); traceability re-audit
+  ([traceability-2](../reviews/traceability-2.md): baseline B1–B48 all met, recipe or judgement; brief
+  15/18 met + 2 partial + 1 judgement; reference features 102 met, 4 partial, 1 missing); its three
+  findings fixed (`cde7271`); first real dogfood run, ticket t-2 to done
+  ([RUN.md](../dogfood/RUN.md)), which found 8 major usability faults. 1,034 tests.
+- In flight: dogfood fix pass under R60 (cap 5,300 for this pass).
+- Remaining, in order:
+  1. Commit the dogfood fixes; re-run the dogfood bootstrap.
+  2. Final whole-repo simplification back to ≤ 5,200 lines (R60).
+  3. Final sign-off: three-lens review of the final tree (Opus correctness, Spark design, mutation sample)
+     and each council member's scorecard of ADLC against super-board, symphony-forge and sdlc-loop on the
+     14 axes; one targeted pass on any axis where ADLC does not beat all three.
+  4. Release notes, wiki lint, and the plain list of owner-only items (push, hosted CI, live Claude Code and
+     Codex sessions, a real GitHub landing, Linux/macOS/Node 24, npm publish under `adlc-loop`).
+
 ## Done means
 
 All B1–B32 and all 17 brief requirements are met by a mechanism with a passing named test; every §12
