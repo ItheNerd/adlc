@@ -1,0 +1,67 @@
+# sdlc-loop essence vs ADLC (2026-11-13, read-only study)
+
+Method: full read of `.claude/skills/sdlc-loop/` + routed skills (wayfinder, grilling,
+research, domain-modeling, tdd, code-review, diagnosing-bugs, parallel-development,
+handoff, codebase-design, ponytail, openspec-*, engineering-principles, ICA) against
+ADLC README, DESIGN.md, `skills/adlc/SKILL.md`, all cards, guides.yaml, agent.md,
+`src/stages.ts`, `src/review.ts`, plus `docs/research/sdlc-loop.md`,
+`docs/benchmark/RESULTS.md` §A.3 and both `docs/wiki/decisions/` files. (Note:
+`docs/reviews/traceability-2.md` has no SL-* rows in this checkout; SL rows live in
+RESULTS.md §A.3.) Paths below: `sl/` = `.claude/skills/sdlc-loop/`.
+
+## Essence table
+
+| # | Element (failure it prevents) | sdlc-loop locus | ADLC expression | Verdict |
+|---|---|---|---|---|
+| E1 | Evidence before decision ("Evidence gates every phase"; prevents hallucinated plans) | `sl/SKILL.md:8`; intake claim matrix `sl/references/orient.md:8-19`, `sl/templates/INTAKE.md:22-27` ("verified = corroborated by governing evidence") | gather gate: cites must resolve, contradiction refuses (`src/stages.ts:108-123`); Brief approval | PRESERVED (stronger: mechanical) |
+| E2 | One writable authority per fact ("Keep one writable authority per fact"; prevents divergent copies) | `sl/SKILL.md:210`, authorities `sl/SKILL.md:54-68` | "One fact, one home" (DESIGN §1:46); CLI sole writer; claim lease (DESIGN §3) | PRESERVED (stronger: enforced) |
+| E3 | Human-only test (closed pause list; prevents both runaway autonomy and needless pings) | `sl/SKILL.md:83-103` ("Cost, size, novelty, disagreement, or uncertainty alone does not pass") | Closed wait-reason enum, exit 2 otherwise; "Cost, size, novelty or uncertainty never stop a session" (DESIGN §4:282-286) | PRESERVED (stronger: enum enforced) |
+| E4 | Material/narrow correction split ("Ambiguity defaults to material"; prevents scope creep disguised as fixes) | `sl/SKILL.md:179-206` | `regress --kind narrow\|material`, "ambiguity counts" (DESIGN §4:260-269; `src/stages.ts:327-336`) | PRESERVED |
+| E5 | Vision freeze + vision-breach stop ("Immediately stop… Only the human may choose"; prevents drift) | Freeze `sl/references/review-plan.md:30-36`; breach `sl/SKILL.md:198-206` | `brief_hash` at approval; any drift → `scope-change` stop, `--no` restores (`src/stages.ts:50-78`) | PRESERVED (stronger: hash-enforced; freeze is earlier, at office-hours per R15/R41 — deliberate, costs a re-approval when gather contradicts) |
+| E6 | Independent challenger ("Require `pass` or one evidence-backed mismatch… repeat until… agree"; prevents self-confirming plans) | `sl/references/orient.md:34-41` (unconditional: "A simple request does not waive this sequence" :31-32); `sl/references/review-plan.md:30-36` | Plan cold read for m/l only (`src/review.ts:41-47`); disputed-finding second opinion is a card line (`cards/verify.md`); reviewer independence advisory (DESIGN §15) | WEAKENED: xs/s get no independent challenge anywhere; no orientation/Brief challenge at any size |
+| E7 | Milestone subloops with inherited gates (lite re-gate, "skim only the satisfied gates"; prevents re-paying orientation per milestone) | `sl/SKILL.md:107-120`; `sl/references/session-workspace.md:161-197` | Regress-to-owning-stage + computed proof/review staleness (DESIGN §4:260-269, §9:594-599); multi-milestone session replaced by one-session-per-ticket + `split` children | DELIBERATELY DROPPED as session shape (R8; R21) — drop was right for parallelism, but split children re-run gather/grill with no reuse of parent Evidence/Decisions |
+| E8 | Decision loop, adversarial roles (questioner/answerer/challenger, "tie toward the simplest reversible option"; prevents single-agent rationalization) | `sl/references/decision-loop.md:13-29` | D-records persist fact/intent/by/cite (`src/stages.ts:124-138`) but one agent writes them unchallenged; no role separation | WEAKENED: the record kept, the deliberation lost |
+| E9 | Batched human questions in plain language ("smallest useful question a seven-year-old could follow, with options in recommendation order"; prevents jargon walls and ping-per-question) | `sl/references/human-guidance.md:21-28`; ask-only-when-cheapest `sl/references/decision-loop.md:5-6` | Batching enforced (`wait -q…`, one answer per question, `src/stages.ts:312-318`); style rule absent | WEAKENED: batching stronger, plain-language lost (open GAP SL-quest/G9, ruled in R64, not yet in cards) |
+| E10 | Checkpoint discipline (narrowest proof + diff/secrets inspect before commit; "Resolve and retry a failed required checkpoint before further risky work") | `sl/SKILL.md:160-177` | Plain git commits; `checkpoint` command cut (round-3 cut list, R34); secrets reach the branch before verify (DESIGN §15) | WEAKENED by deliberate cut — cut of the *command* was right (R33: checks that matter run as proof+CI), but the inspect-diff-before-commit habit has no card line |
+| E11 | Friction capture at consolidation ("Record process friction at consolidation"; prevents re-paying the same pain) | `sl/SKILL.md:221-222` (prior research notes `consolidate.md` never implemented it) | Land-card `factory-repair` ticket line + `status --metrics` top-reasons/promote-rule loop (DESIGN §13) | PRESERVED (stronger: typed + measured) |
+| E12 | Routing to the right skill at the right moment (phase matrix + global "Unexpected failure → diagnosing-bugs before editing") | `sl/references/skill-routing.md:62-82,95-102` | Slots + `when`-matched guides is a better mechanism (data, swappable); but all slots default `builtin` (`templates/adlc.yaml:4-14`) after R63 was withdrawn by the owner, and debug triggers only "after repeated reds" (`cards/build.md`) | WEAKENED: better mechanism, empty default wiring, weaker triggers. Slot defaults need owner re-approval; guides do not |
+| E13 | Grilling design-tree discipline (frontier rounds, recommendation-ordered options, "Word each question so 'yes' accepts") | `grilling/SKILL.md:6-30`; mandatory orientation grilling `sl/references/orient.md:27-33` | Card shape only ("≤3 questions" xs/s, "traverse the design tree" m/l, `cards/grill.md`); grilling skill not wired by default | WEAKENED (same root cause as E12) |
+| E14 | Review axes kept distinct, never reranked (prevents one axis masking another) | `sl/references/review-plan.md:3-14`; `code-review/SKILL.md:76-88` | Axes required + configurable, incl. architecture/simplicity (`src/review.ts:100-103`; `src/config.ts:96`); aggregation no-rerank rule has no card line | PRESERVED (minor: aggregation rule implicit) |
+| E15 | Diagnose-before-edit (tight red-capable loop first; "No red-capable command, no Phase 2"; prevents fix-by-vibes) | `sl/references/skill-routing.md:100`; `sl/references/dependency-overlays.md:191-196`; `diagnosing-bugs/SKILL.md:57-66` | debug slot exists but builtin-by-default and late-triggered (E12); verify card hypotheses-first line covers review stage only | WEAKENED |
+| E16 | Smallest slice + simplicity ladder (prevents overbuilt diffs) | `sl/references/plan.md:1-4`; ponytail-full at plan/deliver/review (`sl/references/skill-routing.md:68-72`) | Smallness enforced (size budgets, `src/stages.ts:226-237`); ponytail judgement not wired | WEAKENED: smallness kept, simplicity judgement lost in builtin mode |
+| E17 | Outcome-focused plans, non-binding private structure (prevents plans that over-constrain delivery) | `sl/references/plan.md:5-13`; `sl/SKILL.md:211-212` | Tasks+AC+checks with box-flip freeze (`src/stages.ts:217-219`) | PRESERVED (stricter than sdlc-loop — note as friction, not essence loss) |
+| E18 | Resume without rediscovery (reread bound artifacts, "not conversation memory") | `sl/templates/GOAL.md:20-23` | SessionStart hook state digest + single session file + handoff/take (DESIGN §7) | PRESERVED (stronger) |
+| E19 | Coordinator-only integration; helpers return findings, never write shared state | `sl/references/coordination.md:26-32`; `sl/references/session-workspace.md:156-159` | CLI owns all session state; orchestrator edits denied by hook | PRESERVED (stronger: agents cannot write it at all) |
+
+Counts: PRESERVED 10 (E1–E5, E11, E14, E17–E19) · WEAKENED 8 (E6, E8–E10, E12, E13, E15, E16) · LOST 0 · DELIBERATELY DROPPED 1 (E7, R8/R21 — right call).
+
+## Restore list, ranked by impact (prefer card/guide/gate/data; no new commands)
+
+1. **Wire the proven skills as guides + tighten triggers (E12/E13/E15/E16/E8)** — add `templates/guides.yaml` rows for grilling (grill), research (gather), tdd (build), diagnosing-bugs (build), code-review (verify), domain-modeling (grill), ponytail (plan/build/review), codebase-design (plan), prototype (gather) with `when` matchers (~15 data lines); build card: "first unexpected failure/regression → debug skill before editing" (1 line); grill card: frontier + recommendation-order + yes-accepts rule (3 lines). Slot *defaults* stay owner-gated (R63 withdrawn) — guides are unilateral and sufficient.
+2. **Plain-language question style (E9)** — grill + office-hours cards: "ask the smallest question a seven-year-old could follow; options in recommendation order; infer choices from ordinary replies" (3 prose lines; R64/G9 already rules this).
+3. **Independent challenge below m (E6)** — grill card: "a fresh role challenges the Brief/Decisions: pass or one evidence-backed mismatch; repeat until pass" (2 lines, no code); optionally extend the plan cold-read J gate to s (`src/review.ts:42`, +1 test ~10 lines).
+4. **Decision-loop roles for material calls (E8)** — grill card: "material decisions need an evidence-cited answer plus an independent challenger pass in a different role; ties go to the simplest reversible option; record the assumption" (4 lines).
+5. **Inspect-diff checkpoint line (E10)** — build card: "before each commit: inspect the diff for scope/secrets, run the narrowest proof" (2 lines).
+6. **Split inherits parent evidence (E7 gap, optional)** — `split` copies parent Evidence/Decisions as cited starting rows in children (~10 src lines + 1 card line + test).
+
+## What ADLC does better (so both sides are visible)
+
+Mechanical gates replace ~40 prose-only assertions (prior research §4); proof rows bind command+exit+SHA+machine instead of hand-typed ledger lines; claim/epoch leases + `take --steal` replace single-coordinator prose; CI + SSH-signed approvals replace self-attestation; land/PR integration, ticket queue with admission, size budgets, computed proof/review staleness, and metrics-driven rule promotion have no sdlc-loop equivalent; progressive disclosure (30-line skill + one card + on-demand guides) replaces 15–35k-token phase loads.
+
+## One ticket through both: "CSV export on the orders page" (size m)
+
+| Step | sdlc-loop agent | ADLC agent (today, builtin) |
+|---|---|---|
+| Orient | Intake matrix disposes each claim; Wayfinder grills outcome/scope/risks to human-confirmed shared understanding; challenger must pass | Office-hours drafts Brief from ticket, batch-interviews human, awaits approval; no challenger; grilling depth depends on the model's unaided skill |
+| Facts | Research tickets + prototype evidence under `evidence/`; uncertainty explicit | Gather rows with enforced resolving cites; contradiction forces regress — tighter on cites, thinner on deep research habit |
+| Decisions | Decision loop: answerer + challenger per material call, assumptions recorded | D-lines persisted with by/cite, but single-agent, unchallenged |
+| Plan | Outcome-focused OpenSpec; 3-axis review incl. Architecture+Simplicity recursion to All Good | Tasks+scope+AC coverage gated; m/l cold read; no simplicity recursion (rightly cut — it could not terminate, prior research §2.3) |
+| Build | TDD-conditional, ponytail-full, diagnose-before-edit on any unexpected failure | Tests-per-AC + size budget enforced; debug only after repeated reds; no red-loop-first habit |
+| Verify | 3-axis review + batched repair + full-gate-or-ledger proof | Independent review with stable IDs, cited withdrawals, fresh proof rows, UI screenshots — stronger and checkable |
+| Land/close | Consolidate: sync/archive OpenSpec, checkpoint; friction step missing in practice | PR + CI witness + merge gate + friction ticket + metrics — strictly more |
+
+Honest verdict on the walkthrough: on process compliance ADLC already behaves better — nothing can be skipped silently. On judgement quality for ambiguous work (what to ask, what to challenge, how to diagnose, how to keep it simple) today's builtin ADLC agent behaves worse than the sdlc-loop agent with its skills loaded; restores 1–4 close that gap without new code.
+
+## Overall judgement
+
+ADLC preserved every structural essence element (evidence gating, single authority, human-only test, correction split, vision freeze/breach, friction capture, resume, coordinator ownership) and mechanized most of them past what prose could hold, while rightly dropping the multi-milestone session (R8) and the non-terminating architecture recursion; what weakened is almost entirely judgement density — the challenger, decision loop, grilling discipline, diagnose-first and simplicity habits — and it weakened through one reversible cause, empty default skill wiring after R63's withdrawal, plus two unbuilt ruled lines (G9 style, E6 challenge); restoring guides + five card lines (~25 lines, no new commands) would leave ADLC behaviourally at parity on judgement and ahead everywhere else.
