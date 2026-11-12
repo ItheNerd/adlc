@@ -4,7 +4,8 @@ import { expect, test } from 'vite-plus/test';
 import { world, type Machine } from './helpers/machine.js';
 import { readSession } from '../src/session.js';
 
-const body = '## Verification\n- `src/app.ts` prints `hello`';
+const body =
+  '## Problem\nP\n## Outcome\nO\n## Out of scope\nN\n## Verification\n- `src/app.ts` prints `hello`';
 async function ticket(a: Machine, title = 'first') {
   const r = await a.run(
     ['ticket', 'new', title, '--size', 'xs', '--files', 'src/**', '--body', '-'],

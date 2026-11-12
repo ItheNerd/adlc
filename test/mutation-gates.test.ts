@@ -315,7 +315,9 @@ test.concurrent('usage.errors-name-the-problem-and-a-next-command', async () => 
   // An edit of one field keeps the human's title and body.
   expect(ticket).toContain('title: New greeting');
   expect(ticket).toContain('priority: 1');
-  expect(ticket).toContain('## Verification\n- `src/app.ts` exports `hello`');
+  expect(ticket).toContain(
+    '## Problem\nP\n## Outcome\nO\n## Out of scope\nN\n## Verification\n- V1: `src/app.ts` exports `hello`',
+  );
   expect((await r.git(['ls-tree', '--name-only', 'origin/adlc/tickets', 'tickets/'])).trim()).toBe(
     'tickets/t-1.md',
   );
@@ -327,7 +329,8 @@ test.concurrent('start.records-configured-human-gates-and-repair-cap', async () 
     c.human = ['merge', 'plan'];
     c.rounds.cap = 5;
   });
-  const body = '## Verification\n- `src/app.ts` exports `hello`';
+  const body =
+    '## Problem\nP\n## Outcome\nO\n## Out of scope\nN\n## Verification\n- `src/app.ts` exports `hello`';
   await r.run(['ticket', 'new', 'New greeting', '--size', 'xs', '--body', body]);
   const result = await r.run(['start', 't-1', '--human', 'verify']);
   expect([result.code, result.data.rounds.cap]).toEqual([0, 5]);

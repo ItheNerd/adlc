@@ -1,90 +1,141 @@
 {
-  "origin": ["codebase", "origin reachable", "git fetch origin"],
-  "version": ["codebase", "installed version equals requires", "npm i -g adlc-loop@{requires}"],
+  "origin": ["codebase", "origin reachable", "git fetch origin", "minutes"],
+  "version": [
+    "codebase",
+    "installed version equals requires",
+    "npm i -g adlc-loop@{requires}",
+    "minutes"
+  ],
   "checks": [
     "tests",
     "checks and fallback configured",
-    "Configure verify.checks and fallback in adlc.yaml; commit and publish"
+    "Configure verify.checks and fallback in adlc.yaml; commit and publish",
+    "hours"
   ],
   "models": [
     "parallel",
     "builder and reviewer models differ",
-    "Choose different role models in adlc.yaml; commit and publish"
+    "Choose different role models in adlc.yaml; commit and publish",
+    "minutes"
   ],
-  "node": ["codebase", "Node >=24", "npm exec --yes --package=node@24 -- adlc doctor"],
-  "git": ["codebase", "Git >=2.40", "winget upgrade --id Git.Git --exact"],
+  "node": ["codebase", "Node >=24", "npm exec --yes --package=node@24 -- adlc doctor", "minutes"],
+  "git": ["codebase", "Git >=2.40", "winget upgrade --id Git.Git --exact", "minutes"],
   "working": [
     "codebase",
     "working config equals the published gate config",
-    "git restore --source=origin/{branch} -- adlc.yaml"
+    "git restore --source=origin/{branch} -- adlc.yaml",
+    "minutes"
   ],
   "machine": [
     "parallel",
     "machine name set when machines are configured",
-    "git config adlc.machine local"
+    "git config adlc.machine local",
+    "minutes"
   ],
-  "identity": ["parallel", "clone identity set", "adlc doctor --fix"],
-  "tracker": ["tickets", "tracker accessible", "git push origin HEAD:refs/heads/{tracker}"],
+  "identity": ["parallel", "clone identity set", "adlc doctor --fix", "minutes"],
+  "tracker": [
+    "tickets",
+    "tracker accessible",
+    "git push origin HEAD:refs/heads/{tracker}",
+    "minutes"
+  ],
   "recommendations": [
     "tests",
     "secrets, on_edit and concurrency gate configured",
-    "git diff -- adlc.yaml"
+    "git diff -- adlc.yaml",
+    "hours"
   ],
-  "root": ["parallel", "env.root is outside the repository and writable", "git diff -- adlc.yaml"],
+  "root": [
+    "parallel",
+    "env.root is outside the repository and writable",
+    "git diff -- adlc.yaml",
+    "minutes"
+  ],
   "longpaths": [
     "parallel",
     "short worktree root or Git long paths enabled",
-    "git config core.longpaths true"
+    "git config core.longpaths true",
+    "minutes"
   ],
-  "openspec": ["codebase", "OpenSpec >=1.17 <2 when used", "npm i -g @fission-ai/openspec@1.17.0"],
+  "openspec": [
+    "codebase",
+    "OpenSpec >=1.17 <2 when used",
+    "npm i -g @fission-ai/openspec@1.17.0",
+    "minutes"
+  ],
   "remote": [
     "parallel",
     "Remote CLI versions match (or no SSH machines configured)",
-    "adlc doctor"
+    "adlc doctor",
+    "minutes"
   ],
-  "permissions": ["parallel", "explicit permission mode in agent argv", "git diff -- adlc.yaml"],
-  "unpushed": ["parallel", "no unpublished session commits", "adlc status --sync"],
-  "generated": ["hooks", "generated files match", "adlc doctor --fix"],
+  "permissions": [
+    "parallel",
+    "explicit permission mode in agent argv",
+    "git diff -- adlc.yaml",
+    "minutes"
+  ],
+  "unpushed": ["parallel", "no unpublished session commits", "adlc status --sync", "minutes"],
+  "generated": ["hooks", "generated files match", "adlc doctor --fix", "minutes"],
   "fallback": [
     "hooks",
     "pre-commit fallback",
     "adlc doctor --fix",
+    "minutes",
     "Call adlc hook pre-commit from your own pre-commit hook; rerun adlc doctor"
   ],
-  "executable": ["codebase", "executable", ""],
+  "executable": ["codebase", "executable", "", "minutes"],
   "local": [
     "hooks",
     "settings.local.json must preserve agent guards",
-    "Edit .claude/settings.local.json to preserve ADLC_AGENT=1 and hooks; rerun adlc doctor"
+    "Edit .claude/settings.local.json to preserve ADLC_AGENT=1 and hooks; rerun adlc doctor",
+    "minutes"
   ],
   "self": [
     "parallel",
     "Claude is available; reviewer attestation is self-reported",
-    "Set roles.reviewer.attest: hook in adlc.yaml; commit and publish"
+    "Set roles.reviewer.attest: hook in adlc.yaml; commit and publish",
+    "minutes"
   ],
   "skill": [
     "codebase",
     "skill resolves",
     "npx skills add",
+    "minutes",
     "has disable-model-invocation: a human runs that step"
   ],
   "guide": [
     "codebase",
     "guide file resolves on the default branch",
-    "Commit the guide file (text, at most 16 KiB) to the default branch or remove the guide; rerun adlc doctor"
+    "Commit the guide file (text, at most 16 KiB) to the default branch or remove the guide; rerun adlc doctor",
+    "minutes"
   ],
   "commands": [
     "hooks",
     "protect.commands entries never match (quote, backslash, extra space or ./ path) or block the loop",
     "Edit protect.commands in adlc.yaml; commit and publish",
+    "minutes",
     "adlc next t-1 --card; adlc advance t-1 --input -; adlc proof t-1; adlc review t-1 --stage code --input -; adlc land t-1; adlc ticket new x; git commit -am work; git push origin adlc/t-1"
   ],
   "parallel": [
     "parallel",
     "no risk tags: shared contracts (schema, API types, config) are undeclared; only file overlap sequences work",
     "git diff -- adlc.yaml",
+    "hours",
     "sequenced by risk: {}; solo tickets and tickets with no files or scope run alone; other work is admitted when its scope (else files) does not overlap; shared contracts not tagged here are unknown, not parallel-safe"
   ],
-  "land": ["codebase", "Land check passed", "adlc doctor"],
-  "ci": ["tests", "CI check passed", "adlc doctor"]
+  "scan": [
+    "tests",
+    "a required status check runs a secret scan",
+    "Add a secrets check to verify.checks (the shipped checks job runs it) and require that job; rerun adlc doctor",
+    "hours"
+  ],
+  "preview": [
+    "tests",
+    "a required status check deploys a preview",
+    "Add a preview deploy job, name it in land.ci and require it; rerun adlc doctor",
+    "days"
+  ],
+  "land": ["codebase", "Land check passed", "adlc doctor", "hours"],
+  "ci": ["tests", "CI check passed", "adlc doctor", "hours"]
 }

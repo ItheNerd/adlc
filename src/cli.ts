@@ -5,8 +5,8 @@ import { z } from 'zod';
 import pkg from '../package.json' with { type: 'json' };
 import { repository, snapshot, type Git } from './git.js';
 import { loadConfig, type Config } from './config.js';
-import type { Command, ProblemId } from './contracts.js';
-import { parseKey, human, isAgent, reason, refusal, refuse } from './contracts.js';
+import { type Command, type ProblemId, parseKey, human, isAgent } from './contracts.js';
+import { reason, refusal, refuse, flagOptions } from './contracts.js';
 
 import { loadSession, type Document } from './session.js';
 import { commands as hostCommands } from './host.js';
@@ -48,12 +48,7 @@ const definitions: Command<Git, Config, Document>[] = (
     : hostCommands
 ).sort((a, b) => a.name.localeCompare(b.name));
 const commands = new Map(definitions.map((c) => [c.name, c]));
-const globals = {
-  json: { type: 'boolean' },
-  C: { type: 'string' },
-  help: { type: 'boolean' },
-  version: { type: 'boolean' },
-} as const;
+const globals = { ...flagOptions('boolean', 'json help version'), ...flagOptions('string', 'C') };
 const purpose = (c: Command<Git, Config, Document>) =>
   `${c.humanOnly ? 'Human-only. ' : ''}${c.purpose}`;
 const usage =
@@ -64,7 +59,7 @@ const usage =
 const meaning =
   '0 ok|2 invalid input|3 gate refused: follow NEXT|4 human stop|5 conflict|7 retry later|8 human-only';
 const exits =
-  'init:0237 doctor:0237 ticket:02578 status:07 start:023578 next:02345 advance:023457 regress:02357 proof:023457 review:023458 handoff:02357 take:03578 wait:2345 approve:0234578 split:02357 drop:02578 env:02378 land:0234578 hook:02';
+  'init:0237 doctor:0237 ticket:023578 status:0237 start:023578 next:023457 advance:023457 regress:023457 proof:023457 review:0234578 handoff:0234578 take:023578 wait:23457 approve:0234578 split:02357 drop:023578 env:023578 land:0234578 hook:02';
 function help(c: Command<Git, Config, Document>) {
   let example = `adlc ${c.name} ${c.synopsis}`;
   while (example.includes('[')) example = example.replace(/\s*\[[^[\]]*\]/g, '');

@@ -201,7 +201,7 @@ test.concurrent('land.ci-on-exact-head: checks that passed on an older head do n
   await s.github(green);
   expect(id(await land(s))).toBe('land.merge');
   const old = await s.origin('adlc/t-1');
-  await s.github({ checks: [{ name: 'ci', bucket: 'pass', sha: old }] });
+  await s.github({ checks: green.checks.map((check) => ({ ...check, sha: old })) });
   expect(id(await land(s))).toBe('land.merge'); // positive control: green on this head
   // A session-only commit moves the head: no product change, so the verify gate still holds.
   await rewrite(s.r, s.at, 'session only', (doc) => {

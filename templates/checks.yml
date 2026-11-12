@@ -1,0 +1,44 @@
+# adlc: the project's own checks, run on the pull request's code. Merge this file to the default
+# branch as .github/workflows/adlc-checks.yml and require the `checks` job in branch protection.
+# It is a second file on purpose: the witness (adlc.yml) runs from the base branch and never runs
+# pull-request code; this job does, without secrets.
+name: adlc-checks
+on:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0 # the base branch's adlc.yaml names the checks
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      # Add your stack's setup here (toolchain, dependency install): adlc assumes none.
+      - name: Every verify.checks entry of the base adlc.yaml (those without env ready)
+        shell: bash
+        run: |
+          if ! config=$(git show "origin/$GITHUB_BASE_REF:adlc.yaml" 2>/dev/null); then
+            echo "::notice::No adlc.yaml on $GITHUB_BASE_REF yet: no checks to run."
+            exit 0
+          fi
+          version=
+          while read -r name value _; do
+            if [ "$name" = requires: ]; then version=${value//[\"\']/}; fi
+          done <<EOF
+          $config
+          EOF
+          git remote set-head origin "$GITHUB_BASE_REF" # adlc reads the base config without the network
+          npx -y "adlc-loop@$version" hook ci
+# A check with `env: ready` needs your environment: give it a job of its own. A preview deploy is
+# also yours; name its job in `land.ci` and adlc waits for it before it merges:
+#
+#   preview:
+#     runs-on: ubuntu-latest
+#     steps:
+#       - uses: actions/checkout@v6
+#       - run: ./scripts/deploy-preview.sh

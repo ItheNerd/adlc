@@ -131,6 +131,7 @@ test.concurrent('doctor.parallel-areas-from-risk: the audit reports what the ris
       detail:
         'no risk tags: shared contracts (schema, API types, config) are undeclared; only file overlap sequences work',
       fix: 'git diff -- adlc.yaml',
+      effort: 'hours',
     },
   ]);
   const tail =
@@ -187,6 +188,7 @@ test.concurrent('config.protect-commands-shape: doctor refuses an entry that can
       detail:
         "protect.commands entries never match (quote, backslash, extra space or ./ path) or block the loop: adlc, it's, git * origin, adlc review, adlc land, git  push, ./x",
       fix: 'Edit protect.commands in adlc.yaml; commit and publish',
+      effort: 'minutes',
     },
   ]);
 });
@@ -222,7 +224,8 @@ test.concurrent('hook.protect-commands-denied / hook.deny.protected-command: con
 test.concurrent('status.metrics-json-raw-facts: pr is the session PR from one gh pr list, null when gh fails', async () => {
   const w = await world(),
     a = w.machines[0]!;
-  const body = '## Verification\n- unit: it works';
+  const body =
+    '## Problem\nP\n## Outcome\nO\n## Out of scope\nN\n## Verification\n- unit: it works';
   await a.run(['ticket', 'new', 'First', '--size', 'xs', '--body', body]);
   await a.run(['start', 't-1']);
   const list = [
@@ -253,7 +256,15 @@ test.concurrent('status.metrics-json-raw-facts: pr is the session PR from one gh
 test.concurrent('status.metrics-rejects-malformed-pr-data: invalid shapes and nonzero replies cannot become raw facts', async () => {
   const w = await world(),
     a = w.machines[0]!;
-  await a.run(['ticket', 'new', 'Fact', '--size', 'xs', '--body', '## Verification\n- works']);
+  await a.run([
+    'ticket',
+    'new',
+    'Fact',
+    '--size',
+    'xs',
+    '--body',
+    '## Problem\nP\n## Outcome\nO\n## Out of scope\nN\n## Verification\n- works',
+  ]);
   await a.run(['start', 't-1']);
   for (const rule of [
     { code: 0, stdout: JSON.stringify([{ number: 'bad', headRefName: 'adlc/t-1' }]) },

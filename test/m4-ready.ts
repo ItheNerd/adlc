@@ -12,7 +12,10 @@ import { exec, installStubs, pathKey } from './helpers/stubs.js';
 /** Branch protection and CI as a repository ready to land has them. */
 export const green = {
   protection: { required_status_checks: { strict: true, contexts: ['adlc', 'ci'] } },
-  checks: [{ name: 'ci', bucket: 'pass' }],
+  checks: [
+    { name: 'ci', bucket: 'pass' },
+    { name: 'adlc', bucket: 'pass' },
+  ],
 };
 type Options = {
   /** Edits the adlc.yaml on main; the session is rebased onto it with plain git. */

@@ -5,8 +5,8 @@ import { createHash, randomBytes } from 'node:crypto';
 import { parse, stringify } from 'yaml';
 import { z } from 'zod';
 import * as C from './contracts.js';
-import { refuse, refusal, Refusal } from './contracts.js';
-import type { Flags, CommandResult, ProblemId } from './contracts.js';
+import { refuse, refusal, Refusal, type Flags, type CommandResult } from './contracts.js';
+import { type ProblemId } from './contracts.js';
 
 import { type Git, isSha, lock } from './git.js';
 
@@ -26,6 +26,7 @@ const proof = z.strictObject({
   platform: z.string(),
   epoch: z.number().int().positive(),
   at,
+  cmd: z.string().optional(), // hash of the check's configuration when it ran
 });
 export const sessionSchema = z
   .strictObject({
@@ -174,13 +175,10 @@ export async function writeSession(
     for (const path of evidence) {
       const file = resolve(git.root, path);
       const bytes = await readFile(file).catch(() => Buffer.alloc(0));
-      const signature = bytes.subarray(0, 12).toString('hex');
-      const image =
-        /^89504e470d0a1a0a|^ffd8ff|^474946383[79]61/.test(signature) ||
-        (signature.startsWith('52494646') && signature.slice(16) === '57454250');
-      const regular = (await stat(file).catch(() => null))?.isFile() && bytes.length >= 24;
+      const regular = (await stat(file).catch(() => null))?.isFile();
       const real = (await realpath(file).catch(() => '')) === file;
-      refuse(real && regular && image, 'review.evidence', `adlc next ${s.key} --card`);
+      const image = real && regular && C.realImage(bytes);
+      refuse(image, 'review.evidence', `adlc next ${s.key} --card`);
       blobs[path] = await git.exec(['hash-object', '-w', '--', path]);
     }
     const parent = evidence.length

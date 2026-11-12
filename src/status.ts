@@ -9,7 +9,9 @@ import { type Document, loadSession, sessionPath } from './session.js';
 import { type Ticket, ranked } from './tracker/markdown.js';
 
 import { sessionPrs, openPr, ciRead } from './tracker/github.js';
-import { next, integrity, cardText, landing, hosts, skillFile, guideFile } from './stages.js';
+import { next, integrity, cardText, landing, currentHosts, skillFile } from './stages.js';
+import { guideFile } from './stages.js';
+
 import { refuse, refusal, Refusal, type Command } from './contracts.js';
 
 type Filter = { key?: string; ready?: boolean; human?: boolean; released?: boolean };
@@ -31,7 +33,6 @@ async function status(git: Git, config: Config, filter: Filter) {
     sessions = new Map<string, Document | Refusal>(),
     completed = new Map<string, boolean>(),
     byKey = new Map(all.map((t) => [t.key, t]));
-  // Admission considers every session even when the caller requests one ticket.
   for (const t of all) {
     completed.set(t.key, await tracker.done(t.key));
     try {
@@ -167,14 +168,16 @@ async function card(git: Git, config: Config, doc: Document, ticket: Ticket, rol
   );
   const s = doc.meta,
     r = config.roles[role as keyof Config['roles']],
-    // Rung zero uses the base role; escalation entries start at rung one.
-    rung = r.escalate[Math.max(0, s.rounds.rung) - 1] ?? { model: r.models[0], effort: r.effort };
+    size = C.section(doc.body, 'Brief').match(/^Size:\s*(\S+)/m)?.[1] ?? ticket.size ?? 'unsized',
+    at = Math.max(s.rounds.rung, r.start[size as 'xs'] ?? 0),
+    rung = r.escalate[at - 1] ?? { model: r.models[0], effort: r.effort };
   const packet = [
+    ...C.criteria(ticket.body).map((c) => `criterion ${c}`),
     `key: ${s.key}`,
     `stage: ${s.stage}`,
-    `size: ${C.section(doc.body, 'Brief').match(/^Size:\s*(\S+)/m)?.[1] ?? ticket.size ?? 'unsized'}`,
+    `size: ${size}`,
     `slot: ${config.slots[slotFor(s.stage)]}`,
-    `role: ${role}; rung: ${s.rounds.rung}; model: ${rung.model}; effort: ${rung.effort}`,
+    `role: ${role}; rung: ${at}; model: ${rung.model}; effort: ${rung.effort}`,
     `session: .adlc/sessions/${s.key}.md`,
     `tasks: ${template(config.plan.tasks, s.key, git.root)}`,
     `scope: ${s.scope.join(', ')}`,
@@ -192,7 +195,7 @@ async function card(git: Git, config: Config, doc: Document, ticket: Ticket, rol
 async function guide(git: Git, config: Config, key: string, name: string) {
   const cmd = `adlc next ${key ? `${key} ` : ''}--card`,
     g = Object.hasOwn(config.guides, name) && config.guides[name],
-    host = hosts[process.env.CLAUDECODE ? 0 : 1]!;
+    host = currentHosts()[0]!;
   if (!g) throw refusal('guide.unknown', cmd, name, Object.keys(config.guides).join(', ') || cmd);
   const found = g.skill && (await skillFile(git.root, host, g.skill)),
     where = `${g.skill} at ${host}/skills/${g.skill}/SKILL.md`;
@@ -230,7 +233,6 @@ async function metrics(git: Git, config: Config) {
   const tracker = createTracker(git, config),
     facts: (Fact | { key: string; invalid: true })[] = [],
     prs = new Map((await sessionPrs(git).catch(() => [])).map((p) => [p.headRefName, p.number]));
-  // One listing: a merged session's branch may be deleted, its final file is on the default branch.
   const merged = new Set(await git.files(`origin/${git.branch}`, '.adlc/sessions/'));
   for (const t of await tracker.list()) {
     const branch = `origin/adlc/${t.key}`,
@@ -296,9 +298,7 @@ export function commands(): Command<Git, Config, Document>[] {
       synopsis: '[key] [--ready] [--human] [--metrics] [--sync]',
       purpose: 'List tickets and session state',
       key: 'optional',
-      args: {
-        ...C.flagOptions('boolean', 'ready human metrics sync'),
-      },
+      args: C.flagOptions('boolean', 'ready human metrics sync'),
       async run({ git, config, key, stale, values: v }) {
         if (v.metrics) return metrics(git, config);
         const filter = { key, ready: !!v.ready, human: !!v.human };

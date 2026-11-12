@@ -1,4 +1,5 @@
 import { attest } from './m3fix-attestation.js';
+import { png } from './helpers/image.js';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect, test } from 'vite-plus/test';
@@ -9,7 +10,13 @@ import { exec, installStubs, pathKey, pathWithout } from './helpers/stubs.js';
 import { packedCli } from './helpers/cli.js';
 import { green, ready, type Ready } from './m4-ready.js';
 
-const pending = { ...green, checks: [{ name: 'ci', bucket: 'pending' }] };
+const pending = {
+  ...green,
+  checks: [
+    { name: 'ci', bucket: 'pending' },
+    { name: 'adlc', bucket: 'pass' },
+  ],
+};
 const land = (s: Ready) => s.run(['land', 't-1']);
 const id = (result: { problems: { id: string }[] }) => result.problems[0]?.id;
 const created = async (s: Ready) => (await s.gh()).filter((argv) => argv[1] === 'create');
@@ -134,13 +141,21 @@ test.concurrent('land.base-merge-reenters-verify: a product change on the base',
   expect(await s.stubs.calls('openspec')).toHaveLength(1);
 });
 
-test.concurrent('land.base-merge-reenters-verify: a base change outside product paths lands', async () => {
+test.concurrent('land.openspec-semantic-edit-stales: integration requires fresh proof before opening a PR', async () => {
   const s = await ready();
   await s.github(green);
   const base = await moveBase(s, 'openspec/specs/greeting.md', '# Greeting\n');
-  expect(id(await land(s))).toBe('land.merge');
+  const stale = await land(s);
+  expect([stale.code, id(stale), stale.next.cmd]).toEqual([
+    3,
+    'proof.stale',
+    'adlc proof t-1 unit',
+  ]);
+  expect(await created(s)).toEqual([]);
   const { meta } = await s.session();
   expect([meta.stage, meta.base.sha]).toEqual(['land', base]);
+  expect((await s.run(['proof', 't-1'])).ok).toBe(true);
+  expect(id(await land(s))).toBe('land.merge');
   expect((await pulls(s))[0]!.headRefOid).toBe(await s.origin('adlc/t-1'));
 });
 
@@ -216,13 +231,7 @@ test.concurrent('land.evidence-removed-before-pr: linked at review.sha instead',
     review: { findings: [], ac_confirmed: [{ ac: 'AC1', cite: image }] },
     before: async (r, at) => {
       await mkdir(join(at, '.adlc/evidence/t-1'), { recursive: true });
-      await writeFile(
-        join(at, image),
-        Buffer.from(
-          'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aL1kAAAAASUVORK5CYII=',
-          'base64',
-        ),
-      );
+      await writeFile(join(at, image), png());
     },
   });
   await s.github(green);
@@ -401,7 +410,8 @@ test.concurrent('evidence.done-without-pr: Result on stdin, state done, no PR', 
     bin = await packedCli();
   const ok = (result: { ok: boolean }) =>
     expect(result, JSON.stringify(result)).toMatchObject({ ok: true });
-  const verification = '## Verification\n- `src/app.ts` is described';
+  const verification =
+    '## Problem\nP\n## Outcome\nO\n## Out of scope\nN\n## Verification\n- `src/app.ts` is described';
   ok(
     await r.run([
       'ticket',

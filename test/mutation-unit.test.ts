@@ -61,8 +61,8 @@ async function refusal(call: () => unknown) {
 test.each([
   ['Non-goals missing', 'Non-goals: Network\n', ''],
   ['Problem missing', 'Problem: Old greeting\n', ''],
-  ['no acceptance criterion', 'AC1: `src/app.ts` exports `hello`\n', ''],
-  ['duplicate AC id', 'Size: xs', 'AC1: `dup`\nSize: xs'],
+  ['no acceptance criterion', 'AC1: [V1] `src/app.ts` exports `hello`\n', ''],
+  ['duplicate AC id', 'Size: xs', 'AC1: [V1] `dup`\nSize: xs'],
   ['unknown disposition', 'proceed', 'maybe'],
   ['measure with three parts', 'Size: xs', 'Measure: latency / 10ms / 5ms\nSize: xs'],
   ['measure with a blank part', 'Size: xs', 'Measure: latency / / 5ms / 2027-01-01\nSize: xs'],
@@ -357,13 +357,11 @@ const proofConfig = config({
 });
 test.each([
   ['a passing row at a known commit', 'unit', {}, [], true],
-  [
-    'session and plan files changed since',
-    'unit',
-    {},
-    ['.adlc/sessions/t-1.md', 'openspec/x'],
-    true,
-  ],
+  ['session files changed since', 'unit', {}, ['.adlc/sessions/t-1.md'], true],
+  // ADR 0024: under openspec/ only box flips and archive moves keep a row fresh.
+  ['proof.openspec-semantic-edit-stales', 'unit', {}, ['openspec/specs/x.md'], false],
+  ['an edited archived file', 'unit', {}, ['openspec/changes/archive/2026-t-1/x.md'], false],
+  ['proof.command-change-stales', 'unit', { cmd: 'other' }, [], false],
   ['no row', 'unit', null, [], false],
   ['a red row', 'unit', { exit: 1 }, [], false],
   ['a row for an unknown commit', 'unit', { sha: 'b'.repeat(40) }, [], false],
@@ -374,8 +372,12 @@ test.each([
   ['the platform the label names', 'linux', {}, [], true],
   ['another platform than the label names', 'linux', { platform: 'win32' }, [], false],
 ])('proof.fresh: %s', async (_name, check, over, changed, expected) => {
-  const git = { tip: async (ref: string) => (ref === sha ? sha : null), diff: async () => changed };
-  const proof = over ? { ...proofRow, ...over } : undefined;
+  const tip = async (ref: string) => (ref === sha ? sha : null);
+  const git = { tip, diff: async () => changed, show: async (ref: string) => `text at ${ref}` };
+  const cmd = hash(
+    JSON.stringify([proofConfig.verify.checks[check], proofConfig.verify.checks[check]!.run]),
+  ).slice(7, 19);
+  const proof = over ? { ...proofRow, cmd, ...over } : undefined;
   expect(await fresh(git as unknown as Git, proofConfig, proof, check)).toBe(expected);
 });
 
@@ -426,7 +428,7 @@ test('approve.yes-advances-policy-brief-and-repair-cap', async () => {
   const stuck = waiting('stuck', ['Guidance?']);
   expect((await approve(noGit, config(), stuck, ['Try X'], false)).rounds.cap).toBe(3);
   const draft = { ...waiting('approve-brief', ['Approve?'], { stage: 'office-hours' }), tip: sha };
-  const s = await approve(noGit, config(), draft, [], false);
+  const s = await approve(memoryGit([ticket()]), config(), draft, [], false);
   expect([s.stage, s.brief_hash, s.gates['office-hours']?.by]).toEqual([
     'gather',
     hash(briefText),
@@ -571,7 +573,8 @@ test.each([
   expect(await refusal(handoff)).toBe('2 handoff.note');
 });
 
-const verified = '## Verification\n- `src/app.ts` works';
+const verified =
+  '## Problem\nP\n## Outcome\nO\n## Out of scope\nN\n## Verification\n- `src/app.ts` works';
 test.each([
   ['an unsized ticket', { size: null }, {}, '3 start.unsized'],
   ['a dropped ticket', { status: 'dropped' }, {}, '3 start.unsized'],
@@ -613,7 +616,8 @@ test('lock.exclusive-dead-pid-evicted-token-owned', async () => {
 // runs alone, after the parallel files, and stays out of the fast lane.
 
 // ---- status, readiness and blockers over an in-memory snapshot (as `snapshot()` loads it)
-const body = '## Verification\n- `src/app.ts` works';
+const body =
+  '## Problem\nP\n## Outcome\nO\n## Out of scope\nN\n## Verification\n- `src/app.ts` works';
 const t = (n: number, over = {}) =>
   ticket({ key: `t-${n}`, files: [`src/m${n}/**`], body, ...over });
 const s = (n: number, over = {}) =>

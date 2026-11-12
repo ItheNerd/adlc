@@ -68,6 +68,6 @@ export default defineConfig({
     dts: false,
     outExtensions: () => ({ js: '.js' }),
     shims: true,
-    deps: { alwaysBundle: ['yaml', 'zod', 'cross-spawn'] },
+    deps: { alwaysBundle: ['yaml', 'zod', 'cross-spawn', 'pngjs', 'jpeg-js'] },
   },
 });

@@ -27,7 +27,7 @@ beforeAll(async () => {
         '--files',
         'src/**',
         '--body',
-        '## Verification\n- `src/app.ts` works',
+        '## Problem\nP\n## Outcome\nO\n## Out of scope\nN\n## Verification\n- `src/app.ts` works',
       ])
     ).code,
   ).toBe(0);

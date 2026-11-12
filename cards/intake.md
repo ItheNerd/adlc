@@ -21,7 +21,7 @@ adlc ticket edit <existing-key> --add-source "<other-url>"
 adlc status --ready
 ```
 
-Submit only through ticket commands. Exact source matches return the existing key without writing.
+Submit only through ticket commands. A new ticket with `--source` is always `needs-review`. Exact source matches return the existing key without writing.
 Merge other sources into an existing ticket with add-source; do not rewrite its intent.
 The host schedules this one-shot card; there is no cursor or daemon.
 A human clears needs-review and answers intent questions; never clear it as an agent.

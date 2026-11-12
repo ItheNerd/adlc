@@ -11,7 +11,7 @@ import { type Git, repository, snapshot, writeAtomic } from './git.js';
 import { identity } from './session.js';
 import { proc } from './proc.js';
 import { quote } from './env.js';
-import { gh, repoView } from './tracker/github.js';
+import { gh, repoView, required } from './tracker/github.js';
 import { adapters } from './tracker/index.js';
 import { owned } from './host.js';
 import { guideFile, hosts, skillFile } from './stages.js';
@@ -96,8 +96,9 @@ async function generate(git: Git, config: Config, fix: boolean) {
     files[path] = text;
   }
   const drift: string[] = [];
-  const workflow = '.github/workflows/adlc.yml';
-  if (!(await read(join(git.root, workflow)))) files[workflow] = await template('ci.yml');
+  for (const [name, source] of Object.entries({ adlc: 'ci.yml', 'adlc-checks': 'checks.yml' }))
+    if (!(await read(join(git.root, `.github/workflows/${name}.yml`))))
+      files[`.github/workflows/${name}.yml`] = await template(source);
   for (const [path, text] of Object.entries(files))
     if ((await read(join(git.root, path))) !== text) {
       drift.push(path);
@@ -120,7 +121,6 @@ async function fallback(git: Git, fix: boolean) {
 }
 type Id = keyof typeof doctorRows;
 type Result = [boolean | string, string?, string?];
-/** A failed probe is a row: a refusal is a gap (unknown when retryable), an I/O error unknown. */
 function settled(error: unknown): Result {
   if (error instanceof Refusal)
     return [error.code === 7 ? 'unknown' : false, error.message, error.cmd];
@@ -172,7 +172,14 @@ export function commands(
       };
       const landed = (list: DoctorCheck<Git, Config>[]) =>
         each(list, (check) => check(git, config).then((w) => warn(w, w || undefined)));
-      // One probe per row of templates/doctor.json, run in its order; a probe may give many rows.
+      const among = async (name: RegExp) => {
+        const ci =
+            config.land.ci === 'required' ? await required(git).catch(() => []) : config.land.ci,
+          inner = ci.includes('checks')
+            ? Object.keys(config.verify.checks).filter((n) => !config.verify.checks[n]!.env)
+            : [];
+        return warn(![...ci, ...inner].some((n) => name.test(n)));
+      };
       const tracker = config.tracker.branch,
         fill: Record<string, string> = { branch: git.branch, tracker, requires: config.requires },
         { builder, reviewer } = config.roles;
@@ -209,8 +216,6 @@ export function commands(
         },
         recommendations: async () => {
           const missing = [
-            !Object.keys(config.verify.checks).some((n) => /secret|gitleak/i.test(n)) &&
-              'secrets check',
             !config.verify.on_edit.length && 'on_edit feedback',
             !config.concurrency.gate.length && 'concurrency gate',
           ].filter(Boolean);
@@ -280,9 +285,8 @@ export function commands(
         },
         fallback: async () => {
           const precommit = await fallback(git, fix);
-          // A skipped fallback leaves Codex commits unguarded: say how to chain it.
           if (precommit.startsWith('skipped'))
-            return ['warning', precommit, doctorRows.fallback[3]];
+            return ['warning', precommit, doctorRows.fallback[4]];
           return [precommit !== 'missing', precommit];
         },
         executable: async () =>
@@ -320,7 +324,6 @@ export function commands(
               hit = found.find(Boolean),
               absent = wanted.filter((host) => !found[hosts.indexOf(host)]).join(', '),
               local = found.some((f) => f && !f.path.startsWith('~')),
-              // A skill only guides use is optional guidance: missing it warns, never fails.
               optional = !slots.includes(name),
               guides = guided.filter(([, g]) => g.skill === name).map(([n]) => n),
               where = hosts.map((h) => `${h}/skills/${name}/SKILL.md`).join(' or ');
@@ -330,7 +333,7 @@ export function commands(
                   ? `is not installed: guides ${guides.join(', ')} stay unloaded until it is at ${where} (repo or home)`
                   : 'is not installed')) ||
               (absent && `is missing for ${absent}`) ||
-              (/^disable-model-invocation:\s*true/m.test(hit!.text) && doctorRows.skill[3]) ||
+              (/^disable-model-invocation:\s*true/m.test(hit!.text) && doctorRows.skill[4]) ||
               (lock && lock.includes(`"${name}"`) !== local && 'differs from skills-lock.json');
             const state = hit || optional ? (why ? 'warning' : true) : false;
             return [state, `skill ${name} ${why || 'resolves'}`, `npx skills add ${name}`];
@@ -346,7 +349,7 @@ export function commands(
               ),
           ),
         commands: async () => {
-          const loop = doctorRows.commands[3]!.split('; '),
+          const loop = doctorRows.commands[4]!.split('; '),
             dead = (e: string) =>
               /["'`^\\]|\s\s|\/\/|(?:^|[\s/])\.\.?\//.test(e) ||
               e !== e.trim() ||
@@ -356,27 +359,28 @@ export function commands(
         },
         parallel: async () => {
           const tags = Object.entries(config.risk).map(([t, r]) => `${t} (${r.paths.join(', ')})`),
-            sequenced = tags.length && doctorRows.parallel[3]!.replace('{}', tags.join(', '));
+            sequenced = tags.length && doctorRows.parallel[4]!.replace('{}', tags.join(', '));
           return warn(!sequenced, sequenced || undefined);
         },
+        scan: () => among(/secret|leak|scan/i),
+        preview: () => among(/preview|staging|deploy/i),
         land: () => landed(checks.local),
         ci: () => landed(checks.ci),
       };
-      const rows: { area: string; state: string; fix: string; detail: string }[] = [];
+      const rows: Record<'area' | 'state' | 'fix' | 'detail' | 'effort', string>[] = [];
       for (const id of Object.keys(doctorRows) as Id[]) {
         if (ci ? !onCi.includes(id) : id === 'ci') continue;
-        // A malformed owned file refuses the command before anything is written.
         const out = await probes[id]().catch((e) =>
             id === 'generated' ? Promise.reject(e) : settled(e),
           ),
-          [area, description, command] = doctorRows[id],
+          [area, description, command, effort] = doctorRows[id],
           list = out === undefined ? [] : !Array.isArray(out) ? [out] : out;
-        // A probe gives no row, one state, one row, or rows.
         for (const [state, detail, repair] of (Array.isArray(list[0]) || !list.length
           ? list
           : [list]) as Result[])
           rows.push({
             area: area!,
+            effort: effort!,
             state: typeof state === 'string' ? state : state ? 'ok' : 'gap',
             detail: detail ?? description!,
             fix: (repair ?? command!).replace(/\{(\w+)\}/, (m, k: string) => fill[k] ?? m),
@@ -388,11 +392,11 @@ export function commands(
       const areas = [...new Set(rows.map((r) => r.area))].map((area) => {
         const w = worst(rows.filter((r) => r.area === area)),
           how = w.fix === 'adlc doctor --fix' ? 'auto' : 'manual';
-        return { area, state: w.state, fix: w.state === 'ok' ? 'none' : how };
+        const [fix, effort] = w.state === 'ok' ? ['none', 'none'] : [how, w.effort];
+        return { area, state: w.state, fix, effort };
       });
       const top = worst(rows),
         stop = ['gap', 'unknown'].includes(top.state) ? top : undefined,
-        // A manual instruction is not a command: it becomes the why, and NEXT rechecks.
         prose = !!stop && /^[A-Z]/.test(stop.fix);
       return {
         data: { rows, areas },
@@ -465,10 +469,10 @@ export function commands(
             proposed: Config['guides'] = parse(await template('guides.yaml'));
           draft.human = merge === 'human' ? ['merge'] : [];
           draft.guides = {};
-          // Only a skill in this repository counts: a home-folder skill is not a teammate's.
           for (const [name, g] of Object.entries(proposed))
             if (
-              (await installed(git.root, g.skill!)).some((f) => f && !f.path.startsWith('~')) &&
+              g.skill &&
+              (await installed(git.root, g.skill)).some((f) => f && !f.path.startsWith('~')) &&
               !g.when.stages!.every((stage) => draft.slots[slotFor(stage)] === g.skill)
             )
               draft.guides[name] = g;

@@ -1,4 +1,9 @@
-# Guides adlc init proposes when the skill is installed and fills no slot at those stages.
+# Proposed guides: init selects installed repository skills not already filling those slots.
+# Copy the project-map entry into adlc.yaml after committing your repository navigation file.
+project-map:
+  file: docs/agents/project-map.md
+  summary: Where code, tests, docs, glossary and decisions live in this repository
+  when: { stages: [gather, grill, plan, build] }
 ui-direction:
   skill: impeccable
   summary: UX and visual direction for user-facing screens before tasks

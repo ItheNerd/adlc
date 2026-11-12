@@ -33,7 +33,8 @@ async function session(
   await prepare?.(a);
   await writeFile(join(a.cwd, '.gitignore'), '.adlc.env\nnode_modules/\n.env.local\n');
   await a.commit('ignore');
-  const body = '## Verification\n- `src/app.ts` works';
+  const body =
+    '## Problem\nP\n## Outcome\nO\n## Out of scope\nN\n## Verification\n- `src/app.ts` works';
   expect((await a.run(['ticket', 'new', 'work', '--size', 'xs', '--body', body])).code).toBe(0);
   const started = await a.run(['start', 't-1']);
   expect(started.code, started.stdout).toBe(0);

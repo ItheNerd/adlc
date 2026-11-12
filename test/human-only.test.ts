@@ -6,24 +6,21 @@ import { commands as envCommands } from '../src/env.js';
 const commands = new Set([...claimCommands, ...stageCommands(), ...envCommands].map((c) => c.name));
 import { repo, started, type Repo } from './helpers/repo.js';
 
-// DESIGN §5 marks a whole command human-only by opening its purpose with "**Human-only.**", one
-// flag with "`--flag` **human-only**", and the two ticket fields in the `ticket` row's prose.
-const rows = readFileSync('docs/design/DESIGN.md', 'utf8')
-  .split(/\r?\n/)
-  .flatMap((row) => {
-    const [, command, purpose] = row.match(/^\| `(\w+)` \| `adlc (?:\\\||[^|])*\| (.*)$/) ?? [];
-    return command ? [{ command, purpose: purpose! }] : [];
-  });
-const humanOnly = rows.flatMap((row) =>
-  row.purpose.startsWith('**Human-only.**') ? row.command : [],
-);
-const humanFlags = rows.flatMap((row) =>
-  [...row.purpose.matchAll(/`(--[a-z-]+)` \*\*human-only\*\*/g)].map(
-    (m) => `${row.command} ${m[1]}`,
-  ),
-);
+// Command policy is generated; flag/field policy is documented immediately below that table.
+const spec = readFileSync('docs/design/DESIGN.md', 'utf8');
+const rows = spec.split(/\r?\n/).flatMap((row) => {
+  const cells = row.replaceAll('\\|', '\0').split(' | '),
+    command = cells[0]?.match(/^\| `(\w+)`$/)?.[1];
+  return command && cells.length === 5 && cells[1]?.startsWith('`adlc ')
+    ? [{ command, purpose: cells[3]!.replaceAll('\0', '|') }]
+    : [];
+});
+const humanOnly = rows.filter((r) => r.purpose.startsWith('Human-only.')).map((r) => r.command);
+const flags = spec.match(/^Human-only flags: (.+)$/m)?.[1] ?? '';
+const humanFlags = [...flags.matchAll(/`([a-z]+ --[a-z-]+)`/g)].map((m) => m[1]!);
 
-const body = '## Verification\n- `src/app.ts` works';
+const body =
+  '## Problem\nP\n## Outcome\nO\n## Out of scope\nN\n## Verification\n- `src/app.ts` works';
 type Case = {
   /** Problem id of the exit-8 refusal. */
   id: string;
@@ -71,9 +68,7 @@ const cases: Record<string, Case> = {
 test('policy.human-only: DESIGN §5 names the human-only commands, flags and fields', () => {
   expect(humanOnly).toEqual(['approve', 'drop']);
   expect(humanFlags).toEqual(['start --allow-overlap', 'take --steal', 'env --force']);
-  expect(rows.find((row) => row.command === 'ticket')!.purpose).toContain(
-    'removing a blocker or `needs-review` is human-only',
-  );
+  expect(spec).toContain('removing a blocker or `needs-review` is human-only');
 });
 
 test('policy.human-only: every shipped human-only command and flag has a case', () => {

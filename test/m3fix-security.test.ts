@@ -45,7 +45,7 @@ test('F16 hook.session-start-keeps-human-stop-context', async () => {
         '--size',
         'xs',
         '--body',
-        '## Verification\n- Check greeting',
+        '## Problem\nP\n## Outcome\nO\n## Out of scope\nN\n## Verification\n- Check greeting',
       ])
     ).code,
   ).toBe(0);

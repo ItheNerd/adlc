@@ -20,7 +20,7 @@ const skill = {
   when: { labels: ['ui'], stages: ['build'] },
 };
 const body = (verification: string) =>
-  `## Problem\n\n## Outcome\n\n## Out of scope\n\n## Verification\n${verification}\n`;
+  `## Problem\nP\n\n## Outcome\nO\n\n## Out of scope\nN\n\n## Verification\n${verification}\n`;
 /** A world whose published config has `guides`, with `files` committed on the default branch. */
 async function guided(guides: Record<string, object>, files: Record<string, string | Buffer> = {}) {
   const w = await world({
@@ -225,8 +225,8 @@ test.concurrent('brief.ui-required-for-ui-signal', async () => {
     a = w.machines[0]!;
   const brief = (ac: string) =>
     `brief: |\n  Problem: Settings do not save\n  Outcome: Settings save\n  Non-goals: Sync\n  ${ac}\n  Size: xs\n  Disposition: proceed\n`;
-  const plain = brief('AC1: Given settings When saved Then `src/app.ts` stores them'),
-    tagged = brief('AC1: [ui] Given settings When saved Then a toast shows');
+  const plain = brief('AC1: [V1] Given settings When saved Then `src/app.ts` stores them'),
+    tagged = brief('AC1: [ui] [V1] Given settings When saved Then a toast shows');
   const tickets = [
     ['--label', 'ui', '--body', body('- unit: saves')],
     ['--body', body('- unit: saves\n- GUI check: open settings, save, see the toast')],
@@ -258,7 +258,7 @@ test.concurrent('brief.ui-required-for-ui-signal', async () => {
     expect(first.json.problems[0].id).toBe('brief.ui');
     expect(first.json.next.cmd).toBe(`adlc advance ${key} --input -`);
     expect(first.json.data.wait).toBeNull();
-    const second = await submit(tagged);
+    const second = await submit(i === 1 ? tagged.replace('[V1]', '[V1, V2]') : tagged);
     expect(second.code).toBe(4);
     expect(second.json.problems[0].id).toBe('brief.approval');
   }

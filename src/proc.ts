@@ -66,13 +66,10 @@ proc.available = async (binary: string, cwd: string) => {
   for (const dir of directories)
     for (const ext of extensions) {
       const path = resolve(cwd, dir, binary + ext);
-      if (
-        await access(path, constants.X_OK)
-          .then(() => stat(path))
-          .then((s) => s.isFile())
-          .catch(() => false)
-      )
-        return true;
+      const file = await access(path, constants.X_OK)
+        .then(() => stat(path))
+        .catch(() => null);
+      if (file?.isFile()) return true;
     }
   return false;
 };

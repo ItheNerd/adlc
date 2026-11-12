@@ -1,4 +1,5 @@
 import { writeFile, mkdir, appendFile } from 'node:fs/promises';
+import { png } from './helpers/image.js';
 import { join } from 'node:path';
 import { stringify } from 'yaml';
 import { expect, test } from 'vite-plus/test';
@@ -199,13 +200,7 @@ test.concurrent('ui.ac-needs-screenshot', async () => {
   await writeFile(join(at, cite), 'not an image');
   const fake = await review(r, at, { findings: [], ac_confirmed: [{ ac: 'AC1', cite }] });
   expect([fake.code, fake.problems[0].id]).toEqual([2, 'review.evidence']);
-  await writeFile(
-    join(at, cite),
-    Buffer.from(
-      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aL1kAAAAASUVORK5CYII=',
-      'base64',
-    ),
-  );
+  await writeFile(join(at, cite), png());
   expect((await review(r, at, { findings: [], ac_confirmed: [{ ac: 'AC1', cite }] })).ok).toBe(
     true,
   );
@@ -218,13 +213,7 @@ test.concurrent('ui.evidence-not-staling-proof', async () => {
     before = (await r.session(at)).meta.proof.unit;
   const cite = '.adlc/evidence/t-1/mobile.png';
   await mkdir(join(at, '.adlc/evidence/t-1'), { recursive: true });
-  await writeFile(
-    join(at, cite),
-    Buffer.from(
-      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aL1kAAAAASUVORK5CYII=',
-      'base64',
-    ),
-  );
+  await writeFile(join(at, cite), png());
   const result = await review(r, at, { findings: [], ac_confirmed: [{ ac: 'AC1', cite }] });
   expect(result.ok).toBe(true);
   expect((await r.session(at)).meta.proof.unit).toEqual(before);
@@ -239,10 +228,7 @@ test.concurrent('F11 ui.each-ac-needs-a-distinct-screenshot', async () => {
     first = '.adlc/evidence/t-1/one.png',
     second = '.adlc/evidence/t-1/two.png';
   await mkdir(join(at, '.adlc/evidence/t-1'), { recursive: true });
-  const image = Buffer.from(
-    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aL1kAAAAASUVORK5CYII=',
-    'base64',
-  );
+  const image = png();
   await writeFile(join(at, first), image);
   const reused = await review(r, at, {
     findings: [],

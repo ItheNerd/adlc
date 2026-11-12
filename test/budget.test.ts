@@ -10,9 +10,10 @@ const lines = (paths: string[]) =>
         .filter((line) => line.trim()).length,
     0,
   );
-// R58 and ADR 0018: v1 hard cap supersedes the temporary integration ceilings.
-test('budget.src: at most 5,100 non-blank runtime source lines (R58, ADR 0018, ADR 0023)', () => {
-  expect(lines(globSync('src/**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}'))).toBeLessThanOrEqual(5_100);
+// R58: the v1 hard cap is 5,200. ADR 0023 had lowered the test to its measured 5,100; the closing
+// pass (ADR 0024) sets it back to the ruled number.
+test('budget.src: at most 5,200 non-blank runtime source lines (R58, ADR 0024)', () => {
+  expect(lines(globSync('src/**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}'))).toBeLessThanOrEqual(5_200);
 });
 test('budget.prose: at most 900 non-blank shipped agent prose lines', () => {
   const paths = [
@@ -24,28 +25,29 @@ test('budget.prose: at most 900 non-blank shipped agent prose lines', () => {
   ].filter(existsSync);
   expect(lines(paths)).toBeLessThanOrEqual(900);
 });
-// R58 / ADR 0022 / ADR 0023: every built module is measured and rounded up to the next ten; ADR 0021
+// R58 / ADR 0024: every built module is measured and rounded up to the next ten; ADR 0021
 // raises config, contracts, host, setup, stages and status for guides, round 5 and M6.
 const overrides: Record<string, number> = {
   'claim.ts': 290,
   'cli.ts': 200,
-  'config.ts': 200,
-  'contracts.ts': 410,
-  'env.ts': 310,
+  'config.ts': 210,
+  'contracts.ts': 440,
+  'env.ts': 320,
   'git.ts': 320,
-  'host.ts': 310,
+  'host.ts': 320,
   'land.ts': 330,
   'proc.ts': 120,
-  'proof.ts': 210,
+  'proof.ts': 240,
   'review.ts': 220,
   'session.ts': 310,
-  'setup.ts': 510,
-  'stages.ts': 520,
+  'setup.ts': 520,
+  'stages.ts': 540,
   'status.ts': 380,
   'tracker/github.ts': 230,
-  'tracker/index.ts': 90,
-  'tracker/markdown.ts': 230,
+  'tracker/index.ts': 80,
+  'tracker/markdown.ts': 240,
 };
+
 const caps = readFileSync('docs/design/DESIGN.md', 'utf8')
   .split(/\r?\n/)
   .flatMap((row) => {
@@ -86,5 +88,5 @@ test('budget.cards-and-skill', () => {
 });
 
 test('budget.catalogue: refusal data has its own measured ceiling (ADR 0022)', () => {
-  expect(lines(['templates/problems.json'])).toBeLessThanOrEqual(290);
+  expect(lines(['templates/problems.json'])).toBeLessThanOrEqual(300); // ADR 0024: measured 299
 });

@@ -19,7 +19,7 @@ beforeAll(async () => {
     '--size',
     'xs',
     '--body',
-    '## Verification\n- `src/app.ts` works',
+    '## Problem\nP\n## Outcome\nO\n## Out of scope\nN\n## Verification\n- `src/app.ts` works',
   ]);
   at = (await a.run(['start', 't-1'])).json.data.worktree;
 }, setupTimeout(120_000));

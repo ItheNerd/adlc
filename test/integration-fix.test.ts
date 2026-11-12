@@ -18,7 +18,7 @@ test('S9 proof.machine-is-the-fenced-holder-before-any-check-runs', async () => 
     '--size',
     'xs',
     '--body',
-    '## Verification\n- Check identity',
+    '## Problem\nP\n## Outcome\nO\n## Out of scope\nN\n## Verification\n- Check identity',
   ]);
   const at = (await a.run(['start', 't-1'])).json.data.worktree as string,
     before = await a.git(['rev-parse', 'HEAD'], at);
@@ -59,7 +59,7 @@ test.each(['missing-file', 'missing-hook', 'linked-file'])(
       '--size',
       'xs',
       '--body',
-      '## Verification\n- Check readiness',
+      '## Problem\nP\n## Outcome\nO\n## Out of scope\nN\n## Verification\n- Check readiness',
     ]);
     const at = (await a.run(['start', 't-1'])).json.data.worktree as string,
       file = join(at, '.adlc.env'),
@@ -133,7 +133,7 @@ test('D5 review.invalid-input-prints-the-canonical-contract-example', async () =
     '--size',
     'xs',
     '--body',
-    '## Verification\n- Check contract',
+    '## Problem\nP\n## Outcome\nO\n## Out of scope\nN\n## Verification\n- Check contract',
   ]);
   const at = (await a.run(['start', 't-1'])).json.data.worktree as string;
   const bad = await a.run(

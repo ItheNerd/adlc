@@ -9,12 +9,13 @@ import { type Config, command } from './config.js';
 import { type Git, commitMessage } from './git.js';
 
 import { proc } from './proc.js';
-import { blocking, hash, loadSession, sessionPath, pushFirst, recordAnswers } from './session.js';
+import { blocking, hash, loadSession, sessionPath, pushFirst } from './session.js';
+import { recordAnswers } from './session.js';
 import { view, writeSession } from './session.js';
 import type { ApprovalRule, Document, Gate } from './session.js';
 import { integrity, landing, next, regressTo, verifyGate } from './stages.js';
 import { gates as reviewGates } from './review.js';
-import { taskFile } from './proof.js';
+import { taskFile, verifyProofs } from './proof.js';
 import { createTracker } from './tracker/index.js';
 import * as github from './tracker/github.js';
 
@@ -72,6 +73,7 @@ async function prBody(git: Git, doc: Document, tasks: string, closing = '') {
   ];
   const unverified = [
     ...b.ui.map((ac) => `${ac} (reviewer cite only)`),
+    ...seen.filter((p) => !b.ui.includes(p.ac)).map((p) => `${p.ac} (reviewer cite, no check)`),
     ...s.findings.filter((f) => f.status === 'waived').map((f) => `${f.id} waived: ${f.title}`),
   ];
   return [
@@ -199,6 +201,7 @@ async function land(git: Git, config: Config, doc: Document, input: unknown) {
     s.base.sha = base;
     await writeSession(git, doc);
   }
+  await verifyProofs(git, config, doc);
   const metric = C.brief(C.section(doc.body, 'Brief')).measure?.split('/')[0]!.trim();
   if (metric) {
     const followUp = { title: `check: ${metric}`, kind: 'evidence', blocked_by: [key] };

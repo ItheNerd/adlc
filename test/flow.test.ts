@@ -45,7 +45,7 @@ test.concurrent.each([
         '--size',
         'xs',
         '--body',
-        '## Verification\n- `src/app.ts` is checked',
+        '## Problem\nP\n## Outcome\nO\n## Out of scope\nN\n## Verification\n- `src/app.ts` is checked',
       ]),
     );
     let at: string = ok(await a.run(['start', 't-1', '--human', 'verify'])).data.worktree;

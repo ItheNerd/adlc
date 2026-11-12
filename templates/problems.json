@@ -9,6 +9,10 @@
   "brief.disposition": [3, "Deferred/cancelled Brief requires drop"],
   "brief.human-interview": [3, "m/l Brief needs a recorded human interview"],
   "brief.ui": [3, "A ui label or GUI check line in the ticket needs a [ui] AC in the Brief"],
+  "brief.criteria": [
+    3,
+    "Cite each ticket criterion in an AC (AC1: [V1] ...) or add a line Dropped: V<n> H<n> citing a human answer. Uncovered: {}"
+  ],
   "build.dirty": [3, "Commit all changes before the build gate"],
   "build.empty-diff": [3, "Product diff does not match ticket kind"],
   "build.input": [2, "Build accepts no --input; commit tasks and product work"],
@@ -78,6 +82,7 @@
   "handoff.spawn": [7, "Starting the remote agent failed: {}"],
   "handoff.ssh": [7, "ssh is missing from PATH"],
   "hook.attestation": [2, "Dispatch adlc-reviewer"],
+  "hook.check": [2, "Check failed: {}"],
   "hook.command": [2, "Shell payload needs command"],
   "hook.config": [2, "Publish adlc.yaml on the default branch"],
   "hook.default": [2, "Push only the session branch"],
@@ -157,7 +162,10 @@
   "review.cwd": [3, "Run in the session worktree"],
   "review.dirty": [3, "Commit product edits before review"],
   "review.duplicate": [2, "Each existing ID needs exactly one action"],
-  "review.evidence": [2, "Screenshot must be a regular file in the evidence directory"],
+  "review.evidence": [
+    2,
+    "Screenshot must be a real PNG or JPEG in the evidence directory: 32 to 16,384 px a side, at least 1,024 bytes"
+  ],
   "review.id": [2, "Unknown finding ID: {}"],
   "review.impact": [2, "Blocker/major needs impact; every finding needs a title"],
   "review.input": [2, "Review input is invalid: {}"],
@@ -211,7 +219,7 @@
   "start.cap": [3, "Live session cap reached"],
   "start.exists": [5, "The session already exists: {}"],
   "start.needs-review": [3, "A human must clear needs-review"],
-  "start.no-verification": [3, "Ticket needs Verification"],
+  "start.no-verification": [3, "Fill every ticket section before start: {}"],
   "start.offline": [7, "Origin unavailable"],
   "start.overlap-human": [8, "Overlap override is human-only"],
   "start.queued": [7, "queued: {}"],
@@ -281,6 +289,7 @@
   "land.ci-pending": [3, "Required checks: {}"],
   "land.ci-failed": [3, "Required checks: {}"],
   "land.ci-cancelled": [3, "Required checks: {}"],
+  "land.ci-skipped": [3, "A required check was skipped or neutral, which is not a pass: {}"],
   "env.ready-failed": [3, "hooks.ready failed, so no readiness receipt was written: {}"],
   "gh.not-hosted": [
     3,

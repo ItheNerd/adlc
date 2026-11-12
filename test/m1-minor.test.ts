@@ -125,7 +125,7 @@ test.concurrent('config.inside-repo-worktree-is-actionable', async () => {
     '--size',
     'xs',
     '--body',
-    '## Verification\n- `src/app.ts` works',
+    '## Problem\nP\n## Outcome\nO\n## Out of scope\nN\n## Verification\n- `src/app.ts` works',
   ]);
   const result = await r.run(['start', 't-1']);
   expect(result.code).toBe(2);
@@ -148,7 +148,7 @@ test.concurrent('start.enforces-live-session-cap', async () => {
     '--size',
     'xs',
     '--body',
-    '## Verification\n- `src/app.ts` works',
+    '## Problem\nP\n## Outcome\nO\n## Out of scope\nN\n## Verification\n- `src/app.ts` works',
   ]);
   const result = await r.run(['start', 't-2']);
   expect(result.problems[0].id).toBe('start.cap');
@@ -223,7 +223,7 @@ test.concurrent('human-filter-card-size-title-and-json-value', async () => {
         '--size',
         'xs',
         '--body',
-        '## Verification\n- `src/app.ts` works',
+        '## Problem\nP\n## Outcome\nO\n## Out of scope\nN\n## Verification\n- `src/app.ts` works',
       ])
     ).ok,
   ).toBe(true);
@@ -247,7 +247,7 @@ test.concurrent('next.keyless-outside-session-lists-ready-tickets', async () => 
     '--size',
     'xs',
     '--body',
-    '## Verification\n- `src/app.ts` works',
+    '## Problem\nP\n## Outcome\nO\n## Out of scope\nN\n## Verification\n- `src/app.ts` works',
   ]);
   expect((await r.run(['next'])).data.rows.map((r: { key: string }) => r.key)).toEqual(['t-1']);
   expect((await r.run(['nonsense'], r.cwd, {}, false)).stdout).not.toContain('null');

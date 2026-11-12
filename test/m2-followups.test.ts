@@ -8,7 +8,7 @@ import { parse } from 'yaml';
 const body =
   '## Problem\nOld greeting\n## Outcome\nHello\n## Out of scope\nNetwork\n## Verification\n- `src/app.ts` prints `hello`';
 const briefText =
-  'Problem: Old greeting\nOutcome: Hello\nNon-goals: Network\nAC1: [ui] Given app When opened Then hello\nSize: xs\nDisposition: proceed';
+  'Problem: Old greeting\nOutcome: Hello\nNon-goals: Network\nAC1: [ui] [V1] Given app When opened Then hello\nSize: xs\nDisposition: proceed';
 
 test.concurrent('ticket.labels-stay-literal-and-review-next-preserves-them', async () => {
   const w = await world(),

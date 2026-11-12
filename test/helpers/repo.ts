@@ -166,7 +166,8 @@ async function step(r: Repo, stage: Stage, at: string): Promise<string> {
   };
   if (stage === 'started') {
     // M2 admission: `start` refuses a ticket without a `## Verification` section.
-    const body = '## Verification\n- `src/app.ts` exports `hello`';
+    const body =
+      '## Problem\nP\n## Outcome\nO\n## Out of scope\nN\n## Verification\n- `src/app.ts` exports `hello`';
     ok(await r.run(['ticket', 'new', 'New greeting', '--size', 'xs', '--body', body]));
     const result = await r.run(['start', 't-1']);
     ok(result);

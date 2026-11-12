@@ -41,10 +41,10 @@ test.concurrent('tracker.github.stubbed: issues are tickets; labels and body lin
   expect([first!.number, first!.title, labels(first!)]).toEqual([
     1,
     'Rate limit',
-    ['p1', 'size:s', 'solo'],
+    ['needs-review', 'p1', 'size:s', 'solo'],
   ]);
   expect(first!.body).toBe(
-    `${body}\n\nsource: https://example.test/discussions/41\nfiles: src/auth/**\n`,
+    `${body.replace('- `src/app.ts` prints `hello`', '- V1: `src/app.ts` prints `hello`')}\n\nsource: https://example.test/discussions/41\nfiles: src/auth/**\n`,
   );
   // Labels exist before an issue uses them, and the body never rides in argv.
   const calls = (await w.stubs.calls('gh')).map((call) => call.argv);
@@ -63,6 +63,9 @@ test.concurrent('tracker.github.stubbed: issues are tickets; labels and body lin
   ).toBe('t-2');
   expect((await issues(w))[1]!.body).toContain('\nblocked-by: #1\n');
   expect(labels((await issues(w))[1]!)).toEqual(['kind:evidence', 'size:xs']);
+  expect(keys(await a.run(['status', '--ready']))).toEqual([]);
+  expect((await a.run(['start', 't-1'])).json.problems[0].id).toBe('start.needs-review');
+  expect((await a.run(['ticket', 'edit', 't-1', '--label', 'solo'])).json.ok).toBe(true);
   expect(keys(await a.run(['status', '--ready']))).toEqual(['t-1']);
   const blocked = await a.run(['start', 't-2']);
   expect(blocked.json.problems[0].id).toBe('start.blocked');
@@ -126,7 +129,7 @@ test.concurrent('tracker.github.stubbed: a session lands on the GitHub tracker a
   const ok = (r: { json: { ok: boolean } }) =>
     expect(r.json, JSON.stringify(r.json)).toMatchObject({ ok: true });
   const brief =
-    'Problem: Old greeting\nOutcome: Hello\nNon-goals: Network\nAC1: `src/app.ts` exports `hello`\nSize: xs\nDisposition: proceed\nMeasure: greetings / 0 / 10 / 2026-12-01';
+    'Problem: Old greeting\nOutcome: Hello\nNon-goals: Network\nAC1: [V1] `src/app.ts` exports `hello`\nSize: xs\nDisposition: proceed\nMeasure: greetings / 0 / 10 / 2026-12-01';
   ok(
     await a.run(['ticket', 'new', 'New greeting', '--size', 'xs', '--body', '-'], { input: body }),
   );
@@ -167,7 +170,10 @@ test.concurrent('tracker.github.stubbed: a session lands on the GitHub tracker a
   expect(prs[0]!.body).toMatch(/\nCloses #1$/);
   // The measure follow-up is an issue: evidence, blocked by this ticket, deduped by its source.
   const followUp = (await issues(w))[1]!;
-  expect([followUp.title, labels(followUp)]).toEqual(['check: greetings', ['kind:evidence']]);
+  expect([followUp.title, labels(followUp)]).toEqual([
+    'check: greetings',
+    ['kind:evidence', 'needs-review'],
+  ]);
   expect(followUp.body).toContain('source: adlc:t-1#measure\nblocked-by: #1\n');
   ok(await a.run(['approve', 't-1']));
   expect((await a.run(['status', 't-1', '--sync'])).json.data.rows[0].state).toBe('done');

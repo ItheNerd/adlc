@@ -14,7 +14,8 @@ test('perf.status-100-branches', { retry: 2 }, async () => {
   expect(
     (
       await a.run(['ticket', 'new', 'seed', '--size', 'xs', '--files', 'src/**', '--body', '-'], {
-        input: '## Verification\n- `src/app.ts` prints hello',
+        input:
+          '## Problem\nP\n## Outcome\nO\n## Out of scope\nN\n## Verification\n- `src/app.ts` prints hello',
       })
     ).code,
   ).toBe(0);

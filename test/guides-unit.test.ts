@@ -12,7 +12,17 @@ import { document, edited, memoryGit, run, session, sha, ticket } from './helper
 // `next` prints. test/guides-load.test.ts drives the packed CLI for what needs a repository.
 process.env.ADLC_AGENT = '0';
 const rawConfig: unknown = parse(readFileSync('adlc.yaml', 'utf8'));
-const proposals: Record<string, unknown> = parse(readFileSync('templates/guides.yaml', 'utf8'));
+// The file proposal (project-map, ADR 0024) is kept apart: A8 is the four skill proposals.
+const { 'project-map': projectMap, ...proposals }: Record<string, unknown> = parse(
+  readFileSync('templates/guides.yaml', 'utf8'),
+);
+test('guide.project-map-proposal: a file guide for where things live, at the working stages', () => {
+  const guides = configSchema.parse(edited(rawConfig, 'guides', { 'project-map': projectMap }));
+  expect(guides.guides['project-map']).toMatchObject({
+    file: 'docs/agents/project-map.md',
+    when: { stages: ['gather', 'grill', 'plan', 'build'] },
+  });
+});
 /** The ADR 0013 A8 worked example: the four shipped proposals and three file guides. */
 const a8 = {
   ...proposals,
@@ -66,7 +76,8 @@ const flagged = (text: string) =>
     .split('\n')
     .filter((line) => line.startsWith('> '))
     .map((line) => line.slice(2, line.indexOf(':')));
-const body = '## Problem\n\n## Outcome\n\n## Out of scope\n\n## Verification\n- unit: it works';
+const body =
+  '## Problem\nP\n\n## Outcome\nO\n\n## Out of scope\nN\n\n## Verification\n- unit: it works';
 const ui = ticket({ key: 't-12', labels: ['ui'], files: ['src/ui/settings/**'], body }),
   backend = ticket({ key: 't-13', files: ['src/api/**'], body }),
   medium = ticket({ key: 't-14', labels: ['ui'], files: ['src/ui/forms/**'], size: 'm', body });
@@ -264,7 +275,7 @@ test('guide.match-preplan-labels-and-files: before a scope is set the ticket fil
 
 test('guide.match-gui-check-adds-ui: a GUI check line in ticket Verification makes the session a UI one', async () => {
   const body = (line: string) =>
-    `## Problem\n\n## Outcome\n\n## Out of scope\n\n## Verification\n${line}\n`;
+    `## Problem\nP\n\n## Outcome\nO\n\n## Out of scope\nN\n\n## Verification\n${line}\n`;
   const gui = ticket({ key: 't-13', body: body('- GUI check: open settings and save') });
   expect(flagged(await printed([gui], 't-13', { card: true }, { stage: 'build' }))).toEqual([
     'ui-build',
@@ -281,7 +292,7 @@ test('guide.match-ui-ac-adds-ui: a [ui] AC in the Brief makes the session a UI o
   expect(
     flagged(await printed([bare], 't-13', { card: true }, { stage: 'build' }, tagged)),
   ).toEqual(['ui-build', 'ui-motion']);
-  const untagged = brief('AC1: Given settings When saved Then `src/app.ts` stores them');
+  const untagged = brief('AC1: [V1] Given settings When saved Then `src/app.ts` stores them');
   expect(
     flagged(await printed([bare], 't-13', { card: true }, { stage: 'build' }, untagged)),
   ).toEqual([]);

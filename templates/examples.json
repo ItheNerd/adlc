@@ -1,5 +1,5 @@
 {
-  "office-hours": "brief: |\n  Problem: Missing greeting\n  Outcome: Print greeting\n  Non-goals: Networking\n  AC1: `src/hello.ts` prints `hello`\n  Size: xs\n  Disposition: proceed",
+  "office-hours": "brief: |\n  Problem: Missing greeting\n  Outcome: Print greeting\n  Non-goals: Networking\n  AC1: [V1] `src/hello.ts` prints `hello`\n  Size: xs\n  Disposition: proceed",
   "gather": "evidence: |\n  E1 | CLI exists | src/cli.ts:1 | verified",
   "grill": "decisions: |\n  D1 (fact) Q: Entry? A: CLI. by: agent cite: E1",
   "plan": "scope: [\"src/**\", \"test/**\"]",

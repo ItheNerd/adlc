@@ -2,8 +2,9 @@ import { z } from 'zod';
 import { parse, parseDocument, stringify } from 'yaml';
 import { createHash } from 'node:crypto';
 import { keySchema, sizeSchema, kindSchema, ticketBody, splitDoc } from '../contracts.js';
-import { literalGlobs, isAgent, ticketSkeleton, refuse, reason, refusal } from '../contracts.js';
-import { Refusal } from '../contracts.js';
+import { criteria, putSection, literalGlobs, isAgent, ticketSkeleton } from '../contracts.js';
+import { refuse, reason, refusal, Refusal } from '../contracts.js';
+
 import { type Git, lock } from '../git.js';
 
 import type { Config } from '../config.js';
@@ -27,6 +28,8 @@ export const ticketSchema = ticketObject.catchall(z.unknown()).superRefine((t, c
   for (const key of Object.keys(t))
     if (!Object.hasOwn(ticketObject.shape, key) && !key.startsWith('x-'))
       ctx.addIssue({ code: 'custom', message: `Unknown key: ${key}` });
+    else if (key.startsWith('x-') && t[key] !== null && typeof t[key] === 'object')
+      ctx.addIssue({ code: 'custom', message: `${key} takes a scalar, not a list or map` });
 });
 export type Ticket = z.infer<typeof ticketSchema> & { body: string };
 export type Result = { key: string; merged_into?: string; children?: string[] };
@@ -100,10 +103,8 @@ export class MarkdownTracker {
   async done(key: string) {
     if (!(await this.index()).has(key)) return false;
     const path = `.adlc/sessions/${key}.md`;
-    // One listing for every ticket: no git spawn per key, whichever adapter numbers them.
     if ((await this.git.files(`origin/${this.git.branch}`, '.adlc/sessions/')).includes(path))
       return true;
-    // An evidence ticket is done when its own session says so; an unreadable one is not done.
     const text = await this.git.show(`origin/adlc/${key}`, path),
       meta = text && parseDocument(splitDoc(text).header).toJS();
     return meta?.ticket?.kind === 'evidence' && meta.state === 'done';
@@ -157,13 +158,23 @@ export class MarkdownTracker {
               created: new Date().toISOString().slice(0, 10),
             }),
         ...fields,
+        ...(source && !old && { labels: [...new Set([...(labels ?? []), 'needs-review'])] }),
         sources: [
           ...new Set([...(old?.sources ?? []), ...(source ? [source] : []), ...addSources]),
         ],
         key: target,
       });
-      const text = body ?? (old ? previousBody : ticketSkeleton);
-      return { changed: [{ ...ticket, body: text }], result: { key: target } };
+      const text = body ?? (old ? previousBody : ticketSkeleton),
+        numbered =
+          body !== undefined &&
+          criteria(text, previousBody)
+            .map((c) => `- ${c}`)
+            .join('\n'),
+        stored = numbered ? putSection(text, 'Verification', numbered).trimEnd() : text;
+      return {
+        changed: [{ ...ticket, body: stored }],
+        result: { key: target },
+      };
     });
   }
   private last(tickets: Ticket[]) {

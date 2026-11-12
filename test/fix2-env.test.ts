@@ -17,7 +17,7 @@ async function session(options: Parameters<typeof world>[0] = {}) {
     '--size',
     'xs',
     '--body',
-    '## Verification\n- `src/app.ts` works',
+    '## Problem\nP\n## Outcome\nO\n## Out of scope\nN\n## Verification\n- `src/app.ts` works',
   ]);
   const at = (await a.run(['start', 't-1'])).json.data.worktree as string;
   return { w, a, at };
@@ -201,7 +201,7 @@ test.concurrent('env.long-disposable-path-removes-empty-directories', async () =
   expect(existsSync(at)).toBe(false);
 });
 
-test.concurrent('env.unregistered-removal-next-cleans-residue', async () => {
+test.concurrent('env.unregistered-removal-finishes-despite-git-error', async () => {
   const { w, a, at } = await session({ wrap: ['git'] });
   await w.stubs.script('git', {
     rules: [
@@ -214,11 +214,8 @@ test.concurrent('env.unregistered-removal-next-cleans-residue', async () => {
     ],
   });
   const r = await a.run(['env', 'down', 't-1', '--rm']);
-  expect([r.code, r.json.problems[0].id]).toEqual([7, 'env.rm-failed']);
-  expect(r.json.next.cmd).toMatch(/^node -e /);
-  await mkdir(at, { recursive: true });
-  const script = r.json.next.cmd.match(/^node -e "([^"]+)"/)[1];
-  expect((await a.exec([process.execPath, '-e', script, at])).code).toBe(0);
+  expect(r.code, r.stdout + r.stderr).toBe(0);
+  expect(r.json.data.removed).toBe(true);
   expect(existsSync(at)).toBe(false);
   expect(await a.git(['worktree', 'list'])).not.toContain('adlc/t-1');
 });

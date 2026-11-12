@@ -62,10 +62,10 @@ git add -A && git commit -m "Configure ADLC" && git push -u origin HEAD && adlc 
 The first `init` drafts `adlc.yaml` (checks from the `lint`, `test`, `typecheck`, `build` and `e2e`
 scripts in `package.json`, a `secrets` check if `gitleaks` is installed, guides for design skills
 installed in this repository's `.claude/skills` or `.agents/skills`), the skill, the agent files,
-hooks, the `AGENTS.md` block, a git pre-commit fallback and the CI workflow, and prints what it
+hooks, the `AGENTS.md` block, a git pre-commit fallback and the two CI workflows (base witness and configured checks), and prints what it
 wrote (`wrote:`, `guides:`, `pre-commit:`). The second line is the NEXT it prints: gates read the config from the default
 branch, so it must be published. Then `init` runs `adlc doctor`, the readiness audit. Each row
-has an area, a state (`ok`, `warning`, `gap`, `unknown`) and its fix; the table at the end gives
+has an area, a state (`ok`, `warning`, `gap`, `unknown`), an effort estimate (`minutes`, `hours`, `days`) and its fix; the table at the end gives
 each area's worst state and whether `adlc doctor --fix` repairs it (`auto`) or you do (`manual`).
 
 For a non-hosted markdown repository with no change at land, doctor reports that hosted checks are skipped. Once GitHub is available or a change is landing, protection and witness checks must pass. That is [adoption step 3](#adoption-order); the local loop works before it.
@@ -120,7 +120,7 @@ brief: |
   Problem: The greeting says hi
   Outcome: The greeting says hello
   Non-goals: Localisation
-  AC1: `test/greeting.test.mjs` asserts the greeting is `hello`
+  AC1: [V1] `test/greeting.test.mjs` asserts the greeting is `hello`
   Size: xs
   Disposition: proceed
 EOF
@@ -173,6 +173,7 @@ adlc land t-1        # merges a moved base, opens the pull request, reads the re
 # While CI is pending, run the exact NEXT printed by land; it contains the real PR number.
 adlc approve t-1     # human merge (default); with `human: []` land merges once CI is green
 cd "$(git rev-parse --path-format=absolute --git-common-dir)/.."
+# Run from the primary checkout; on Windows close shells/tools holding the worktree first.
 adlc env down t-1 --rm                 # remove the worktree after landing
 ```
 
@@ -191,7 +192,7 @@ Each step is useful alone; stop wherever the cost stops paying.
 | --- | --------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
 | 1   | `adlc init --yes`, hand-written tickets | The gated loop, proofs and one worktree per ticket                                                                                             |
 | 2   | Hooks and `protect`                     | Agents cannot edit protected paths, the main checkout, session state, or force-push; lint and related tests after each edit (`verify.on_edit`) |
-| 3   | CI and branch protection                | Merge `.github/workflows/adlc.yml`, require the `adlc` job and your checks: nothing merges red, and `land` works                               |
+| 3   | CI and branch protection                | Merge both generated workflows, require `adlc`, `checks` and any environment/preview jobs: nothing merges red, and `land` works                |
 | 4   | Checks at three levels                  | `verify.checks` for unit, integration and e2e; `profiles` and `rules` pick them by changed path                                                |
 | 5   | `verify-ui`                             | `[ui]` acceptance criteria need a screenshot from a driven app (`slots.verify-ui`, `env.hooks`)                                                |
 | 6   | Orchestrator                            | `adlc next --card --role orchestrator` dispatches ready tickets; start with `concurrency.max_live_sessions: 2`                                 |
@@ -382,7 +383,21 @@ the host's merge queue.
 threshold; select it with a `verify.rules` profile on UI paths; or have `verify-ui` save a trace
 under `.adlc/evidence/<key>/` and cite it.
 
-**Verify-only tickets.** `adlc ticket new "Audit X" --kind evidence --size xs --files "docs/**"`
+**Verify-only tickets.** Supply the complete body before starting:
+
+```sh
+adlc ticket new "Audit X" --kind evidence --size xs --files "docs/**" --body - <<'EOF'
+## Problem
+X needs an audit.
+## Outcome
+Evidence about X is recorded.
+## Out of scope
+Product changes.
+## Verification
+- unit: the configured check records the observations
+EOF
+```
+
 (a ticket with no `--files` runs alone). Plan tasks are observations bound to checks; the session
 changes no product file; `echo "Finding: src/app.ts:1" | adlc land <key> --input -` writes
 `## Result` and ends done with no pull request.
@@ -401,6 +416,8 @@ resumes it in another clone. `adlc handoff <key> -m "note" --to <machine>` takes
 starts that machine's `agent`. A check with `machines: [linux]` counts only from a machine with
 that label.
 
+Ticket criteria have `V<n>` ids; cite them on Brief AC lines (`AC1: [V1, V2] ...`). A deliberate drop needs `Dropped: V2 H1` with a recorded human answer. Optional `roles.<role>.start: { l: 1 }` chooses an existing escalation rung by size. `admission.solo_labels` lists labels that run alone (default `migration`, `upgrade`, `refactor`).
+
 ## Known limits and unverified platforms
 
 The full list with what still catches each case is [DESIGN.md §15](docs/design/DESIGN.md).
@@ -409,17 +426,17 @@ The full list with what still catches each case is [DESIGN.md §15](docs/design/
   agent with a raw shell can get around both; every state change is still a visible commit, CI
   re-checks the session from the base config, and human merge is the default.
 - **Hooks are Claude Code only.** Codex gets the `AGENTS.md` block, the skill and the git
-  pre-commit fallback; there reviewer independence is self-reported (`attest: self`).
+  pre-commit fallback; bootstrap its agent shells with `ADLC_AGENT=1` yourself; there reviewer independence is self-reported (`attest: self`).
 - **`protect.commands` and the deny list match command text.** Wrappers, variables and scripts
   evade them. Protect branches on the host.
 - **Guides are instructed, not enforced.** Loading one is unobservable. Put an obligation in a
   slot, a check or a `[ui]` criterion. A guide file is repository text from the default branch,
   printed as labelled data; review it like code.
 - **Doctor compares `skills-lock.json` by skill name only**; adlc owns no lock format and does
-  not recompute installer hashes.
+  not recompute installer hashes. Plugin-provided skills are unsupported; install a skill into the current host's repository/home skill directory.
 - **Admission, the session cap and the usage gate are check-then-push.** Two clones starting at
   the same instant can both pass. No claim expires: a crashed holder needs `adlc take <key> --steal`.
-- **A screenshot proves a step was captured**, not that it shows what the criterion says.
+- **A decoded image proves a file exists**, not that a step was captured or a criterion satisfied. PNG/JPEG only: 1 KiB–20 MiB, dimensions 32–16,384 px, at most 32 MP.
 - **GitHub only for landing changes.** Classic branch protection binds a required check to a
   name, not a workflow file; use a ruleset "require workflows to pass" where that matters.
 - **Port reservations are per OS user** (a temp directory), so two users on one machine can still

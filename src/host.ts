@@ -9,8 +9,8 @@ import { parse } from 'yaml';
 import { type Config, command, configSchema } from './config.js';
 
 import { repository, Git } from './git.js';
-import { inScope, isAgent, within, commandMatches } from './contracts.js';
-import { refuse, refusal, Refusal, type Command, type ProblemId } from './contracts.js';
+import { inScope, isAgent, within, commandMatches, refuse, refusal } from './contracts.js';
+import { Refusal, type Command, type ProblemId } from './contracts.js';
 
 import { proc } from './proc.js';
 
@@ -146,8 +146,9 @@ function unavailable() {
 export const commands: Command<Git, Config>[] = [
   {
     name: 'hook',
-    synopsis: 'PreToolUse|PostToolUse|SessionStart|pre-commit',
-    purpose: 'Run fail-closed host guards and edit feedback',
+    synopsis: 'PreToolUse|PostToolUse|SessionStart|pre-commit|ci',
+    purpose: 'Run fail-closed host guards and edit feedback; ci runs every configured check',
+    help: 'No --json envelope: the host hook protocol (a decision on stdout or nothing, the reason and NEXT on stderr, exit 0 or 2).',
     async bootstrap({ cwd, arg: event }) {
       const deadline =
         event === 'PreToolUse'
@@ -158,7 +159,7 @@ export const commands: Command<Git, Config>[] = [
           : undefined;
       try {
         guard(
-          ['PreToolUse', 'PostToolUse', 'SessionStart', 'pre-commit'].includes(event ?? ''),
+          ['PreToolUse', 'PostToolUse', 'SessionStart', 'pre-commit', 'ci'].includes(event ?? ''),
           'hook.event',
         );
         let payload: Record<string, unknown> = {},
@@ -216,6 +217,13 @@ export const commands: Command<Git, Config>[] = [
             'hook.protected',
           );
           await feedback(git, config, files);
+        } else if (event === 'ci') {
+          for (const [name, c] of Object.entries(config.verify.checks).filter(([, c]) => !c.env)) {
+            const argv = command(c.run, '', git.root, `origin/${git.branch}`),
+              onOutput = (chunk: string) => void process.stderr.write(chunk),
+              r = await proc(argv, { cwd: git.root, timeoutMs: c.timeout * 1000, onOutput });
+            refuse(r.code === 0 && !r.timedOut, 'hook.check', 'adlc hook ci', name);
+          }
         } else if (event === 'PostToolUse') {
           if (!config.verify.on_edit.length) return passed;
           guard(within(git.root, path), 'hook.outside');

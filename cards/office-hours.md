@@ -1,7 +1,9 @@
 Define the smallest worthwhile outcome.
 
 Read the ticket and session Brief and Answers.
-Seed ACs one-to-one from ticket Verification; refine each criterion, never silently drop one.
+The packet lists the ticket criteria as `criterion V<n>`. Every AC cites the ids it covers
+(`AC1: [V1, V2] …`); every criterion is cited, or dropped by a line `Dropped: V<n> H<n>` naming a
+recorded human answer (ask with `adlc wait`). An uncited criterion refuses the Brief.
 A `ui` label or each `GUI check:` line in ticket Verification becomes a `[ui]` AC.
 Invoke the packet slot; dispatch explorer at the packet model/effort rung.
 xs/s: draft from the ticket. m/l: batch a reserved human interview first.
@@ -12,7 +14,7 @@ brief: |
   Problem: Missing greeting
   Outcome: Print greeting
   Non-goals: Networking
-  AC1: `src/hello.ts` prints `hello`
+  AC1: [V1] `src/hello.ts` prints `hello`
   Size: xs
   Disposition: proceed
   # Optional Measure: metric / baseline / target / check-back date

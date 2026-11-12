@@ -1,6 +1,8 @@
 import type { ParseArgsConfig } from 'node:util';
 import { z } from 'zod';
 import { isAbsolute, matchesGlob, relative } from 'node:path';
+import { PNG } from 'pngjs';
+import { decode } from 'jpeg-js';
 import exampleInputs from '../templates/examples.json' with { type: 'json' };
 import problems from '../templates/problems.json' with { type: 'json' };
 
@@ -65,7 +67,6 @@ export function refusal(id: ProblemId, cmd: string, detail = '', fix: string | n
 export function refuse(ok: unknown, id: ProblemId, cmd: string, detail?: string): asserts ok {
   if (!ok) throw refusal(id, cmd, detail);
 }
-/** One readable line: a schema issue names its field and expected shape, never raw JSON. */
 export const reason = (error: unknown) =>
   error instanceof z.ZodError
     ? error.issues.map((i) => [i.path.join('.'), i.message].filter(Boolean).join(': ')).join('; ')
@@ -75,7 +76,6 @@ export function within(root: string, path: string) {
   const rest = relative(root, path);
   return !isAbsolute(rest) && !/^\.\.(?:[/\\]|$)/.test(rest);
 }
-/** The repair command: build is a narrow repair, an earlier stage a material one. */
 export const regressCmd = (key: string, stage: string, why: string) =>
   `adlc regress ${key} ${stage} --kind ${stage === 'build' ? 'narrow' : 'material'} --reason "${why}"`;
 export const isAgent = () => process.env.ADLC_AGENT === '1';
@@ -85,7 +85,8 @@ export function splitDoc(text: string) {
   const m = text.replaceAll('\r\n', '\n').match(/^---\n([\s\S]*?)\n---\n([\s\S]*)$/);
   return { header: m?.[1] ?? '', body: m?.[2] ?? '' };
 }
-export function section(body: string, name: string): string {
+export function section(text: string, name: string): string {
+  const body = text.replaceAll('\r\n', '\n');
   const matches = [
     ...body.matchAll(new RegExp(`^## ${name}\\n([\\s\\S]*?)(?=^## |$(?![\\s\\S]))`, 'gm')),
   ];
@@ -197,7 +198,23 @@ export function ticketBody(text: string, complete = false) {
   const body = text.replaceAll('\r\n', '\n');
   for (const name of ticketSections)
     if (!section(body, name) && complete) throw new Error(`Missing ${name}`);
+  const ids = criteria(body).map((c) => c.split(':')[0]);
+  if (new Set(ids).size !== ids.length) throw new Error('Duplicate Verification criterion id');
   return body;
+}
+export function criteria(body: string, previous = ''): string[] {
+  const old = previous ? criteria(previous) : [],
+    rows = section(body, 'Verification')
+      .split('\n')
+      .map((s) => s.trim().replace(/^[-*+] +/, ''))
+      .filter(Boolean),
+    used = [...old, ...rows].map((s) => Number(s.match(/^V(\d+):/)?.[1] ?? 0));
+  let next = Math.max(0, ...used);
+  return rows.map((s) =>
+    /^V\d+: /.test(s)
+      ? s
+      : (old.find((v) => v.slice(v.indexOf(':') + 2) === s) ?? `V${++next}: ${s}`),
+  );
 }
 const wild = (segment: string) => /[?*[{(!]/.test(segment);
 // Wild segments conservatively meet; directional context ** cannot absorb a guide literal.
@@ -211,14 +228,12 @@ function meet(a: string[], b: string[], dir: boolean): boolean {
   const same = (wild(x) && wild(y)) || matchesGlob(y, x) || matchesGlob(x, y);
   return same && meet(rest, b.slice(1), dir);
 }
-// Case folds where the file system folds it (Windows, macOS), as the hooks do.
 const fold = (glob: string) =>
   (['win32', 'darwin'].includes(process.platform) ? glob.toLowerCase() : glob).split('/');
 export const overlaps = (a: string[], b: string[], dir = false) =>
   a.some((x) => b.some((y) => meet(fold(x), fold(y), dir)));
 export const uiTicket = (t: { labels: string[]; body: string }) =>
-  t.labels.includes('ui') ||
-  /^\W*GUI check:/im.test(section(t.body.replaceAll('\r\n', '\n'), 'Verification'));
+  t.labels.includes('ui') || /^\W*(?:V\d+: )?GUI check:/im.test(section(t.body, 'Verification'));
 type When = { labels?: string[]; paths?: string[]; stages?: string[]; roles?: string[] };
 type GuideRow = { name: string; summary: string; match: boolean };
 export const guideList = (guides: Record<string, { summary: string; when: When }>, ctx: When) =>
@@ -289,12 +304,26 @@ export const reviewExample = exampleInputs.review;
 export const evidenceImage = (key: string, path: string) =>
   path.startsWith(`.adlc/evidence/${key}/`) &&
   !/[\\]|(?:^|\/)\.\.?(?:\/|$)/.test(path) &&
-  /\.(png|jpe?g|webp|gif)$/i.test(path);
+  /\.(png|jpe?g)$/i.test(path);
+export function realImage(b: Buffer) {
+  if (b.length < 1024 || b.length > 20 * 1024 * 1024) return false;
+  try {
+    const png = b.toString('hex', 0, 8) === '89504e470d0a1a0a';
+    if (png && b.readUInt32BE(16) * b.readUInt32BE(20) > 32_000_000) return false;
+    const { width, height, data } = png
+      ? PNG.sync.read(b, { checkCRC: true })
+      : decode(b, { tolerantDecoding: false, maxResolutionInMP: 32, maxMemoryUsageInMB: 256 });
+    return [width, height].every((n) => n >= 32 && n <= 16_384) && data.length > 0;
+  } catch {
+    return false;
+  }
+}
 export function human(value: unknown): string {
   if (typeof value === 'string') return value;
   if (!value || typeof value !== 'object') return 'No state';
   const d = value as Record<string, unknown>;
-  if (typeof d.area === 'string') return [d.area, d.state, d.detail, '|', d.fix].join(' ');
+  if (typeof d.area === 'string')
+    return [d.area, d.state, d.detail, '|', d.fix, `(${d.effort as string})`].join(' ');
   if (Array.isArray(d.metrics)) return d.metrics.join('\n');
   if (Array.isArray(d.wrote)) {
     const guides = d.guides as string[] | undefined;
@@ -305,7 +334,8 @@ export function human(value: unknown): string {
   const block = Array.isArray(d.guides) ? guideBlock(d.guides as GuideRow[], d.key) : '',
     table = Array.isArray(d.areas) ? (d.areas as Record<string, string>[]) : [],
     tail =
-      (block && `\n${block}`) + table.map((a) => `\n${a.area} / ${a.state} / ${a.fix}`).join('');
+      (block && `\n${block}`) +
+      table.map((a) => `\n${[a.area, a.state, a.fix, a.effort].join(' / ')}`).join('');
   if (Array.isArray(d.rows)) return (d.rows.map(human).join('\n') || 'No matching tickets') + tail;
   if (d.rows && typeof d.rows === 'object')
     return Object.entries(d.rows as Record<string, { exit: number }>)
@@ -326,13 +356,15 @@ export function isLive(s: { claim: { holder: string | null }; state: string }, d
   return !!s.claim.holder && !terminal(s) && !done;
 }
 export function admission(
-  config: { risk: Record<string, { paths: string[] }> },
+  config: { risk: Record<string, { paths: string[] }>; admission?: { solo_labels: string[] } },
   ticket: { key: string; parent: string | null; files: string[]; labels: string[] },
   live: { meta: { key: string; scope: string[] } }[],
   tickets: Map<string, { parent: string | null; files: string[]; labels: string[] }>,
   scope: string[] = [],
 ) {
-  const mine = scope.length ? scope : ticket.files;
+  const mine = scope.length ? scope : ticket.files,
+    solo = (labels: string[] = []) =>
+      labels.some((l) => l === 'solo' || config.admission?.solo_labels.includes(l));
   const ancestors = new Set<string>();
   let parent = ticket.parent;
   while (parent && !ancestors.has(parent)) {
@@ -346,8 +378,8 @@ export function admission(
     return (
       !mine.length ||
       !files.length ||
-      ticket.labels.includes('solo') ||
-      other?.labels.includes('solo') ||
+      solo(ticket.labels) ||
+      solo(other?.labels) ||
       overlaps(mine, files) ||
       Object.values(config.risk).some((r) => overlaps(mine, r.paths) && overlaps(files, r.paths))
     );
@@ -358,7 +390,7 @@ type Readiness = { status: string; size: string | null; body: string; labels: st
 export function readiness(t: Readiness) {
   return [
     ...(!t.size || t.status !== 'open' ? ['missing size or ticket not open'] : []),
-    ...(!section(t.body.replaceAll('\r\n', '\n'), 'Verification') ? ['missing Verification'] : []),
+    ...ticketSections.filter((n) => !section(t.body, n)).map((n) => `missing ${n}`),
     ...(t.labels.includes('needs-review') ? ['needs-review'] : []),
   ];
 }
@@ -405,5 +437,5 @@ export type CommandGuard<G, C> = (c: {
   values: Flags;
 }) => Promise<void>;
 
-export const flagOptions = (type: 'string' | 'boolean', names: string) =>
-  Object.fromEntries(names.split(' ').map((name) => [name, { type }]));
+export const flagOptions = (type: 'string' | 'boolean', names: string, multiple = false) =>
+  Object.fromEntries(names.split(' ').map((name) => [name, { type, multiple }]));

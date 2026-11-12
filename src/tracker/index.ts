@@ -3,8 +3,7 @@ import type { Git } from '../git.js';
 import type { Config } from '../config.js';
 
 import { parseKey, stringFlag, listFlag, refuse, refusal, Refusal } from '../contracts.js';
-
-import type { Command } from '../contracts.js';
+import { flagOptions, type Command } from '../contracts.js';
 
 import { proc } from '../proc.js';
 
@@ -13,15 +12,11 @@ import { type Result, type Ticket, MarkdownTracker } from './markdown.js';
 import { GithubTracker } from './github.js';
 
 export type Tracker = {
-  /** Every readable ticket; an unreadable one is a Refusal in `invalid`, never a crash. */
-
   list(): Promise<Ticket[]>;
 
   invalid: Map<string, Refusal>;
 
   get(key: string): Promise<Ticket>;
-
-  /** Create (`key` null) or edit; an open ticket holding `source` is returned, not duplicated. */
 
   write: MarkdownTracker['write'];
 
@@ -62,25 +57,8 @@ export const commands: Command<Git, Config>[] = [
     positionals: 'many',
 
     args: {
-      title: { type: 'string' },
-
-      kind: { type: 'string' },
-
-      size: { type: 'string' },
-
-      priority: { type: 'string' },
-
-      'blocked-by': { type: 'string', multiple: true },
-
-      label: { type: 'string', multiple: true },
-
-      files: { type: 'string', multiple: true },
-
-      source: { type: 'string' },
-
-      'add-source': { type: 'string', multiple: true },
-
-      body: { type: 'string' },
+      ...flagOptions('string', 'title kind size priority source body'),
+      ...flagOptions('string', 'blocked-by label files add-source', true),
     },
 
     async run({ git, config, stale, arg, rest, values: v }) {

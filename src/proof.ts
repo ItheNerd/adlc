@@ -3,7 +3,8 @@ import { mkdir } from 'node:fs/promises';
 import { createWriteStream } from 'node:fs';
 import { finished } from 'node:stream/promises';
 import { join } from 'node:path';
-import { type Command, inScope, product, refuse, refusal } from './contracts.js';
+import { type Command, inScope, onlyBoxFlips, product, refuse } from './contracts.js';
+import { refusal } from './contracts.js';
 
 import { type Config, command, template } from './config.js';
 
@@ -19,7 +20,6 @@ export async function taskFile(git: Git, config: Config, doc: session.Document) 
     ref = s.stage === 'land' ? (s.gates.verify?.sha ?? 'HEAD') : 'HEAD',
     prefix = `openspec/changes/${s.key}/`;
   let text = await git.show(ref, path);
-  // Land can archive before sending a base merge or conflict back through build/verify.
   if (text === null && path.startsWith(prefix) && ['build', 'verify', 'land'].includes(s.stage)) {
     const archived = (await git.files(ref, 'openspec/changes/archive/'))
       .filter((p) => p.endsWith(`-${s.key}/${path.slice(prefix.length)}`))
@@ -48,19 +48,51 @@ async function selected(git: Git, config: Config, doc: session.Document) {
       .forEach((n) => names.add(n));
   return [...names];
 }
+function stamp(config: Config, name: string, git: Git, key = '', base = '') {
+  const check = config.verify.checks[name]!;
+  return session
+    .hash(JSON.stringify([check, command(check.run, key, git.root, base)]))
+    .slice(7, 19);
+}
 export async function fresh(
   git: Git,
   config: Config,
   row: session.Session['proof'][string] | undefined,
   check: string,
+  tasks = '',
+  key = '',
+  base = '',
 ) {
   if (
     !row ||
+    !config.verify.checks[check] ||
     row.exit !== 0 ||
-    !(await git.tip(row.sha)) ||
-    product(await git.diff(row.sha, 'HEAD', true)).length
+    row.cmd !== stamp(config, check, git, key, base) ||
+    !(await git.tip(row.sha))
   )
     return false;
+  const moved = await git.diff(row.sha, 'HEAD', true);
+  if (product(moved).length) return false;
+  const paired = new Set<string>();
+  for (const p of moved
+    .filter((p) => p.startsWith('openspec/'))
+    .sort((a, b) => Number(a.includes('/archive/')) - Number(b.includes('/archive/')))) {
+    if (paired.has(p)) continue;
+    const [was, is] = [await git.show(row.sha, p), await git.show('HEAD', p)];
+    if (p === tasks && was !== null && is !== null && onlyBoxFlips(was, is)) continue;
+    const source = p.match(/^openspec\/changes\/(t-\d+)\/(.+)$/);
+    const archive =
+      source &&
+      moved.find(
+        (a) =>
+          new RegExp(`^openspec/changes/archive/[^/]+-${source[1]}/`).test(a) &&
+          a.endsWith(`/${source[2]}`),
+      );
+    if (!source || was === null || is !== null || !archive) return false;
+    if ((await git.show(row.sha, archive)) !== null || (await git.show('HEAD', archive)) !== was)
+      return false;
+    paired.add(archive);
+  }
   const labels = config.machines[row.machine]?.labels ?? [];
   return config.verify.checks[check]!.machines.every((l) => {
     const os = platforms[l as keyof typeof platforms];
@@ -98,7 +130,6 @@ async function runProof(git: Git, config: Config, doc: session.Document, request
       began = Date.now();
     let ready = true;
     if (check.env === 'ready') {
-      // The receipt `env up` recorded; a configured ready hook still probes it before the check.
       const file = await dotenv(cwd!),
         retry = `adlc env up ${key}`,
         cmd = command(config.env.hooks.ready, key, git.root);
@@ -132,7 +163,8 @@ async function runProof(git: Git, config: Config, doc: session.Document, request
     const ms = Date.now() - began,
       { platform } = process,
       { epoch } = s.claim;
-    rows[name] = { exit, sha: head, ms, machine: host, platform, epoch, at: session.now() };
+    const cmd = stamp(config, name, git, key, s.base.sha);
+    rows[name] = { exit, sha: head, ms, machine: host, platform, epoch, at: session.now(), cmd };
   }
   const cleanAfter = await git.clean();
   const diagnostic = !clean || head !== (await git.tip('HEAD')) || !cleanAfter;
@@ -190,15 +222,15 @@ export const commands: Command<Git, Config, session.Document>[] = [
     },
   },
 ];
-/** Every named check (default: the selected profile) has fresh passing proof. */
 export async function verifyProofs(git: Git, config: Config, doc: Doc, named?: string[]) {
   const { key, proof } = doc.meta,
+    tasks = template(config.plan.tasks, key, git.root),
     names = named ?? (await selected(git, config, doc)),
     why = 'needs fresh passing proof on a permitted machine';
   refuse(names.length, 'proof.none', `adlc next ${key} --card`);
   for (const name of names)
     refuse(
-      await fresh(git, config, proof[name], name),
+      await fresh(git, config, proof[name], name, tasks, key, doc.meta.base.sha),
       'proof.stale',
       `adlc proof ${key} ${name}`,
       `${name} ${why}`,

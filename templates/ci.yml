@@ -51,22 +51,6 @@ jobs:
         env:
           ADLC_PR_LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
         run: npx -y adlc-loop@${{ steps.adlc.outputs.version }} -C "$GITHUB_WORKSPACE" doctor --ci
-# Your project checks run the pull request's code, so they belong in a separate workflow file on
-# `pull_request` (never here). Wire one step per `verify.checks` entry of adlc.yaml and require the
-# job in branch protection:
-#
-#   # .github/workflows/ci.yml
-#   on: { pull_request: }
-#   jobs:
-#     ci:
-#       runs-on: ubuntu-latest
-#       steps:
-#         - uses: actions/checkout@v6
-#         - run: <the argv of each verify.checks entry>
-#     preview:
-#       # Deploys the PR head to preview or staging. Add `preview` to `land.ci` in adlc.yaml and
-#       # adlc waits for this job before it merges.
-#       runs-on: ubuntu-latest
-#       steps:
-#         - uses: actions/checkout@v6
-#         - run: ./scripts/deploy-preview.sh
+# Your project checks run the pull request's code, so they live in a second workflow on
+# `pull_request` (never here): templates/checks.yml, drafted as .github/workflows/adlc-checks.yml,
+# runs every `verify.checks` entry through `adlc hook ci`. Require its `checks` job too.

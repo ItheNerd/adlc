@@ -6,7 +6,7 @@ import { basename, dirname, join, posix } from 'node:path';
 import { parseEnv } from 'node:util';
 import { type Command, inScope, isAgent, within, refuse, refusal } from './contracts.js';
 
-import { type Config, command } from './config.js';
+import { type Config, command, worktreePath } from './config.js';
 
 import { type Git, writeAtomic } from './git.js';
 
@@ -29,7 +29,6 @@ const free = async (base: number) => {
 };
 // shortcut: one temp dir per OS user, so other users' sessions are unseen; use a shared root then.
 const reservation = (base: number) => join(tmpdir(), 'adlc-ports', String(base));
-/** A block is reserved for one worktree before anything binds; a removed worktree's is stale. */
 const holder = (base: number) => readFile(reservation(base), 'utf8').catch(() => '');
 const taken = async (base: number, owner: string) => {
   const held = await holder(base);
@@ -46,7 +45,6 @@ async function reserve(base: number, owner: string) {
 async function portBase(repo: string, key: string, owner: string) {
   let hash = 0x811c9dc5;
   for (const byte of Buffer.from(repo + key)) hash = Math.imul(hash ^ byte, 0x01000193) >>> 0;
-  // 20 bind collisions at most; a block another live worktree reserved is skipped uncounted.
   for (let i = 0, tries = 0; i < 1000 && tries < 20; i++) {
     const base = 20000 + ((hash + i) % 1000) * 10;
     if (await taken(base, owner)) continue;
@@ -138,7 +136,6 @@ async function up(git: Git, config: Config, key: string) {
   await writeAtomic(file.path, serialize(vars).join(''));
   await hook('create', { git, config, key, cwd }, vars);
   await hook('ready', { git, config, key, cwd }, vars);
-  // The readiness receipt: only a block that came up is owned; `env down` drops the mark.
   const head = await git.exec(['rev-parse', 'HEAD'], { cwd }),
     ready = { ...vars, ADLC_READY_AT: new Date().toISOString(), ADLC_READY_HEAD: head };
   await writeAtomic(file.path, `# up\n${serialize(ready).join('')}`);
@@ -177,13 +174,30 @@ async function entries(git: Git, cwd: string, disposable: string[], force: boole
 async function down(git: Git, config: Config, key: string, remove: boolean, force: boolean) {
   refuse(!force || remove, 'env.flags', `adlc env down ${key}`, '--force needs --rm');
   refuse(!force || !isAgent(), 'env.force-human', `adlc env down ${key} --rm`);
-  const cwd = await worktree(git, key),
-    main = dirname(git.common),
-    retry = `cd "${main}" && adlc env down ${key} --rm${force ? ' --force' : ''}`;
+  const main = dirname(git.common),
+    retry = `cd "${main}" && adlc env down ${key} --rm${force ? ' --force' : ''}`,
+    recovery = join(git.common, 'adlc', 'env', key),
+    residue = parseEnv(await readFile(recovery, 'utf8').catch(() => '')).ADLC_WORKTREE;
+  // Git can unregister a worktree and then fail on a Windows handle: the residue is removed here.
+  const finish = async (path: string) => {
+    refuse(
+      path === worktreePath(config, key, main) && !(await isLink(path)),
+      'env.linked',
+      retry,
+      path,
+    );
+    const gone = { recursive: true, force: true, maxRetries: 5, retryDelay: 200 };
+    await rm(path, gone).catch((e: Error) => {
+      throw refusal('env.rm-failed', retry, e.message);
+    });
+    await rm(recovery, { force: true });
+    return { key, worktree: path, removed: true };
+  };
+  if (remove && residue && !(await git.worktree(`adlc/${key}`))) return finish(residue);
+  const cwd = await worktree(git, key);
   const inside = remove && within(await realpath(cwd), await realpath(process.cwd()));
   refuse(!inside, 'env.rm-inside', retry);
-  const file = await dotenv(cwd),
-    recovery = join(git.common, 'adlc', 'env', key);
+  const file = await dotenv(cwd);
   if (!file.exists) file.vars = parseEnv(await readFile(recovery, 'utf8').catch(() => ''));
   await hook('stop', { git, config, key, cwd }, file.vars);
   if (file.text.startsWith('# up\n')) await writeAtomic(file.path, file.text.slice(5));
@@ -199,24 +213,20 @@ async function down(git: Git, config: Config, key: string, remove: boolean, forc
     `git -C "${cwd}" push origin adlc/${key}`,
     key,
   );
-  await writeAtomic(recovery, serialize(file.vars as Record<string, string>).join(''));
+  const saved = { ...(file.vars as Record<string, string>), ADLC_WORKTREE: cwd };
+  await writeAtomic(recovery, serialize(saved).join(''));
   for (const f of files)
     await rm(join(cwd, f), { recursive: true, force: true }).catch((e: Error) => {
       throw refusal('env.rm-failed', retry, `${f}: ${e.message}`);
     });
   const removal = ['worktree', 'remove', ...(force ? ['--force'] : []), cwd];
   const r = await git.run(removal, { cwd: main });
-  const registered =
-    !r.code ||
-    (await git.exec(['worktree', 'list', '--porcelain'])).includes(
-      `worktree ${cwd.replaceAll('\\', '/')}`,
-    );
-  const repair = `node -e "fs.rmSync(process.argv[1],{recursive:true,force:true})" "${cwd}"`;
-  refuse(!r.code, 'env.rm-failed', registered ? retry : repair, r.stderr.slice(-2000));
-  await rm(recovery, { force: true });
+  const listed = await git.exec(['worktree', 'list', '--porcelain']);
+  const stuck = r.code && listed.includes(`worktree ${cwd.replaceAll('\\', '/')}`);
+  refuse(!stuck, 'env.rm-failed', retry, r.stderr.slice(-2000));
   const base = Number(file.vars.ADLC_PORT_BASE);
   if ((await holder(base)) === cwd) await rm(reservation(base), { force: true });
-  return { key, worktree: cwd, removed: true };
+  return finish(cwd);
 }
 
 export async function agent(git: Git, config: Config, key: string) {

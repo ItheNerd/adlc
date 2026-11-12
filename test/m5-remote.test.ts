@@ -14,7 +14,8 @@ async function handoffWorld(options: Parameters<typeof world>[0]) {
     [laptop, box] = w.machines as [Machine, Machine];
   await writeFile(join(laptop.cwd, '.gitignore'), '.adlc.env\n');
   await laptop.commit('ignore');
-  const body = '## Verification\n- `src/app.ts` exports `hello`';
+  const body =
+    '## Problem\nP\n## Outcome\nO\n## Out of scope\nN\n## Verification\n- `src/app.ts` exports `hello`';
   expect((await laptop.run(['ticket', 'new', 'work', '--size', 'xs', '--body', body])).code).toBe(
     0,
   );

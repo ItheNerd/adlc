@@ -1,6 +1,6 @@
-# Architecture decisions
+# Architecture decision records
 
-Later accepted decisions supersede earlier estimates and mechanisms. The current product contract is [DESIGN](../design/DESIGN.md).
+Index reconciled 2026-11-12. Decisions and measurements are dated history; later ADRs supersede earlier limits.
 
 - [ADR 0001: M0 toolchain spike](0001-toolchain.md)
 - [ADR 0002: M1 input and milestone boundaries](0002-m1-contract-boundaries.md)
@@ -25,3 +25,4 @@ Later accepted decisions supersede earlier estimates and mechanisms. The current
 - [ADR 0021: guides, the round-5 items and M6 as built](0021-guides-m6-build.md)
 - [ADR 0022: Integrating M6 and completing the readiness audit](0022-integration-m6-and-audit.md)
 - [ADR 0023: Final fix-and-trim pass](0023-final-fix-and-trim.md)
+- [ADR 0024: Traceability closing pass](0024-closing-pass.md)

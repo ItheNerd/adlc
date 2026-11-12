@@ -4,16 +4,18 @@ import { readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import * as C from './contracts.js';
-import { refuse, refusal, Refusal, type Command, type Flags, type Stage } from './contracts.js';
+import { refuse, refusal, Refusal, type Command, type Flags } from './contracts.js';
+import { type Stage } from './contracts.js';
 
 import { type Config, command, slotFor } from './config.js';
 
 import type { Git } from './git.js';
 import { proc } from './proc.js';
 import { taskFile, verifyProofs } from './proof.js';
-import { hash, validCite, loadSession, now, writeSession, readInput, badInput } from './session.js';
-import { pushFirst, recordAnswers, stop, view, type Document, type Gate } from './session.js';
-import { type Approval, type ApprovalRule } from './session.js';
+import { hash, validCite, loadSession, now, writeSession, readInput } from './session.js';
+import { badInput, pushFirst, recordAnswers, stop, view, type Document } from './session.js';
+import { type Gate, type Approval, type ApprovalRule } from './session.js';
+
 import { revision, type Ticket } from './tracker/markdown.js';
 
 export const cardText = (name: string) =>
@@ -103,6 +105,7 @@ export async function verifyGate(context: GateContext, review: Gate) {
   await verifyProofs(context.git, context.config, context.doc);
 }
 export const hosts = ['.claude', '.agents'];
+export const currentHosts = () => [hosts[process.env.CLAUDECODE ? 0 : 1]!];
 export async function skillFile(root: string, host: string, name: string) {
   const path = `${host}/skills/${name}/SKILL.md`;
   for (const base of [root, homedir()]) {
@@ -127,9 +130,16 @@ export async function guideFile(git: Git, path: string) {
 async function gateStamp(git: Git, config: Config, stage: Stage, sha: string, by: 'cli' | 'human') {
   const slot = config.slots[slotFor(stage)];
   let content = slot === 'builtin' ? await cardText(stage) : '';
-  for (const host of hosts) content ||= (await skillFile(git.root, host, slot))?.text ?? '';
+  for (const h of currentHosts()) content ||= (await skillFile(git.root, h, slot))?.text ?? '';
   refuse(content, 'skill.missing', `npx skills add ${slot}`, slot);
   return { at: now(), sha, by, skill: `${slot}@${hash(content).slice(7, 15)}` };
+}
+function uncovered(doc: Document, ticket: Ticket, text = C.section(doc.body, 'Brief')) {
+  const said = (h: string) =>
+      new RegExp(`^${h}: (?!Refused:)`, 'm').test(C.section(doc.body, 'Answers')),
+    dropped = [...text.matchAll(/^Dropped:.*\b(H\d+)\b/gm)].filter((m) => said(m[1]!)),
+    cited = [...text.matchAll(/^\s*AC\d+\W.*$/gm), ...dropped].map((m) => m[0]).join('\n');
+  return C.criteria(ticket.body).filter((c) => !new RegExp(`\\b${c.split(':')[0]}\\b`).test(cited));
 }
 async function officeHoursGate({ git, config, doc, input }: GateContext) {
   const key = doc.meta.key,
@@ -140,8 +150,10 @@ async function officeHoursGate({ git, config, doc, input }: GateContext) {
     ask = `adlc wait ${key} --reason reserved -q "What problem, user, demand, wedge and non-goals?"`;
   const interviewed = cited.length && cited.every((m) => answers.includes(`${m[0]}:`));
   refuse(!['m', 'l'].includes(b.size) || interviewed, 'brief.human-interview', ask);
-  const ui = C.uiTicket(await createTracker(git, config).get(key));
-  refuse(!ui || b.ui.length, 'brief.ui', `adlc advance ${key} --input -`);
+  const ticket = await createTracker(git, config).get(key);
+  refuse(!C.uiTicket(ticket) || b.ui.length, 'brief.ui', `adlc advance ${key} --input -`);
+  const gaps = uncovered(doc, ticket, text).join('; ');
+  refuse(!gaps, 'brief.criteria', `adlc advance ${key} --input -`, gaps);
   doc.body = C.putSection(doc.body, 'Brief', text);
   stop(doc, 'approve-brief', [`Approve ${b.disposition} Brief?`]);
   await writeSession(git, doc);
@@ -245,6 +257,13 @@ const approvalHandlers: Record<string, Approval> = {
       'brief.disposition',
       `adlc drop ${s.key}${disposition === 'defer' ? ' --defer' : ''} --reason "Brief disposition"`,
     );
+    const gaps = uncovered(doc, await createTracker(git, config).get(s.key)).join('; ');
+    refuse(
+      !gaps,
+      'brief.criteria',
+      `adlc approve ${s.key} --no -m "Revise Brief to cover ticket criteria"`,
+      gaps,
+    );
     s.brief_hash = hash(C.section(doc.body, 'Brief'));
     s.stage = 'gather';
     s.gates['office-hours'] = await gateStamp(git, config, 'office-hours', doc.tip!, 'human');
@@ -268,11 +287,11 @@ const approvalHandlers: Record<string, Approval> = {
     }
     s.ticket.rev = revision(ticket);
     s.ticket.kind = ticket.kind;
-    s.stage = C.stages[Math.min(C.stages.indexOf(s.stage), 2)]!;
+    const gap = !!text && uncovered(doc, ticket).length > 0;
+    s.stage = C.stages[Math.min(C.stages.indexOf(s.stage), gap ? 0 : 2)]!;
     for (const stage of C.stages.slice(C.stages.indexOf(s.stage))) delete s.gates[stage];
-    // Back at office hours the Brief is unapproved again; a drafted one goes straight to approval.
     s.brief_hash = s.stage === 'office-hours' ? null : hash(text);
-    if (s.stage === 'office-hours' && text) stop(doc, 'approve-brief', ['Approve Brief?']);
+    if (s.stage === 'office-hours' && text && !gap) stop(doc, 'approve-brief', ['Approve Brief?']);
   },
   policy: ({ doc, no }) => {
     if (!no) doc.meta.stage = C.stages[C.stages.indexOf(doc.meta.stage) + 1]!;

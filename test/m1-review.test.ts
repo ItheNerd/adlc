@@ -75,7 +75,7 @@ test.concurrent.each(['directory', 'file'])(
       '--size',
       'xs',
       '--body',
-      '## Verification\n- `src/app.ts` works',
+      '## Problem\nP\n## Outcome\nO\n## Out of scope\nN\n## Verification\n- `src/app.ts` works',
     ]);
     await mkdir(join(r.dir, 'worktrees'), { recursive: true });
     if (kind === 'directory') await mkdir(path);
@@ -168,7 +168,7 @@ test.concurrent('reads.git-invocations-do-not-grow-per-ticket', async () => {
       '--size',
       'xs',
       '--body',
-      '## Verification\n- `src/app.ts` works',
+      '## Problem\nP\n## Outcome\nO\n## Out of scope\nN\n## Verification\n- `src/app.ts` works',
     ]);
   const after = await trace(['status'], 'three');
   const next = await trace(['next', 't-1'], 'next');

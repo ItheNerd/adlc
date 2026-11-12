@@ -5,7 +5,8 @@ import { readSession } from '../src/session.js';
 import { world, type Machine } from './helpers/machine.js';
 import { repo, toStage } from './helpers/repo.js';
 
-const body = '## Verification\n- `src/app.ts` prints `hello`';
+const body =
+  '## Problem\nP\n## Outcome\nO\n## Out of scope\nN\n## Verification\n- `src/app.ts` prints `hello`';
 async function ticket(a: Machine, files = 'src/a/**', extra: string[] = []) {
   const r = await a.run(
     [

@@ -17,7 +17,8 @@ async function session(
     a = w.machines[0]!;
   await writeFile(join(a.cwd, '.gitignore'), ignore);
   await a.commit('ignore');
-  const body = '## Verification\n- `src/app.ts` works';
+  const body =
+    '## Problem\nP\n## Outcome\nO\n## Out of scope\nN\n## Verification\n- `src/app.ts` works';
   expect((await a.run(['ticket', 'new', 'work', '--size', 'xs', '--body', body])).code).toBe(0);
   const started = await a.run(['start', 't-1']);
   expect(started.code, started.stdout).toBe(0);
@@ -261,7 +262,8 @@ test.concurrent('env.hooks-default-and-start-routes-to-env-up (C1, D5/D6)', asyn
   const p = plain.machines[0]!;
   await writeFile(join(p.cwd, '.gitignore'), '.adlc.env\n');
   await p.commit('ignore');
-  const body = '## Verification\n- `src/app.ts` works';
+  const body =
+    '## Problem\nP\n## Outcome\nO\n## Out of scope\nN\n## Verification\n- `src/app.ts` works';
   await ok(p, ['ticket', 'new', 'work', '--size', 'xs', '--body', body]);
   expect((await ok(p, ['start', 't-1'])).next.cmd).toMatch(/&& adlc next t-1 --card$/);
   await ok(p, ['env', 'up', 't-1']);

@@ -10,7 +10,8 @@ async function ticket(a: Machine, files = 'src/**') {
   const r = await a.run(
     ['ticket', 'new', 'work', '--size', 'xs', '--files', files, '--body', '-'],
     {
-      input: '## Verification\n- `src/app.ts` works',
+      input:
+        '## Problem\nP\n## Outcome\nO\n## Out of scope\nN\n## Verification\n- `src/app.ts` works',
     },
   );
   expect(r.code, r.stdout).toBe(0);
@@ -343,7 +344,8 @@ test.concurrent('ticket.duplicate-heading-refused-before-write', async () => {
     machines: [a],
   } = await world();
   const r = await a!.run(['ticket', 'new', 'bad', '--body', '-'], {
-    input: '## Verification\n- one\n## Verification\n- two',
+    input:
+      '## Problem\nP\n## Outcome\nO\n## Out of scope\nN\n## Verification\n- one\n## Verification\n- two',
   });
   expect(r.code).toBe(2);
   expect(r.json.problems[0].id).toBe('ticket.body');

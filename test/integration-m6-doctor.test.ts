@@ -190,7 +190,7 @@ test.concurrent('doctor.unpublished: local pending session commits warn; the pri
     '--size',
     'xs',
     '--body',
-    '## Verification\n- it works',
+    '## Problem\nP\n## Outcome\nO\n## Out of scope\nN\n## Verification\n- it works',
   ]);
   const start = await a.run(['start', 't-1']),
     at = start.json.data.worktree;

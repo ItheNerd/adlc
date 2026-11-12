@@ -81,7 +81,7 @@ test.concurrent('help.per-command (X2): adlc <cmd> --help prints synopsis, flags
 
 test.concurrent('triage.ticket-reader (X3): the triage packet names a runnable ticket reader', async () => {
   const r = await repo();
-  const body = '## Verification\n- unit: works';
+  const body = '## Problem\nP\n## Outcome\nO\n## Out of scope\nN\n## Verification\n- unit: works';
   expect((await r.run(['ticket', 'new', 'Triage me', '--body', body])).code).toBe(0);
   const card = (await r.run(['next', 't-1', '--card'], r.cwd, {}, false)).stdout;
   const line = card.split('\n').find((l: string) => l.startsWith('ticket: '))!;
@@ -124,7 +124,7 @@ test.concurrent('refusal.readable-input (m2): a schema refusal is one line namin
 
 test.concurrent('start.needs-review-next-pastes (X5): the NEXT clears the label without an empty quoted argument', async () => {
   const r = await repo();
-  const body = '## Verification\n- unit: works';
+  const body = '## Problem\nP\n## Outcome\nO\n## Out of scope\nN\n## Verification\n- unit: works';
   const label = (labels: string[]) => labels.flatMap((l) => ['--label', l]);
   for (const [key, labels, expected] of [
     ['t-1', ['needs-review'], 'adlc ticket edit t-1 --label='],
@@ -161,7 +161,17 @@ test.concurrent('env.ready-receipt-required-by-check: env up records the ready h
   await writeFile(join(a.cwd, '.gitignore'), '.adlc.env\n');
   await a.commit('ignore');
   expect(
-    (await a.run(['ticket', 'new', 'w', '--size', 'xs', '--body', '## Verification\n- e2e'])).code,
+    (
+      await a.run([
+        'ticket',
+        'new',
+        'w',
+        '--size',
+        'xs',
+        '--body',
+        '## Problem\nP\n## Outcome\nO\n## Out of scope\nN\n## Verification\n- e2e',
+      ])
+    ).code,
   ).toBe(0);
   const at = (await a.run(['start', 't-1'])).json.data.worktree as string;
   const before = await a.run(['proof', 't-1', 'e2e'], { at });
@@ -187,7 +197,15 @@ test.concurrent('env.ready-receipt-required-by-check: env up records the ready h
     b = failing.machines[0]!;
   await writeFile(join(b.cwd, '.gitignore'), '.adlc.env\n');
   await b.commit('ignore');
-  await b.run(['ticket', 'new', 'w', '--size', 'xs', '--body', '## Verification\n- e2e']);
+  await b.run([
+    'ticket',
+    'new',
+    'w',
+    '--size',
+    'xs',
+    '--body',
+    '## Problem\nP\n## Outcome\nO\n## Out of scope\nN\n## Verification\n- e2e',
+  ]);
   const there = (await b.run(['start', 't-1'])).json.data.worktree as string;
   const refused = await b.run(['env', 'up', 't-1']);
   expect([refused.code, refused.json.problems[0].id]).toEqual([3, 'env.ready-failed']);
@@ -201,7 +219,15 @@ test.concurrent('env.port-block-reserved-before-bind: two sessions on one machin
       a = w.machines[0]!;
     await writeFile(join(a.cwd, '.gitignore'), '.adlc.env\n');
     await a.commit('ignore');
-    await a.run(['ticket', 'new', 'w', '--size', 'xs', '--body', '## Verification\n- unit']);
+    await a.run([
+      'ticket',
+      'new',
+      'w',
+      '--size',
+      'xs',
+      '--body',
+      '## Problem\nP\n## Outcome\nO\n## Out of scope\nN\n## Verification\n- unit',
+    ]);
     expect((await a.run(['start', 't-1'])).code).toBe(0);
     return a;
   };

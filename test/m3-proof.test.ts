@@ -30,7 +30,7 @@ test.concurrent.each([
     '--size',
     'xs',
     '--body',
-    '## Verification\n- checks run',
+    '## Problem\nP\n## Outcome\nO\n## Out of scope\nN\n## Verification\n- checks run',
   ]);
   const at = (await a.run(['start', 't-1'])).json.data.worktree as string;
   for (const file of files) {
@@ -80,6 +80,8 @@ test.concurrent.each([
   r.config.verify.checks.unit.machines = [];
   await writeFile(join(r.cwd, 'adlc.yaml'), stringify(r.config));
   await r.commit(r.cwd);
+  expect((await r.run(['advance', 't-1'], at)).problems[0].id).toBe('proof.stale');
+  expect((await r.run(['proof', 't-1', 'unit'], at)).ok).toBe(true);
   expect((await r.run(['advance', 't-1'], at)).ok).toBe(true);
 });
 test.concurrent('verify.selected-profile-is-required-beyond-task-checks', async () => {

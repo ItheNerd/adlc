@@ -9,7 +9,7 @@ import { type Ticket, MarkdownTracker, ticketSchema } from './markdown.js';
 type Reply = Awaited<ReturnType<typeof proc>>;
 export async function gh(git: Git, args: string[], input?: string) {
   try {
-    return await proc(['gh', ...args], { cwd: git.root, input });
+    return await proc(['gh', ...args], { cwd: git.root, input, tailChars: Infinity });
   } catch {
     throw refusal('gh.missing', 'gh --version');
   }
@@ -29,7 +29,10 @@ export const sent = (r: Reply, retry?: string) =>
   r.code === 0 ? r.stdout.trim() : failed(r, retry);
 function reply<T>(r: Reply, schema: z.ZodType<T>, retry?: string): T {
   try {
-    return schema.parse(JSON.parse(r.stdout));
+    const rows = schema.parse(JSON.parse(r.stdout));
+    if ((rows as { length?: number }).length! >= 1000)
+      process.stderr.write('warning: a GitHub list hit the 1,000-item limit; the rest is unseen\n');
+    return rows;
   } catch {
     return failed(r, retry);
   }
@@ -57,7 +60,6 @@ export async function openPr(git: Git, key: string, retry?: string) {
   refuse(!stray, 'land.pr-stray', `gh pr close ${stray?.number}`, why);
   return prs[0] ?? null;
 }
-/** One validated list for the metrics extension point; unavailable data stays null at the caller. */
 export async function sessionPrs(git: Git) {
   const argv = 'pr list --state all --limit 1000 --json number,headRefName'.split(' ');
   const result = await gh(git, argv);
@@ -68,16 +70,17 @@ const checks = z.array(z.object({ name: text, bucket: text, link: text }));
 export async function ciRead(git: Git, pr: number, ci: Config['land']['ci'], retry?: string) {
   const args = ['pr', 'checks', String(pr), ...(ci === 'required' ? ['--required'] : [])];
   const r = await gh(git, [...args, '--json', 'name,bucket,link']);
-  // gh exits 1 or 8 with rows for failed or pending checks; "no checks reported" has none.
   const rows = /no (required )?checks reported/.test(r.stderr) ? [] : reply(r, checks, retry);
-  const named = ci === 'required' ? rows : ci.map((name) => rows.find((c) => c.name === name));
+  const expected = ci === 'required' ? await required(git) : ci,
+    named = expected.map((name) => rows.find((c) => c.name === name));
   const has = (bucket: string) => named.find((c) => c?.bucket === bucket),
-    run = has('cancel')?.link.match(/\/runs\/(\d+)/)?.[1],
-    passed = named.length && named.every((c) => c && /^(pass|skipping)$/.test(c.bucket));
-  // `wait` is gh's own way to wait: a cancelled run is rerun, reported checks are watched.
+    stopped = has('cancel') ?? has('skipping'), // gh buckets skipped and neutral as `skipping`
+    run = stopped?.link.match(/\/runs\/(\d+)/)?.[1],
+    passed = named.length && named.every((c) => c?.bucket === 'pass');
   if (has('fail')) return { state: 'failed', wait: '' };
-  if (has('cancel')) return { state: 'cancelled', wait: `gh run rerun ${run ?? ''} && ` };
   const wait = rows.length ? `gh ${args.join(' ')} --watch && ` : '';
+  const rerun = run ? `gh run rerun ${run} && ` : wait;
+  if (stopped) return { state: has('cancel') ? 'cancelled' : 'skipped', wait: rerun };
   return { state: passed ? 'passed' : 'pending', wait };
 }
 const branch = z.object({
@@ -94,7 +97,6 @@ export async function required(git: Git) {
 }
 const flag = z.object({ strict: z.boolean() }),
   rules = z.array(z.object({ type: text }));
-// Agent merges need a required base witness plus strict checks or a merge queue.
 export async function unattended(git: Git, contexts: string[], witness: string[]) {
   const strict = await api(git, `branches/${git.branch}/protection/required_status_checks`),
     witnessed = witness.some((job) => contexts.includes(job)),
@@ -124,7 +126,6 @@ const issues = z.array(
     labels: z.array(z.object({ name: z.string() })),
   }),
 );
-// Metadata body lines are stripped; malformed references remain for the ticket schema to refuse.
 const field = /^(blocked-by|parent|source|files|x-[\w-]+):[ \t]*(.*)\n?/gm;
 function ticketOf(issue: z.infer<typeof issues>[number]): Ticket {
   const lines: Record<string, string[]> = {},

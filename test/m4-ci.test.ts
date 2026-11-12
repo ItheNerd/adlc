@@ -1,4 +1,5 @@
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { png } from './helpers/image.js';
 import { join } from 'node:path';
 import { parse, stringify } from 'yaml';
 import { expect, test } from 'vite-plus/test';
@@ -101,13 +102,7 @@ test.concurrent('ci.ui-cite-resolves: each [ui] AC needs its own evidence file p
     review: { findings: [], ac_confirmed: [{ ac: 'AC1', cite: image }] },
     before: async (_r, at) => {
       await mkdir(join(at, '.adlc/evidence/t-1'), { recursive: true });
-      await writeFile(
-        join(at, image),
-        Buffer.from(
-          'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aL1kAAAAASUVORK5CYII=',
-          'base64',
-        ),
-      );
+      await writeFile(join(at, image), png());
     },
   });
   const cite = (path: string, ac = 'AC1') =>
@@ -170,9 +165,12 @@ test('ci.version-from-base: the template reads `requires` from the base adlc.yam
   expect(Object.keys(flow.on)).toEqual(['pull_request_target']);
   expect(Object.keys(flow.jobs)).toEqual(['adlc']);
   expect(steps[0]).toMatchObject({ with: { ref: '${{ github.event.pull_request.head.sha }}' } });
-  // No step runs the pull request's code: project checks and preview ship as comments (B28).
+  // No step runs the pull request's code: project checks ship in a separate pull_request workflow (B28).
   expect(steps.map((step) => step.run ?? '').join('\n')).not.toMatch(/npm (ci|test|run)/);
-  expect(await readFile('templates/ci.yml', 'utf8')).toMatch(/^# {5}preview:$/m);
+  const configured = parse(await readFile('templates/checks.yml', 'utf8'));
+  expect(Object.keys(configured.on)).toEqual(['pull_request']);
+  expect(JSON.stringify(configured.jobs.checks.steps)).toContain('hook ci');
+  expect(await readFile('templates/checks.yml', 'utf8')).toMatch(/^# +preview:$/m);
 });
 
 /** A world whose GitHub is green; `doctor` rows by state, and edits to main. */

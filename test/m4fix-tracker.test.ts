@@ -114,7 +114,7 @@ test.concurrent('ticket.x-keys-preserved: x-* frontmatter is kept and ignored (m
     await r.git(['push', '-q', 'origin', 'tickets:adlc/tickets']);
     await r.git(['checkout', '-q', 'main']);
   };
-  await edit((meta) => Object.assign(meta, { 'x-cost': { usd: 3 }, 'x-after': 't-9' }));
+  await edit((meta) => Object.assign(meta, { 'x-cost': 3, 'x-after': 't-9' }));
   const started = await r.run(['start', 't-1']);
   expect(started.ok, JSON.stringify(started)).toBe(true);
   // Ignored: no session drift. Kept: a CLI edit writes them back.
@@ -123,7 +123,7 @@ test.concurrent('ticket.x-keys-preserved: x-* frontmatter is kept and ignored (m
   const text = await r.git(['show', 'refs/heads/adlc/tickets:tickets/t-1.md'], r.bare);
   expect(parse(text.split(/^---\n/m)[1]!)).toMatchObject({
     priority: 1,
-    'x-cost': { usd: 3 },
+    'x-cost': 3,
     'x-after': 't-9',
   });
   // Any other unknown key is still refused: the ticket is an invalid row, not silently read.

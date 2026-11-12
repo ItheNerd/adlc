@@ -7,9 +7,10 @@ import { world } from './helpers/machine.js';
 import { launcher } from './helpers/stubs.js';
 
 // DESIGN §12 M6: onboarding on a repository adlc has never seen, and doctor as an audit.
-type Row = { area: string; state: string; detail: string; fix: string };
+type Row = { area: string; state: string; detail: string; fix: string; effort: string };
 const areas = ['codebase', 'tests', 'parallel', 'hooks', 'tickets'];
-const body = '## Problem\n\n## Outcome\n\n## Out of scope\n\n## Verification\n- unit: it works\n';
+const body =
+  '## Problem\nP\n\n## Outcome\nO\n\n## Out of scope\nN\n\n## Verification\n- unit: it works\n';
 
 test.concurrent('init.fresh-repo-yes and smoke.packed-bin: init --yes, ticket new, start, next on a fresh repo from the installed tarball', async () => {
   const { a, cwd, env } = await fresh();
@@ -89,30 +90,50 @@ test.concurrent('doctor.each-check-has-fix and doctor.audit-table-areas: every r
   expect(green.json.data.areas.map((r: Row) => r.area)).toEqual([
     ...new Set(rows.map((r) => r.area)),
   ]);
-  expect(green.json.data.areas).toContainEqual({ area: 'hooks', state: 'ok', fix: 'none' });
+  expect(green.json.data.areas).toContainEqual({
+    area: 'hooks',
+    state: 'ok',
+    fix: 'none',
+    effort: 'none',
+  });
   // No risk tags: the parallel area carries a warning a human repairs.
   expect(green.json.data.areas).toContainEqual({
     area: 'parallel',
     state: 'warning',
     fix: 'manual',
+    effort: rows.find((r) => r.area === 'parallel' && r.state === 'warning')!.effort,
   });
   // A drifted generated file is a gap `--fix` repairs: the table says auto.
   await writeFile(join(cwd, '.agents/skills/adlc/SKILL.md'), 'drift\n');
   const gap = await a.run(['doctor'], { at: cwd, env });
   expect(gap.code).toBe(3);
-  expect(gap.json.data.areas).toContainEqual({ area: 'hooks', state: 'gap', fix: 'auto' });
+  expect(gap.json.data.areas).toContainEqual({
+    area: 'hooks',
+    state: 'gap',
+    fix: 'auto',
+    effort: 'minutes',
+  });
   expect(gap.json.next.cmd).toBe('adlc doctor --fix');
   const text = (await a.run(['doctor'], { at: cwd, env, json: false })).stdout.split('\n');
-  expect(text).toContain('hooks gap Regenerate: .agents/skills/adlc/SKILL.md | adlc doctor --fix');
+  expect(text).toContain(
+    'hooks gap Regenerate: .agents/skills/adlc/SKILL.md | adlc doctor --fix (minutes)',
+  );
   expect(text.slice(-areas.length - 2, -2).sort()).toEqual(
-    (gap.json.data.areas as Row[]).map((r) => `${r.area} / ${r.state} / ${r.fix}`).sort(),
+    (gap.json.data.areas as Row[])
+      .map((r) => `${r.area} / ${r.state} / ${r.fix} / ${r.effort}`)
+      .sort(),
   );
   expect(text.at(-2)).toMatch(/^NEXT: adlc doctor --fix {2}# Regenerate/);
   expect((await a.run(['doctor', '--fix'], { at: cwd, env })).code).toBe(0);
   // A gap only a human can repair is manual.
   await put(cwd, { '.claude/settings.local.json': '{"disableAllHooks":true}' });
   const manual = await a.run(['doctor'], { at: cwd, env });
-  expect(manual.json.data.areas).toContainEqual({ area: 'hooks', state: 'gap', fix: 'manual' });
+  expect(manual.json.data.areas).toContainEqual({
+    area: 'hooks',
+    state: 'gap',
+    fix: 'manual',
+    effort: 'minutes',
+  });
 });
 
 test.concurrent('doctor.unknown-offline: an unreachable origin is unknown, never ok, and exits 7', async () => {
@@ -130,6 +151,7 @@ test.concurrent('doctor.unknown-offline: an unreachable origin is unknown, never
     area: 'codebase',
     state: 'unknown',
     fix: 'manual',
+    effort: 'minutes',
   });
   // Back online the same row is ok.
   await a.git(['remote', 'set-url', 'origin', `${cwd}.git`], cwd);

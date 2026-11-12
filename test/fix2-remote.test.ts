@@ -20,7 +20,7 @@ async function setup(options: Parameters<typeof world>[0] = {}) {
     '--size',
     'xs',
     '--body',
-    '## Verification\n- `src/app.ts` works',
+    '## Problem\nP\n## Outcome\nO\n## Out of scope\nN\n## Verification\n- `src/app.ts` works',
   ]);
   const at = (await a!.run(['start', 't-1'])).json.data.worktree as string;
   return { w, a: a!, b: b!, at };

@@ -11,8 +11,9 @@ import { type Config, worktreePath, command } from './config.js';
 
 import { type Git, lock } from './git.js';
 
-import { identity, holds, loadSession, now, commitSession, sessionPath, park } from './session.js';
-import { pushFirst, readInput, view, type Document, type Session } from './session.js';
+import { identity, holds, loadSession, now, commitSession, sessionPath } from './session.js';
+import { park, pushFirst, readInput, view, type Document, type Session } from './session.js';
+
 import { proc } from './proc.js';
 import { agent, quote, remote } from './env.js';
 import { type Ticket, ranked, revision } from './tracker/markdown.js';
@@ -103,11 +104,8 @@ async function start(
         .filter((l) => l !== 'needs-review')
         .map((l) => `--label=${/[\s,;]/.test(l) ? `"${l}"` : l}`);
     refuse(!preflight.includes('size'), 'start.unsized', `${edit} --size xs`);
-    refuse(
-      !preflight.includes('missing Verification'),
-      'start.no-verification',
-      `${edit} --body -`,
-    );
+    const gaps = preflight.match(/missing [A-Z][a-z ]+/g)?.join(', ');
+    refuse(!gaps, 'start.no-verification', `${edit} --body -`, gaps);
     refuse(
       !preflight.includes('needs-review'),
       'start.needs-review',
@@ -227,9 +225,8 @@ export const commands: Command<Git, Config, Document>[] = [
     purpose: 'Claim a ticket and create its worktree',
     key: 'required',
     args: {
-      human: { type: 'string' },
-      spawn: { type: 'boolean' },
-      'allow-overlap': { type: 'boolean' },
+      ...C.flagOptions('string', 'human'),
+      ...C.flagOptions('boolean', 'spawn allow-overlap'),
     },
     async run({ git, config, key, stale, values: v }) {
       refuse(!stale, 'start.offline', `adlc start ${key}`);

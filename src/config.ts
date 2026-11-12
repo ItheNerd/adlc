@@ -2,7 +2,8 @@ import { z } from 'zod';
 import { parse } from 'yaml';
 import { basename, resolve } from 'node:path';
 import { snapshot, type Git } from './git.js';
-import { humanGates, literalGlobs, refuse, refusal, stages, within } from './contracts.js';
+import { humanGates, literalGlobs, refuse, refusal, sizeSchema } from './contracts.js';
+import { stages, within } from './contracts.js';
 
 const strings = z.array(z.string());
 const argv = z.array(z.string().min(1));
@@ -12,11 +13,14 @@ const role = z
     models: strings.min(1),
     effort,
     escalate: z.array(z.strictObject({ model: z.string(), effort })).default([]),
+    start: z.partialRecord(sizeSchema, z.number().int().nonnegative()).default({}),
     attest: z.enum(['hook', 'self']).optional(),
   })
   .refine(
-    (r) => r.escalate.every((e) => r.models.includes(e.model)),
-    'Escalation model outside allowlist',
+    (r) =>
+      r.escalate.every((e) => r.models.includes(e.model)) &&
+      Object.values(r.start).every((n) => n <= r.escalate.length),
+    'Escalation model outside allowlist, or a start rung past the last escalate entry',
   );
 const check = z.strictObject({
   run: argv.min(1),
@@ -111,6 +115,9 @@ const configObject = z.strictObject({
     max_live_sessions: z.number().int().positive(),
     gate: argv.default([]),
   }),
+  admission: z
+    .strictObject({ solo_labels: strings.default(['migration', 'upgrade', 'refactor']) })
+    .prefault({}),
   env: z.strictObject({
     root: z.string(),
     include: z.string().default('.worktreeinclude'),

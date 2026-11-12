@@ -51,7 +51,6 @@ export async function attest(git: Git, key: string, stage: string, token?: strin
     await unlink(used).catch(() => {});
   }
 }
-/** No product path changed since the reviewed commit. */
 const current = async (git: Git, sha: string) =>
   !C.product(await git.diff(sha, 'HEAD', true)).length;
 export const gates: Record<string, session.Gate> = {
