@@ -3,15 +3,14 @@ import { cp, lstat, readdir, readFile, realpath, rm } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { basename, dirname, join, posix } from 'node:path';
 import { parseEnv } from 'node:util';
-import type { Command } from './contracts.js';
-import { inScope, isAgent, refuse, refusal, Refusal, within } from './contracts.js';
-import type { Config } from './config.js';
-import { command } from './config.js';
-import type { Git } from './git.js';
-import { writeAtomic } from './git.js';
+import { type Command, inScope, isAgent, within, refuse, refusal } from './contracts.js';
+
+import { type Config, command } from './config.js';
+
+import { type Git, writeAtomic } from './git.js';
+
 import { proc } from './proc.js';
-import type { Document } from './session.js';
-import { holds, loadSession, machine } from './session.js';
+import { type Document, holds, loadSession, machine } from './session.js';
 
 const free = async (base: number) => {
   const servers = Array.from({ length: 10 }, () => createServer());
@@ -247,11 +246,11 @@ export async function remote(git: Git, config: Config, key: string, name: string
           ? there(`adlc env up ${key}`)
           : retry;
       const why = `${name} ${step}: ${p ? `${p.id}: ${p.msg}` : tail}`;
-      throw new Refusal(code, 'handoff.remote', why, fix);
+      throw refusal('handoff.remote', fix, why, code);
     }
     const cwd = taken!.data?.worktree;
     const lost = there(`adlc status ${key}`);
-    refuse(typeof cwd === 'string', 'handoff.remote', lost);
+    refuse(typeof cwd === 'string', 'handoff.remote', lost, 'No worktree in reply');
     if (agent.length) {
       const log = `"$(git rev-parse --path-format=absolute --git-common-dir)/adlc/logs/${key}"`;
       const argv = command(agent, key, git.root).map(quote).join(' ');

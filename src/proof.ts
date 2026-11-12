@@ -3,10 +3,10 @@ import { mkdir } from 'node:fs/promises';
 import { createWriteStream } from 'node:fs';
 import { finished } from 'node:stream/promises';
 import { join } from 'node:path';
-import type { Command } from './contracts.js';
-import { inScope, product, refuse, refusal } from './contracts.js';
-import type { Config } from './config.js';
-import { command, template } from './config.js';
+import { type Command, inScope, product, refuse, refusal } from './contracts.js';
+
+import { type Config, command, template } from './config.js';
+
 import type { Git } from './git.js';
 import { proc } from './proc.js';
 import * as session from './session.js';

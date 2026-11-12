@@ -6,12 +6,12 @@ import { existsSync, statSync, readFileSync, realpathSync } from 'node:fs';
 import { realpath } from 'node:fs/promises';
 import { dirname, join, relative, resolve, posix } from 'node:path';
 import { parse } from 'yaml';
-import type { Config } from './config.js';
-import { command, configSchema } from './config.js';
+import { type Config, command, configSchema } from './config.js';
+
 import { repository, Git } from './git.js';
-import { commandMatches, inScope, isAgent, refuse, refusal, Refusal, within } from './contracts.js';
-import type { Command, ProblemId } from './contracts.js';
-import { attest } from './review.js';
+import { inScope, isAgent, within, commandMatches } from './contracts.js';
+import { refuse, refusal, Refusal, type Command, type ProblemId } from './contracts.js';
+
 import { proc } from './proc.js';
 
 export const owned = policy.owned;
@@ -221,7 +221,7 @@ export const commands: Command<Git, Config>[] = [
           guard(within(git.root, path), 'hook.outside');
           await feedback(git, config, [relative(git.root, path).replaceAll('\\', '/')]);
         } else if (shellTools.includes(tool)) {
-          const rules = [
+          const denialRules = [
             ...denies,
             ...config.protect.commands.map(
               (entry) =>
@@ -239,7 +239,7 @@ export const commands: Command<Git, Config>[] = [
             );
             const program = words.shift() ?? '',
               args = words.join(' ');
-            for (const [matches, why] of rules)
+            for (const [matches, why] of denialRules)
               refuse(!matches(program, args, text), 'hook.deny', 'adlc next', why);
             const writes = [...segment.matchAll(new RegExp(policy.writes, 'gi'))].map((m) =>
               (m[1] ?? m[2]!).replace(/["']/g, ''),
@@ -272,7 +272,7 @@ export const commands: Command<Git, Config>[] = [
                 input.command as string,
               );
             guard(match, 'hook.review-command');
-            const token = await attest(git, match[1]!, match[2]!);
+            const token = await (await import('./review.js')).attest(git, match[1]!, match[2]!);
             return {
               ...passed,
               output: JSON.stringify({

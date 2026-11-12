@@ -3,41 +3,50 @@ import { parseArgs } from 'node:util';
 import { resolve } from 'node:path';
 import { z } from 'zod';
 import pkg from '../package.json' with { type: 'json' };
-import { repository, snapshot } from './git.js';
-import { loadConfig } from './config.js';
-import type { Command } from './contracts.js';
-import { parseKey, human, isAgent, Refusal, refuse } from './contracts.js';
-import type { Git } from './git.js';
-import type { Config } from './config.js';
-import type { Document } from './session.js';
-import { commands as trackerCommands } from './tracker/index.js';
-import { commands as claimCommands, sync } from './claim.js';
-import { commands as stageCommands } from './stages.js';
-import { commands as proofCommands } from './proof.js';
-import { commands as statusCommands } from './status.js';
-import * as review from './review.js';
-import * as land from './land.js';
-import { commands as envCommands } from './env.js';
-import { commands as hostCommands } from './host.js';
-import { commands as setupCommands } from './setup.js';
+import { repository, snapshot, type Git } from './git.js';
+import { loadConfig, type Config } from './config.js';
+import type { Command, ProblemId } from './contracts.js';
+import { parseKey, human, isAgent, refusal, refuse } from './contracts.js';
 
-const definitions: Command<Git, Config, Document>[] = [
-  ...trackerCommands,
-  ...claimCommands,
-  ...proofCommands,
-  ...statusCommands(),
-  ...stageCommands({
-    gates: { ...review.gates, ...land.gates },
-    approvals: [...review.approvals, ...land.approvals],
-    args: review.approveArgs,
-    leave: land.leave,
-  }),
-  ...review.commands,
-  ...land.commands,
-  ...envCommands,
-  ...hostCommands,
-  ...setupCommands(land.doctorChecks),
-].sort((a, b) => a.name.localeCompare(b.name));
+import { loadSession, type Document } from './session.js';
+import { commands as hostCommands } from './host.js';
+
+const owners =
+  process.argv[2] === 'hook'
+    ? null
+    : await Promise.all([
+        import('./tracker/index.js'),
+        import('./claim.js'),
+        import('./stages.js'),
+        import('./proof.js'),
+        import('./status.js'),
+        import('./review.js'),
+        import('./land.js'),
+        import('./env.js'),
+        import('./setup.js'),
+      ]);
+const [tracker, claim, stage, proof, status, review, land, env, setup] = owners ?? [];
+const definitions: Command<Git, Config, Document>[] = (
+  owners
+    ? [
+        ...tracker!.commands,
+        ...claim!.commands,
+        ...proof!.commands,
+        ...status!.commands(),
+        ...stage!.commands({
+          gates: { ...review!.gates, ...land!.gates },
+          approvals: [...review!.approvals, ...land!.approvals],
+          args: review!.approveArgs,
+          leave: land!.leave,
+        }),
+        ...review!.commands,
+        ...land!.commands,
+        ...env!.commands,
+        ...hostCommands,
+        ...setup!.commands(land!.doctorChecks),
+      ]
+    : hostCommands
+).sort((a, b) => a.name.localeCompare(b.name));
 const commands = new Map(definitions.map((c) => [c.name, c]));
 const globals = {
   json: { type: 'boolean' },
@@ -55,21 +64,27 @@ const usage =
     .join('\n');
 let json = false;
 let data: unknown = null;
+let syncAge: number | null | undefined;
 function emit(code: number, next: { cmd: string; why: string }, problems: unknown[] = []) {
+  if (syncAge !== undefined && data && typeof data === 'object')
+    data = { ...data, sync_age_ms: syncAge };
+  const age = syncAge === null ? 'unknown' : Math.floor((syncAge ?? 0) / 1000) + 's ago';
+  const note =
+    syncAge === null || (syncAge ?? 0) > 60_000 ? `\nLast sync: ${age}; adlc status --sync` : '';
   console.log(
     json
       ? JSON.stringify({ ok: code === 0, code, data, next, problems })
-      : `${human(data)}\nNEXT: ${next.cmd}  # ${next.why}`,
+      : `${human(data)}${note}\nNEXT: ${next.cmd}  # ${next.why}`,
   );
   process.exitCode = code;
 }
 function requireHuman({ name, humanOnly }: { name: string; humanOnly?: boolean }, key: string) {
   const cmd = key ? `adlc next ${key}` : 'adlc status';
-  if (humanOnly && isAgent()) throw new Refusal(8, `${name}.human`, `${name} is human-only`, cmd);
+  if (humanOnly && isAgent())
+    throw refusal(`${name}.human` as ProblemId, cmd, `${name} is human-only`);
 }
 async function main() {
   const argv = process.argv.slice(2);
-  // Discover the command without treating an option value as a command.
   const discovery = parseArgs({
     args: argv,
     options: Object.assign({}, globals, ...definitions.map((c) => c.args)),
@@ -114,14 +129,18 @@ async function main() {
     return;
   }
   const git = await repository(cwd);
-  const { config, stale } = await loadConfig(git, pkg.version, pkg.name);
+  const readOnly =
+    command.name === 'next' ||
+    (command.name === 'status' && !('sync' in v && v.sync)) ||
+    (command.name === 'ticket' && ['list', 'show'].includes(arg ?? ''));
+  const { config, stale } = await loadConfig(git, pkg.version, pkg.name, !readOnly);
   await snapshot(git, config.tracker.branch);
   let key = [arg, ...rest][command.keyPosition ?? 0] ?? '';
   if (!key && command.key === 'cwd')
     key = (await git.exec(['branch', '--show-current'])).match(/^adlc\/(t-[1-9]\d*)$/)?.[1] ?? '';
   if (command.key === 'required' || (key && command.key)) key = parseKey(key);
   requireHuman(command, key);
-  for (const guard of land.beforeCommands)
+  for (const guard of land?.beforeCommands ?? [])
     await guard({ git, config, key, command: command.name, values: v });
   let doc: Document | undefined;
   if (
@@ -131,9 +150,12 @@ async function main() {
       (await git.tip(`adlc/${key}`)) ||
       (await git.tip(`origin/adlc/${key}`)))
   )
-    doc = await sync(git, key, stale, command.session === 'human');
+    doc = readOnly
+      ? await loadSession(git, key, `origin/adlc/${key}`)
+      : await claim!.sync(git, key, stale, command.session === 'human');
   if (doc) data = doc.meta;
   const context = { cwd, git, config, key, stale, arg, rest, doc: doc!, values: v };
+  if (readOnly) syncAge = await git.syncAge();
   const result = await command.run(context);
   data = result.data;
   emit(result.code ?? 0, result.next);
@@ -153,7 +175,8 @@ main().catch((error: unknown) => {
           ? 7
           : 1;
   const cmd = e.cmd ?? 'adlc status';
+  const problem = e.id || code === 1 ? e : refusal('input.invalid', cmd, e.message, code);
   emit(code, { cmd, why: e.message }, [
-    { id: e.id ?? 'input.invalid', msg: e.message, fix: e.fix ?? cmd },
+    { id: problem.id ?? 'input.invalid', msg: problem.message, fix: problem.fix ?? cmd },
   ]);
 });

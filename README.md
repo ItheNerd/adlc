@@ -41,6 +41,18 @@ In a clone with an `origin` remote and at least one pushed commit:
 
 ```sh
 adlc init --yes
+```
+
+For the manual walkthrough below, choose self-attestation before publishing (the normal agent
+workflow keeps hook attestation):
+
+```sh
+sed -i.bak 's/attest: hook/attest: self/' adlc.yaml && rm adlc.yaml.bak
+```
+
+Then publish the generated configuration:
+
+```sh
 git add -A && git commit -m "Configure ADLC" && git push -u origin HEAD && adlc init --yes
 ```
 
@@ -52,8 +64,7 @@ branch, so it must be published. Then `init` runs `adlc doctor`, the readiness a
 has an area, a state (`ok`, `warning`, `gap`, `unknown`) and its fix; the table at the end gives
 each area's worst state and whether `adlc doctor --fix` repairs it (`auto`) or you do (`manual`).
 
-Until the repository is on GitHub with branch protection, the CI rows stay `gap` or `unknown`.
-That is [adoption step 3](#adoption-order); everything before `land` works without it.
+For a non-hosted markdown repository with no change at land, doctor reports that hosted checks are skipped. Once GitHub is available or a change is landing, protection and witness checks must pass. That is [adoption step 3](#adoption-order); the local loop works before it.
 
 ### 3. Run a ticket
 
@@ -84,7 +95,7 @@ agent follows `adlc next`; you are needed at the human stops, which exit 4:
 | A question (`adlc wait`) | `adlc approve t-1 -m "answer"`                          |
 | Merge (default policy)   | `adlc approve t-1` once CI is green on the pull request |
 
-`adlc status --human` lists everything waiting on you. `adlc status` lists all tickets.
+`adlc status --human` lists everything waiting on you. `adlc status` and `next` read cached refs without fetching or publishing. `adlc status --sync` refreshes explicitly; Structured JSON data includes `sync_age_ms`, and older snapshots get one short age line. Writes sync first. `adlc ticket list` and `adlc ticket show t-1` are read aliases.
 
 <details>
 <summary>The same ticket by hand, gate by gate (no agent)</summary>
@@ -127,7 +138,15 @@ scope: ["src/**", "test/**"]
 EOF
 
 echo 'export const greeting = "hello";' > src/greeting.mjs
-# edit test/greeting.test.mjs to assert.equal(greeting, 'hello'), then tick the task:
+cat > test/greeting.test.mjs <<'EOF'
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { greeting } from '../src/greeting.mjs';
+test('greeting', () => {
+  assert.equal(greeting, 'hello');
+});
+EOF
+# Tick the task:
 echo '- [x] T1 Change the greeting and its test [AC1] (check: test)' > openspec/changes/t-1/tasks.md
 git add -A && git commit -m "Say hello" && git push origin HEAD
 adlc proof t-1                         # runs the configured checks and records the proof
@@ -146,9 +165,10 @@ adlc advance t-1                       # verify gate
 
 ```sh
 adlc land t-1        # merges a moved base, opens the pull request, reads the required checks once
-gh pr checks <n> --required --watch && adlc land t-1    # the NEXT it prints while CI is pending
+# While CI is pending, run the exact NEXT printed by land; it contains the real PR number.
 adlc approve t-1     # human merge (default); with `human: []` land merges once CI is green
-adlc env down t-1 --rm                 # from the main checkout: remove the worktree
+cd "$(git rev-parse --path-format=absolute --git-common-dir)/.."
+adlc env down t-1 --rm                 # remove the worktree after landing
 ```
 
 `land` refuses unless the default branch requires status checks. Without GitHub, a session
@@ -178,9 +198,9 @@ globs with at least one literal segment. Commands are argv arrays, never shell s
 
 | Section               | Sets                                                                                                                                      | Notes                                                                                                                       |
 | --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| `version`, `requires` | Schema major; the exact `adlc` version every command and hook requires                                                                    | A mismatch exits 7 with the install command                                                                                 |
+| `version`, `requires` | Schema major; the exact `adlc` version every command and hook requires                                                                    | A mismatch exits 7 with the install command; upgrade by editing and publishing `requires` before using the new CLI          |
 | `tracker`             | `{ kind: markdown, branch: adlc/tickets }` or `{ kind: github, repo: owner/name }`                                                        | Pick once per repository                                                                                                    |
-| `slots`               | The skill for each judgement step: `intake`, `triage`, `office-hours`, `gather`, `grill`, `plan`, `build`, `debug`, `review`, `verify-ui` | `builtin` uses the stage card as the method                                                                                 |
+| `slots`               | The skill for each judgement step: `intake`, `triage`, `office-hours`, `gather`, `grill`, `plan`, `build`, `debug`, `review`, `verify-ui` | Missing slots default to `builtin`, which uses the stage card as the method                                                 |
 | `intake.sources`      | Hints printed on the intake card                                                                                                          | Never executed                                                                                                              |
 | `plan`                | `tasks`: where the plan slot writes tasks; `validate`: argv that must exit 0 at the plan gate                                             | `[]` for none                                                                                                               |
 | `roles`               | `explorer`, `builder`, `reviewer`: `models` (allowlist, first is rung 0), `effort`, `escalate`; reviewer `attest: hook\|self`             | Builder and reviewer models must differ                                                                                     |

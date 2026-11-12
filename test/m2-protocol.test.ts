@@ -75,6 +75,7 @@ test.concurrent('crash.commit-then-kill-before-push', async () => {
   const pending = await a.git(['rev-parse', 'adlc/t-1']);
   expect(pending).not.toBe(before);
   expect(await a.git(['rev-parse', 'origin/adlc/t-1'])).toBe(before);
+  await a.run(['take', 't-1'], { at });
   const r = await a.run(['next', 't-1'], { at });
   expect(r.code).toBe(4);
   expect(r.json.data.wait.reason).toBe('reserved');
@@ -126,6 +127,8 @@ test.concurrent('offline.proof-local-then-sync', async () => {
   expect((await session(at)).meta.proof.unit!.exit).toBe(0);
   expect(await a.git(['rev-parse', 'origin/adlc/t-1'])).toBe(before);
   expect((await a.run(['next', 't-1'], { at })).code).toBe(0);
+  expect(await a.git(['rev-parse', 'origin/adlc/t-1'])).toBe(before);
+  await a.run(['take', 't-1'], { at });
   expect(await a.git(['rev-parse', 'origin/adlc/t-1'])).toBe(
     await a.git(['rev-parse', 'adlc/t-1']),
   );
@@ -139,6 +142,7 @@ test.concurrent('approve.from-clone-without-worktree', async () => {
   expect(r.code, r.stdout).toBe(0);
   expect(r.json.data.claim.holder).toBe(a!.id);
   expect(await b!.git(['branch', '--list', 'adlc/t-1'])).toBe('');
+  await a!.run(['take', 't-1'], { at });
   expect((await a!.run(['next', 't-1'], { at })).json.data.wait).toBeNull();
   expect((await session(at)).body).toContain('H1: yes');
 });

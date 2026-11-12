@@ -232,3 +232,9 @@ await a!.run(['next', 't-1'], { env: clock('2026-01-01T00:00:00Z') }); // CLI an
 - `gh pr merge` does not enforce branch protection or checks; the CLI reads those itself.
   `--rebase` is recorded as one commit on the base.
 - Stubs read stdin to the end, so spawn them with stdin closed or ignored, as `proc` does.
+
+Place new milestone behaviour in `m1`-`m6` tests; reproductions of review findings in
+`m3fix`-`m5fix`, `fix2`, or `integration` tests. Pure parser mutations belong in
+`mutation-unit`; protocol mutations in `mutation-*`; mechanical rules in `guardrails`.
+`m3fix-attestation.ts` and `m4-ready.ts` are shared scenario helpers, not test files.
+Wall-clock thresholds live only in `*performance.test.ts`.

@@ -35,6 +35,7 @@ test.concurrent.each(['office-hours', 'gather', 'build'] as const)(
     if (stage === 'office-hours') await r.submit('t-1', { brief: briefText }, at);
     await r.run(['ticket', 'edit', 't-1', '--title', 'Changed intent']);
     expect((await r.run(['next', 't-1'], at)).code).toBe(4);
+    expect((await r.run(['advance', 't-1'], at)).code).toBe(4);
     const result = await r.run(['approve', 't-1'], at);
     expect(result.data.stage).toBe(stage === 'build' ? 'grill' : stage);
     if (stage === 'office-hours') {
@@ -126,7 +127,9 @@ test.concurrent('human.commands-print-concise-state-unless-json', async () => {
   const result = await r.run(['next', 't-1'], at, {}, false);
   expect(result.stdout).toContain('t-1 office-hours running');
   expect(result.stdout).not.toContain('"claim"');
-  expect(result.stdout.split('\n').filter(Boolean)).toHaveLength(2);
+  expect(
+    result.stdout.split('\n').filter((line: string) => line && !line.startsWith('Last sync:')),
+  ).toHaveLength(2);
 });
 
 test.concurrent('help.explains-command-purpose', async () => {
@@ -183,10 +186,15 @@ test.concurrent('reads.git-invocations-do-not-grow-per-ticket', async () => {
       2,
     ),
   );
+  process.stdout.write(
+    `git invocations: ${JSON.stringify({ status: after.length, next: next.length, proof: proof.length, split: split.length, handoff: handoff.length, take: take.length, start: start.length, drop: drop.length })}\n`,
+  );
   expect(after.length).toBe(before.length);
   for (const calls of [before, after, next, proof, split, handoff, take, start, drop]) {
     expect(calls.filter((a) => a.includes('cat-file'))).toHaveLength(1);
-    expect(calls.filter((a) => a[1] === 'fetch')).toHaveLength(1);
-    expect(calls.length).toBeLessThanOrEqual(30);
+    expect(calls.filter((a) => a[1] === 'fetch')).toHaveLength(
+      [before, after, next].includes(calls) ? 0 : 1,
+    );
+    expect(calls.length).toBeLessThanOrEqual([before, after, next].includes(calls) ? 6 : 26);
   }
 });

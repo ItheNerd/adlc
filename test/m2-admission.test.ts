@@ -237,7 +237,8 @@ test.concurrent('p0.at-cap-next-handoff', async () => {
   const ranked = await refused(a, key, 'start.cap');
   expect(ranked.json.next.cmd).toBe('adlc handoff t-1 -m "yield to P0"');
   expect((await a.run(['handoff', 't-1', '-m', 'yield to P0'])).code).toBe(0);
-  const stopped = await a.run(['next', 't-1']);
+  expect((await a.run(['next', 't-1'])).json.next.cmd).toBe('adlc take t-1');
+  const stopped = await a.run(['advance', 't-1']);
   expect(stopped.code).toBe(5);
   expect(stopped.json.problems[0].id).toBe('claim.held');
   await start(a, key);

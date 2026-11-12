@@ -1,0 +1,26 @@
+# Architecture decisions
+
+Later accepted decisions supersede earlier estimates and mechanisms. The current product contract is [DESIGN](../design/DESIGN.md).
+
+- [ADR 0001: M0 toolchain spike](0001-toolchain.md)
+- [ADR 0002: M1 input and milestone boundaries](0002-m1-contract-boundaries.md)
+- [ADR 0003: Preserve mandatory M1 gates during scope changes](0003-m1-review-fixes.md)
+- [ADR 0004: M2 module tripwires](0004-m2-module-budgets.md)
+- [ADR 0005: One build and shared snapshots per test run; every module capped](0005-fast-suite-and-guardrails.md)
+- [ADR 0006: 4,600 runtime lines and independent module ownership](0006-total-budget-4600.md)
+- [ADR 0007: Simplification pass; module caps follow the measured size](0007-simplification-pass.md)
+- [ADR 0008: Safe sync, recovery and admission](0008-m2-protocol-recovery.md)
+- [ADR 0009: M3 review records, hook latency and measured module ceilings](0009-m3-agents-review.md)
+- [ADR 0010: M4 as built: land, the GitHub tracker and their caps](0010-m4-land-and-github.md)
+- [ADR 0011: M5 environments and remote handoff](0011-m5-environments-and-remote.md)
+- [ADR 0012: M3–M5 integration and TEMPORARY source ceiling](0012-integration-m3-m5.md)
+- [ADR 0013: guides and the round-5 features](0013-guides-and-round5-features.md)
+- [ADR 0014: M3 fix pass, host receipts and bootstrap commits](0014-m3-fix-pass.md)
+- [ADR 0015: M4 fix pass: merge integrity, the CI witness, one-file tracker adapters](0015-m4-fix-pass.md)
+- [ADR 0016: M5 fix pass — data safety, remote handoff failures, hidden consoles](0016-m5-fix-pass.md)
+- [ADR 0017: Suite back under eight minutes; fast lane; console windows traced to `spawnDetached`](0017-suite-speed-2.md)
+- [ADR 0018: Integrate the M3, M4 and M5 fix passes](0018-integration-fix-passes.md)
+- [ADR 0019: Simplification pass 2; the problem catalogue; caps follow the measured size](0019-simplification-pass-2.md)
+- [ADR 0020: Whole-entry removal, precise hook rules and history-bound review](0020-fix-round-2.md)
+- [ADR 0021: guides, the round-5 items and M6 as built](0021-guides-m6-build.md)
+- [ADR 0022: Integrating M6 and completing the readiness audit](0022-integration-m6-and-audit.md)

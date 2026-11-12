@@ -89,6 +89,7 @@ proc.spawnDetached = async (argv: [string, ...string[]], cwd: string, log: strin
   await mkdir(dirname(log), { recursive: true });
   const file = await open(log, 'a');
   const env = { ...process.env, ADLC_AGENT: '1' };
+  // cross-spawn is pinned: verify _parse and .cmd spawning before any upgrade.
   const parse = (spawn as unknown as { _parse: (...a: unknown[]) => Parsed })._parse;
   const p = parse(argv[0], argv.slice(1), { cwd, env }); // cross-spawn's `.cmd` shim resolution
   const payload = JSON.stringify([p.command, p.args, p.options.windowsVerbatimArguments]);

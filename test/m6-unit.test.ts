@@ -215,3 +215,12 @@ test('status.metrics-json-raw-facts: one fact per ticket with a session; a scrip
     `human touches per done session: mean ${mean}, max ${Math.max(...touches)} (${done[touches.indexOf(Math.max(...touches))].key})`,
   );
 });
+
+test('config.default-slots: omitted slots, an empty table and individual omissions resolve to builtin', () => {
+  for (const slots of [undefined, {}, { build: 'custom-build' }]) {
+    const c = configSchema.parse({ ...(rawConfig as object), slots });
+    expect(c.slots.gather).toBe('builtin');
+    expect(c.slots['verify-ui']).toBe('builtin');
+    expect(c.slots.build).toBe(slots?.build ?? 'builtin');
+  }
+});

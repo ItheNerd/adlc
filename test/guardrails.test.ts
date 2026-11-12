@@ -1,5 +1,5 @@
 import { globSync, readFileSync } from 'node:fs';
-import { posix } from 'node:path';
+import { posix, relative, resolve } from 'node:path';
 import ts from 'typescript';
 import { expect, test } from 'vite-plus/test';
 import { strict } from './helpers/strict.js';
@@ -125,7 +125,7 @@ const problemId = (node: ts.Node) =>
     : called(node, 'refusal')
       ? node.arguments?.[0]
       : undefined;
-const catalogue: Record<string, [number, string?]> = JSON.parse(
+const catalogue: Record<string, [number, string?, Record<string, string>?]> = JSON.parse(
   readFileSync('templates/problems.json', 'utf8'),
 );
 
@@ -148,17 +148,27 @@ test('guardrail.problem-id (N1): literal problem ids are <area>.<name>', () => {
   ).toEqual([]);
 });
 
-test('guardrail.problem-catalogue (O2, M3): one exit class per id, and no entry nothing refuses with', () => {
+test('guardrail.problem-catalogue (O2, M3): catalogued exit classes and no unused entry', () => {
   const classes = [2, 3, 4, 5, 7, 8];
   const text = sources.map((tree) => tree.text).join('\n');
   // An id is used as a literal, or built from a template such as `env.${name}-failed`.
   const used = (id: string) =>
     text.includes(`'${id}'`) ||
-    [...text.matchAll(/`([a-z.-]*)\$\{\w+\}([a-z.-]*)`/g)].some(
+    [...text.matchAll(/`([a-z.-]*)\$\{[\w.]+\}([a-z.-]*)`/g)].some(
       ([, head, tail]) => id.startsWith(head!) && id.endsWith(tail!) && head + tail !== '',
     );
   expect(Object.entries(catalogue).filter(([, [code]]) => !classes.includes(code))).toEqual([]);
   expect(Object.keys(catalogue).filter((id) => !used(id))).toEqual([]);
+  expect(
+    Object.values(catalogue)
+      .flatMap(([, , codes]) => Object.keys(codes ?? {}).map(Number))
+      .filter((code) => !classes.includes(code)),
+  ).toEqual([]);
+  expect(
+    sources
+      .filter((tree) => !tree.fileName.endsWith('/contracts.ts'))
+      .flatMap((tree) => tree.text.match(/new Refusal\(/g) ?? []),
+  ).toEqual([]);
 });
 
 test('guardrail.next-not-help (O1): no next command is `adlc --help`', () => {
@@ -180,12 +190,58 @@ test('guardrail.next-no-placeholder (O1): no next command has a <placeholder>', 
 });
 
 /** Exported names per src file, and the names every src and test file imports from it. */
-function exportsAndImports() {
+function exportsAndImports(fixture?: Record<string, string>) {
+  const paths = fixture
+    ? Object.keys(fixture)
+    : [...sources.map((s) => s.fileName), ...glob('test/**/*.ts')];
+  const options = {
+    target: ts.ScriptTarget.ESNext,
+    module: ts.ModuleKind.NodeNext,
+    moduleResolution: ts.ModuleResolutionKind.NodeNext,
+    skipLibCheck: true,
+    types: [],
+  };
+  const host = ts.createCompilerHost(options);
+  if (fixture) {
+    const files = new Map(
+      Object.entries(fixture).map(([file, text]) => [resolve(file).replaceAll('\\', '/'), text]),
+    );
+    const exists = host.fileExists.bind(host),
+      read = host.readFile.bind(host);
+    host.fileExists = (file) => files.has(resolve(file).replaceAll('\\', '/')) || exists(file);
+    host.readFile = (file) => files.get(resolve(file).replaceAll('\\', '/')) ?? read(file);
+  }
+  const program = ts.createProgram(paths, options, host),
+    checker = program.getTypeChecker();
+  const local = (file: string) => relative(resolve('.'), file).replaceAll('\\', '/');
+  const roots = new Set(paths.map(local));
   const exported = new Map<string, Map<string, ts.Node>>();
   const used = new Map<string, Set<string>>();
   const use = (file: string, name: string) =>
     used.set(file, (used.get(file) ?? new Set()).add(name));
-  for (const tree of [...sources, ...glob('test/**/*.ts').map(parse)]) {
+  for (const tree of program.getSourceFiles()) {
+    const file = local(tree.fileName);
+    if (!roots.has(file)) continue;
+    const members = (node: ts.Node) => {
+      let symbol: ts.Symbol | undefined;
+      if (ts.isPropertyAccessExpression(node)) symbol = checker.getSymbolAtLocation(node.name);
+      else if (
+        ts.isBindingElement(node) &&
+        ts.isObjectBindingPattern(node.parent) &&
+        ts.isVariableDeclaration(node.parent.parent) &&
+        node.parent.parent.initializer
+      ) {
+        const name = node.propertyName ?? node.name;
+        if (ts.isIdentifier(name))
+          symbol = checker.getTypeAtLocation(node.parent.parent.initializer).getProperty(name.text);
+      }
+      for (const decl of symbol?.declarations ?? []) {
+        const target = local(decl.getSourceFile().fileName);
+        if (target !== file && target.startsWith('src/')) use(target, symbol!.name);
+      }
+      ts.forEachChild(node, members);
+    };
+    members(tree);
     const names = new Map<string, ts.Node>();
     for (const statement of tree.statements) {
       const specifier =
@@ -196,7 +252,7 @@ function exportsAndImports() {
           : undefined;
       if (specifier?.startsWith('.')) {
         const target = posix
-          .normalize(posix.join(posix.dirname(tree.fileName), specifier))
+          .normalize(posix.join(posix.dirname(file), specifier))
           .replace(/\.js$/, '.ts');
         const bindings = ts.isImportDeclaration(statement)
           ? statement.importClause?.namedBindings
@@ -204,7 +260,6 @@ function exportsAndImports() {
         if (bindings && (ts.isNamedImports(bindings) || ts.isNamedExports(bindings)))
           for (const element of bindings.elements)
             use(target, (element.propertyName ?? element.name).text);
-        else use(target, '*');
       }
       if (ts.isExportDeclaration(statement)) {
         if (statement.exportClause && ts.isNamedExports(statement.exportClause))
@@ -225,7 +280,7 @@ function exportsAndImports() {
         if (name) names.set(name.text, statement);
       }
     }
-    if (tree.fileName.startsWith('src/')) exported.set(tree.fileName, names);
+    if (file.startsWith('src/')) exported.set(file, names);
   }
   return { exported, used };
 }
@@ -236,13 +291,24 @@ test('guardrail.unused-export (L1): every src export is imported by another src 
     20,
   );
   const unused = [...exported].flatMap(([file, names]) =>
-    used.get(file)?.has('*')
-      ? []
-      : [...names]
-          .filter(([name]) => !used.get(file)?.has(name))
-          .map(([name, node]) => `${line(node)} ${name}`),
+    [...names]
+      .filter(([name]) => !used.get(file)?.has(name))
+      .map(([name, node]) => `${line(node)} ${name}`),
   );
   expect(unused).toEqual([]);
+});
+
+test('guardrail.namespace-imports-do-not-hide-unused-exports', () => {
+  const { exported, used } = exportsAndImports({
+    'src/guard-fixture.ts':
+      'export const used = 1; export const dynamic = 2; export const unusedForGuard = 3;',
+    'test/guard-fixture.ts':
+      "import * as C from '../src/guard-fixture.js'; const { used } = C; void used; void (await import('../src/guard-fixture.js')).dynamic;",
+  });
+  const unused = [...exported].flatMap(([file, names]) =>
+    [...names.keys()].filter((name) => !used.get(file)?.has(name)).map((name) => `${file} ${name}`),
+  );
+  expect(unused).toEqual(['src/guard-fixture.ts unusedForGuard']);
 });
 
 // DESIGN §12: one table row per milestone; the acceptance ids are the backticked `area.name` cells.

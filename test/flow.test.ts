@@ -146,7 +146,7 @@ test.concurrent.each([
         '## Result\nGreeting inspected: src/app.ts:1',
       );
     }
-    expect(ok(await a.run(['status', 't-1'])).data.rows[0].state).toBe('done');
+    expect(ok(await a.run(['status', 't-1', '--sync'])).data.rows[0].state).toBe('done');
     ok(await a.run(['env', 'down', 't-1', '--rm']));
     if (two) ok(await first.run(['env', 'down', 't-1', '--rm']));
   },

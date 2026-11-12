@@ -61,6 +61,7 @@ test.concurrent('agents-block.lists-checks', async () => {
       permissions: { allow: ['Read'] },
     }),
   );
+  await a.git(['push', 'origin', 'HEAD:refs/heads/adlc/tickets']);
   expect((await a.run(['doctor', '--fix'])).code).toBe(0);
   const block = await readFile(join(a.cwd, 'AGENTS.md'), 'utf8');
   expect(block).toContain('Human instructions');
@@ -73,10 +74,12 @@ test.concurrent('agents-block.lists-checks', async () => {
   expect(before.startsWith('---\n')).toBe(true);
   expect(before).toContain('model: opus');
   expect(before).toContain('tools: Read, Grep, Glob, Bash');
+  await a.git(['push', 'origin', 'HEAD:refs/heads/adlc/tickets']);
   expect((await a.run(['doctor', '--fix'])).code).toBe(0);
   expect(await readFile(join(a.cwd, 'AGENTS.md'), 'utf8')).toBe(block);
   await writeFile(join(a.cwd, '.agents/skills/adlc/SKILL.md'), 'drift');
   expect((await a.run(['doctor'])).code).toBe(3);
+  await a.git(['push', 'origin', 'HEAD:refs/heads/adlc/tickets']);
   expect((await a.run(['doctor', '--fix'])).code).toBe(0);
   expect(await readFile(join(a.cwd, '.agents/skills/adlc/SKILL.md'), 'utf8')).toContain(
     'adlc next',

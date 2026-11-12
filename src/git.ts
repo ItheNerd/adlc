@@ -13,13 +13,11 @@ export class Git {
   worktrees?: Promise<string>;
   identity?: string;
   stale = false;
-  root: string;
-  common: string;
-  branch: string;
+  root!: string;
+  common!: string;
+  branch!: string;
   constructor(root: string, common: string, branch: string) {
-    this.root = root;
-    this.common = common;
-    this.branch = branch;
+    Object.assign(this, { root, common, branch });
   }
   async run(
     args: string[],
@@ -76,9 +74,24 @@ export class Git {
     this.refsLoaded = false;
     this.stale =
       (await this.run(['fetch', 'origin', '+refs/heads/*:refs/remotes/origin/*'])).code !== 0;
+    if (
+      !this.stale &&
+      !(await fs.stat(join(this.common, 'refs/remotes/origin/HEAD')).catch(() => false))
+    )
+      await this.exec([
+        'symbolic-ref',
+        'refs/remotes/origin/HEAD',
+        `refs/remotes/origin/${this.branch}`,
+      ]);
     return !this.stale;
   }
 
+  async syncAge() {
+    return fs
+      .stat(join(this.common, 'FETCH_HEAD'))
+      .then((s) => Math.max(0, Date.now() - s.mtimeMs))
+      .catch(() => null);
+  }
   async ancestor(a: string, b: string) {
     return (await this.run(['merge-base', '--is-ancestor', a, b])).code === 0;
   }
@@ -174,6 +187,14 @@ export class Git {
 export const commitMessage = (key: string, epoch: number, human = false) =>
   `adlc: ${key}\n\nAdlc-Key: ${key}\nAdlc-Epoch: ${epoch}\nAdlc-By: ${human ? 'human' : 'cli'}\n`;
 export async function repository(cwd: string, empty = false) {
+  refuse(
+    await fs
+      .stat(cwd)
+      .then((s) => s.isDirectory())
+      .catch(() => false),
+    'git.repository',
+    'git status',
+  );
   const location = await proc(
     [
       'git',
@@ -272,7 +293,9 @@ export async function lock<T>(git: Git, key: string, action: () => Promise<T>): 
 }
 
 export async function snapshot(git: Git, tracker: string) {
-  const refs = await git.exec(['for-each-ref', '--format=%(refname:short) %(objectname)']);
+  const refs = git.refsLoaded
+    ? ''
+    : await git.exec(['for-each-ref', '--format=%(refname:short) %(objectname)']);
   for (const row of refs.split('\n').filter(Boolean)) {
     const [ref, sha] = row.split(' ');
     git.refs.set(ref!, sha!);
@@ -286,6 +309,8 @@ export async function snapshot(git: Git, tracker: string) {
     const key = ref.match(/^(?:origin\/)?adlc\/(t-[1-9]\d*)$/)?.[1];
     if (key) objects.add(`${sha}:.adlc/sessions/${key}.md`);
   }
+  objects.add(`${git.refs.get(`origin/${git.branch}`)}:adlc.yaml`);
+  for (const object of objects) if (git.objects.has(object)) objects.delete(object);
   if (!objects.size) return;
   const result = await git.run(['cat-file', '--batch'], {
     input: [...objects].join('\n') + '\n',

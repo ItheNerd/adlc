@@ -1,10 +1,10 @@
+import { type ProblemId, ticketBody, refuse, refusal } from '../contracts.js';
 import { z } from 'zod';
-import { ticketBody, refuse, refusal, Refusal } from '../contracts.js';
+
 import type { Git } from '../git.js';
 import type { Config } from '../config.js';
 import { proc } from '../proc.js';
-import type { Ticket } from './markdown.js';
-import { MarkdownTracker, ticketSchema } from './markdown.js';
+import { type Ticket, MarkdownTracker, ticketSchema } from './markdown.js';
 
 type Reply = Awaited<ReturnType<typeof proc>>;
 export async function gh(git: Git, args: string[], input?: string) {
@@ -14,16 +14,15 @@ export async function gh(git: Git, args: string[], input?: string) {
     throw refusal('gh.missing', 'gh --version');
   }
 }
-// What a retry cannot fix, by gh's stderr: [pattern, exit, id, next]. Anything else is exit 7.
-const refusals: [RegExp, number, string, string?][] = [
-  [/Head branch was modified/i, 5, 'gh.head-moved'],
-  [/policy prohibits|not mergeable|is not allowed/i, 3, 'gh.refused', 'adlc status --human'],
-  [/gh auth login|HTTP 401/i, 7, 'gh.failed', 'gh auth status'],
+const refusals: [RegExp, ProblemId, string?][] = [
+  [/Head branch was modified/i, 'gh.head-moved'],
+  [/policy prohibits|not mergeable|is not allowed/i, 'gh.refused', 'adlc status --human'],
+  [/gh auth login|HTTP 401/i, 'gh.failed', 'gh auth status'],
 ];
 function failed(r: Reply, retry = 'gh auth status'): never {
   const text = r.stderr.trim() || 'Unexpected gh reply',
-    [, code, id, next] = refusals.find(([pattern]) => pattern.test(text)) ?? [];
-  throw new Refusal(code ?? 7, id ?? 'gh.failed', text, next ?? retry);
+    [, id, next] = refusals.find(([pattern]) => pattern.test(text)) ?? [];
+  throw refusal(id ?? 'gh.failed', next ?? retry, text);
 }
 export const sent = (r: Reply, retry?: string) =>
   r.code === 0 ? r.stdout.trim() : failed(r, retry);
@@ -53,6 +52,13 @@ export async function openPr(git: Git, key: string, retry?: string) {
   const why = `PR #${stray?.number} is not the one PR of adlc/${key} into ${git.branch}`;
   refuse(!stray, 'land.pr-stray', `gh pr close ${stray?.number}`, why);
   return prs[0] ?? null;
+}
+/** One validated list for the metrics extension point; unavailable data stays null at the caller. */
+export async function sessionPrs(git: Git) {
+  const argv = 'pr list --state all --limit 1000 --json number,headRefName'.split(' ');
+  const result = await gh(git, argv);
+  sent(result);
+  return reply(result, z.array(z.object({ number: z.number(), headRefName: z.string() })));
 }
 const checks = z.array(z.object({ name: text, bucket: text, link: text }));
 export async function ciRead(git: Git, pr: number, ci: Config['land']['ci'], retry?: string) {

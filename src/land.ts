@@ -1,22 +1,13 @@
 import { fileURLToPath } from 'node:url';
 import { parseDocument } from 'yaml';
-import {
-  brief,
-  hasHeading,
-  inScope,
-  product,
-  putSection,
-  section,
-  stages,
-  refuse,
-  refusal,
-  Refusal,
-} from './contracts.js';
+import * as C from './contracts.js';
+import { refuse, refusal } from './contracts.js';
+
 import type { Command, CommandGuard, DoctorCheck, ProblemId } from './contracts.js';
-import type { Config } from './config.js';
-import { command } from './config.js';
-import type { Git } from './git.js';
-import { commitMessage } from './git.js';
+import { type Config, command } from './config.js';
+
+import { type Git, commitMessage } from './git.js';
+
 import { proc } from './proc.js';
 import {
   blocking,
@@ -49,7 +40,7 @@ async function verified(git: Git, doc: Document, head: string) {
     ),
   );
   for (const sha of writers)
-    if (!sha || product(await git.diff(sha, head, true)).length) return false;
+    if (!sha || C.product(await git.diff(sha, head, true)).length) return false;
   return !blocking(doc.meta);
 }
 type Job = { name?: string; steps?: { run?: string }[] } | null;
@@ -64,7 +55,7 @@ async function witness(git: Git, config: Config, code = 3) {
     for (const [id, job] of Object.entries<Job>(flow.jobs ?? {})) {
       if (on.some((event) => /^pull_request(_target)?$/.test(event))) onPr.push(job?.name ?? id);
       const doctor = job?.steps?.some((step) => step.run?.includes('doctor --ci'));
-      if (doctor && on.includes('pull_request_target') && inScope(path, config.protect.paths))
+      if (doctor && on.includes('pull_request_target') && C.inScope(path, config.protect.paths))
         doctors.push(job?.name ?? id);
     }
   }
@@ -72,13 +63,13 @@ async function witness(git: Git, config: Config, code = 3) {
   const named = config.land.ci === 'required' ? [] : config.land.ci;
   const fix = `node -e "fs.cpSync('${template.replaceAll('\\', '/')}', '.github/workflows/adlc.yml')"`;
   if (!doctors.length || !named.every((name) => onPr.includes(name)))
-    throw new Refusal(code, 'doctor.pr-workflow', why, fix);
+    throw refusal('doctor.pr-workflow', fix, why, code);
   return doctors;
 }
 async function prBody(git: Git, doc: Document, tasks: string, closing = '') {
   const s = doc.meta,
-    text = section(doc.body, 'Brief'),
-    b = brief(text),
+    text = C.section(doc.body, 'Brief'),
+    b = C.brief(text),
     seen = s.review?.ac_confirmed ?? [],
     blob = seen.length ? `${(await github.repoView(git)).url}/blob/${s.review!.sha}/` : '',
     link = (cite: string) =>
@@ -134,8 +125,7 @@ async function finish(git: Git, config: Config, doc: Document, pr: Pr, human: bo
   await github.required(git);
   const ci = await github.ciRead(git, pr.number, config.land.ci, again(key)),
     cmd = ci.state === 'failed' ? narrow(key, 'CI failed') : ci.wait + again(key);
-  if (ci.state !== 'passed')
-    throw new Refusal(3, `land.ci-${ci.state}`, `Required checks: ${ci.state}`, cmd);
+  if (ci.state !== 'passed') throw refusal(`land.ci-${ci.state}` as ProblemId, cmd, ci.state);
   if (!human && [...config.human, ...doc.meta.human].includes('merge'))
     throw refusal('land.merge', `adlc approve ${key}`, String(pr.number));
   if (!human) await protection(git, config, 8);
@@ -185,9 +175,9 @@ async function land(git: Git, config: Config, doc: Document, input: unknown) {
     const text = input === '-' ? (await proc.stdin()).trim() : '',
       example = 'Login attempts are not rate limited: src/auth/login.ts:40',
       why = 'Result needs claims with cites and no headings, on stdin';
-    if (!/\S:\d+|https?:\/\//.test(text) || hasHeading(text))
+    if (!/\S:\d+|https?:\/\//.test(text) || C.hasHeading(text))
       throw refusal('land.result', `adlc land ${key} --input -`, why, example);
-    doc.body = putSection(doc.body, 'Result', text);
+    doc.body = C.putSection(doc.body, 'Result', text);
     s.state = 'done';
     await writeSession(git, doc);
     return landed(doc);
@@ -201,7 +191,7 @@ async function land(git: Git, config: Config, doc: Document, input: unknown) {
   await git.exec(['rm', '-r', '-q', '--ignore-unmatch', `.adlc/evidence/${key}`]);
   await git.exec(['add', '-A']);
   const staged = await git.exec(['diff', '--cached', '--no-renames', '--name-only', '-z']),
-    outside = product(staged.split('\0').filter(Boolean)).length,
+    outside = C.product(staged.split('\0').filter(Boolean)).length,
     scope = 'The archive may change only openspec/ and .adlc/evidence/';
   refuse(!outside, 'land.archive-scope', 'git status', scope);
   if (staged)
@@ -215,21 +205,21 @@ async function land(git: Git, config: Config, doc: Document, input: unknown) {
   const head = (await git.tip('HEAD'))!;
   git.refs.set(ref, head);
   doc.tip = head;
-  if (!merged || product(await git.diff(before, head, true)).length) {
+  if (!merged || C.product(await git.diff(before, head, true)).length) {
     const [stage, kind, id, why] = merged
       ? ([5, 'base', 'land.base-moved', 'The base merge changed product paths'] as const)
       : ([4, 'narrow', 'land.conflict', `Conflict with ${git.branch}`] as const);
     regressTo(doc, stage, kind, why);
     if (merged) s.base.sha = base;
     await writeSession(git, doc);
-    throw new Refusal(3, id, why, `adlc next ${key}`);
+    throw refusal(id as ProblemId, `adlc next ${key}`, why);
   }
   await github.required(git);
   if (s.base.sha !== base || head !== (await git.tip(tip))) {
     s.base.sha = base;
     await writeSession(git, doc);
   }
-  const metric = brief(section(doc.body, 'Brief')).measure?.split('/')[0]!.trim();
+  const metric = C.brief(C.section(doc.body, 'Brief')).measure?.split('/')[0]!.trim();
   if (metric) {
     const followUp = { title: `check: ${metric}`, kind: 'evidence', blocked_by: [key] };
     await tracker.write(null, followUp, undefined, `adlc:${key}#measure`);
@@ -293,14 +283,36 @@ export const beforeCommands: CommandGuard<Git, Config>[] = [
   },
 ];
 
+async function hosted(git: Git, config: Config) {
+  try {
+    return await github.repoView(git);
+  } catch (error) {
+    const merged = new Set(await git.files(`origin/${git.branch}`, '.adlc/sessions/'));
+    for (const ref of git.refs.keys())
+      if (/^origin\/adlc\/t-[1-9]\d*$/.test(ref)) {
+        const doc = await loadSession(git, ref.slice(12), ref);
+        if (landing(doc) && !C.terminal(doc.meta) && !merged.has(sessionPath(doc.meta.key)))
+          throw error;
+      }
+    if (config.tracker.kind !== 'markdown') throw error;
+    return null;
+  }
+}
+const skipped = 'GitHub checks skipped: repository unavailable and no change session is landing';
 export const doctorChecks: Record<'local' | 'ci', DoctorCheck<Git, Config>[]> = {
   local: [
     async (git, config) => {
+      const repo = await hosted(git, config);
+      if (!repo) return skipped;
       await protection(git, config);
-      const kept = !(await github.repoView(git)).deleteBranchOnMerge;
-      return kept ? undefined : 'GitHub deletes merged branches: adlc/<key> is the attempt log';
+      return repo.deleteBranchOnMerge
+        ? 'GitHub deletes merged branches: adlc/<key> is the attempt log'
+        : undefined;
     },
-    async (git, config) => void (await witness(git, config)),
+    async (git, config) => {
+      if (!(await hosted(git, config))) return skipped;
+      await witness(git, config);
+    },
   ],
   ci: [
     async (git, config) => {
@@ -312,24 +324,24 @@ export const doctorChecks: Record<'local' | 'ci', DoctorCheck<Git, Config>[]> = 
         refuse(ok, id, `git diff --no-renames ${base}...HEAD`, detail);
       const guarded = {
         'adlc-config': paths.includes('adlc.yaml'),
-        'adlc-protected': paths.some((p) => inScope(p, config.protect.paths)),
+        'adlc-protected': paths.some((p) => C.inScope(p, config.protect.paths)),
       };
       for (const [label, touched] of Object.entries(guarded))
         must(!touched || labels.includes(label), 'ci.label', label);
       for (const path of paths.filter((p) => /^\.adlc\/sessions\/t-[1-9]\d*\.md$/.test(p))) {
         const doc = await loadSession(git, path.slice(15, -3), head),
           s = doc.meta,
-          text = section(doc.body, 'Brief'),
+          text = C.section(doc.body, 'Brief'),
           by = ['log', '-1', `-S${s.brief_hash}`, '--format=%(trailers:key=Adlc-By,valueonly)'],
           author = (await git.exec([...by, head, '--', path])).trim(),
-          recorded = stages.slice(0, 6).every((stage) => s.gates[stage]),
+          recorded = C.stages.slice(0, 6).every((stage) => s.gates[stage]),
           shown = s.review ? await git.files(s.review.sha, `.adlc/evidence/${s.key}/`) : [],
           seen = (ac: string) =>
             s.review?.ac_confirmed?.some((p) => p.ac === ac && shown.includes(p.cite));
         must(s.brief_hash === hash(text), 'ci.brief-hash');
         must(author === 'human', 'ci.approval');
         must(recorded && (await verified(git, doc, head)), 'ci.gates');
-        must(brief(text).ui.every(seen), 'ci.ui-cite');
+        must(C.brief(text).ui.every(seen), 'ci.ui-cite');
       }
     },
   ],

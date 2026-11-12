@@ -1,29 +1,16 @@
-import { flagOptions } from './contracts.js';
+import * as C from './contracts.js';
+
 import { createTracker } from './tracker/index.js';
 import type { Git } from './git.js';
-import type { Config } from './config.js';
-import { template, slotFor } from './config.js';
-import type { Document } from './session.js';
-import { loadSession, sessionPath } from './session.js';
-import type { Ticket } from './tracker/markdown.js';
-import { ranked } from './tracker/markdown.js';
-import { gh, openPr, ciRead } from './tracker/github.js';
+import { type Config, template, slotFor } from './config.js';
+
+import { type Document, loadSession, sessionPath } from './session.js';
+
+import { type Ticket, ranked } from './tracker/markdown.js';
+
+import { sessionPrs, openPr, ciRead } from './tracker/github.js';
 import { next, integrity, cardText, landing, hosts, skillFile, guideFile } from './stages.js';
-import {
-  section,
-  readiness,
-  admission,
-  isLive,
-  terminal,
-  stringFlag,
-  guideList,
-  guideBlock,
-  uiTicket,
-  type Command,
-  refuse,
-  refusal,
-  Refusal,
-} from './contracts.js';
+import { refuse, refusal, Refusal, type Command } from './contracts.js';
 
 type Filter = { key?: string; ready?: boolean; human?: boolean; released?: boolean };
 type Ranked = { key: string; state: string; wait?: { at: string } | null };
@@ -51,7 +38,7 @@ async function status(git: Git, config: Config, filter: Filter) {
       if (await git.tip(`origin/adlc/${t.key}`)) {
         const doc = await loadSession(git, t.key, `origin/adlc/${t.key}`);
         sessions.set(t.key, doc);
-        if (isLive(doc.meta, !!completed.get(t.key))) live.push(doc);
+        if (C.isLive(doc.meta, !!completed.get(t.key))) live.push(doc);
       }
     } catch (error) {
       if (!(error instanceof Refusal) || error.id !== 'session.invalid') throw error;
@@ -68,10 +55,11 @@ async function status(git: Git, config: Config, filter: Filter) {
     for (const k of t.blocked_by)
       if (!(completed.get(k) ?? (await tracker.done(k)))) blocked.push(k);
     const done = completed.get(t.key)!,
-      ended = doc && terminal(doc.meta);
-    const conflict = done || ended ? undefined : admission(config, t, live, byKey, doc?.meta.scope);
+      ended = doc && C.terminal(doc.meta);
+    const conflict =
+      done || ended ? undefined : C.admission(config, t, live, byKey, doc?.meta.scope);
     const warnings = [
-      ...readiness(t),
+      ...C.readiness(t),
       ...blocked.map((k) => `blocked by ${k}`),
       ...(conflict ? [`admission conflicts with ${conflict}`] : []),
       ...((!doc || !doc.meta.claim.holder) && live.length >= config.concurrency.max_live_sessions
@@ -184,7 +172,7 @@ async function card(git: Git, config: Config, doc: Document, ticket: Ticket, rol
   const packet = [
     `key: ${s.key}`,
     `stage: ${s.stage}`,
-    `size: ${section(doc.body, 'Brief').match(/^Size:\s*(\S+)/m)?.[1] ?? ticket.size ?? 'unsized'}`,
+    `size: ${C.section(doc.body, 'Brief').match(/^Size:\s*(\S+)/m)?.[1] ?? ticket.size ?? 'unsized'}`,
     `slot: ${config.slots[slotFor(s.stage)]}`,
     `role: ${role}; rung: ${s.rounds.rung}; model: ${rung.model}; effort: ${rung.effort}`,
     `session: .adlc/sessions/${s.key}.md`,
@@ -212,13 +200,12 @@ async function guide(git: Git, config: Config, key: string, name: string) {
     : await guideFile(git, g.file!);
   return { data: `guide ${name}: ${g.summary}\n${body}`, next: { cmd, why: 'Return to the card' } };
 }
-function tally(texts: string[]) {
-  const counts = new Map<string, number>();
-  for (const text of texts) counts.set(text, (counts.get(text) ?? 0) + 1);
-  return [...counts].sort((a, b) => b[1] - a[1]);
+function tally(counts: Map<string, number>, text: string) {
+  counts.set(text, (counts.get(text) ?? 0) + 1);
 }
+const frequencies = (counts: Map<string, number>) => [...counts].sort((a, b) => b[1] - a[1]);
 function fact(config: Config, t: Ticket, { meta: s, body }: Document, done: boolean, pr: unknown) {
-  const regressions = section(body, 'Plan').matchAll(/^Regression \((\w+)\): (.+)$/gm);
+  const regressions = C.section(body, 'Plan').matchAll(/^Regression \((\w+)\): (.+)$/gm);
   return {
     key: t.key,
     kind: s.ticket.kind,
@@ -231,7 +218,7 @@ function fact(config: Config, t: Ticket, { meta: s, body }: Document, done: bool
     rounds: s.rounds,
     regress: [...regressions].map(([, kind, reason]) => ({ kind: kind!, reason: reason! })),
     findings: s.findings,
-    answers: section(body, 'Answers').match(/^H\d+:/gm)?.length ?? 0,
+    answers: C.section(body, 'Answers').match(/^H\d+:/gm)?.length ?? 0,
     human_gates: Object.values(s.gates).filter((gate) => gate.by === 'human').length,
     merge_policy_human:
       done && s.ticket.kind === 'change' && [...config.human, ...s.human].includes('merge'),
@@ -241,18 +228,14 @@ type Fact = ReturnType<typeof fact>;
 async function metrics(git: Git, config: Config) {
   const tracker = createTracker(git, config),
     facts: (Fact | { key: string; invalid: true })[] = [],
-    list = 'pr list --state all --limit 1000 --json number,headRefName'.split(' ');
-  const pulls: unknown = await gh(git, list)
-    .then((r) => JSON.parse(r.stdout))
-    .catch(() => null);
-  const prs = Array.isArray(pulls) ? (pulls as { number?: unknown; headRefName?: unknown }[]) : [];
+    prs = new Map((await sessionPrs(git).catch(() => [])).map((p) => [p.headRefName, p.number]));
   for (const t of await tracker.list()) {
     // A merged session's branch may be deleted: its final file is on the default branch.
     const branch = `origin/adlc/${t.key}`,
       ref = (await git.tip(branch)) ? branch : `origin/${git.branch}`;
     if ((await git.show(ref, sessionPath(t.key))) === null) continue;
     try {
-      const pr = prs.find((p) => p?.headRefName === `adlc/${t.key}`)?.number ?? null;
+      const pr = prs.get(`adlc/${t.key}`) ?? null;
       facts.push(
         fact(config, t, await loadSession(git, t.key, ref), await tracker.done(t.key), pr),
       );
@@ -261,50 +244,45 @@ async function metrics(git: Git, config: Config) {
       facts.push({ key: t.key, invalid: true });
     }
   }
-  const stamps: string[] = [],
-    landed: string[] = [],
-    regress: string[] = [],
-    findings: string[] = [];
-  let valid = 0,
-    done = 0,
-    repair = 0,
-    sum = 0,
-    most: { key: string; touches: number } | undefined;
+  const stamps = new Map<string, number>(),
+    landed = new Map<string, number>(),
+    reasons = new Map<string, number>(),
+    titles = new Map<string, number>();
+  const totals = { sessions: 0, done: 0, repair: 0, touches: 0 };
+  let max = 0,
+    key = '';
   for (const f of facts) {
     if ('invalid' in f) continue;
-    valid++;
-    repair += Number(f.labels.includes('factory-repair'));
+    totals.sessions++;
+    totals.repair += Number(f.labels.includes('factory-repair'));
     for (const [stage, g] of Object.entries(f.gates)) {
       const stamp = `${stage} ${g.skill}`;
-      stamps.push(stamp);
-      if (f.done) landed.push(stamp);
+      tally(stamps, stamp);
+      if (f.done) tally(landed, stamp);
     }
     if (!f.done) continue;
-    done++;
-    const touches = f.answers + f.human_gates + Number(f.merge_policy_human);
-    sum += touches;
-    if (
-      !most ||
-      touches > most.touches ||
-      (touches === most.touches && Number(f.key.slice(2)) < Number(most.key.slice(2)))
-    )
-      most = { key: f.key, touches };
-    regress.push(...f.regress.map((r) => r.reason));
-    findings.push(...f.findings.map((x) => `[${x.axis}] ${x.title}`));
+    totals.done++;
+    const n = f.answers + f.human_gates + Number(f.merge_policy_human);
+    totals.touches += n;
+    if (!key || n > max || (n === max && Number(f.key.slice(2)) < Number(key.slice(2))))
+      [max, key] = [n, f.key];
+    for (const r of f.regress) tally(reasons, r.reason);
+    for (const x of f.findings) tally(titles, `[${x.axis}] ${x.title}`);
   }
-  const reasons = tally(regress).slice(0, 5),
-    titles = tally(findings).slice(0, 5),
-    outcomes = new Map(tally(landed)),
-    rule = (reasons[0] ?? titles[0])?.[0].replace(/["`$\\]/g, "'");
+  const topReasons = frequencies(reasons).slice(0, 5),
+    topTitles = frequencies(titles).slice(0, 5),
+    rule = (topReasons[0] ?? topTitles[0])?.[0].replace(/["`$\\]/g, "'");
   return {
     data: {
       metrics: [
-        `sessions: ${valid}, done ${done}; factory-repair ${Math.round((100 * repair) / (valid || 1))}%`,
-        ...tally(stamps).map(([s, n]) => `gate ${s}: ${n} sessions, ${outcomes.get(s) ?? 0} done`),
-        ...reasons.map(([text, n]) => `regress ${n}x: ${text}`),
-        ...titles.slice(0, 5).map(([text, n]) => `finding ${n}x: ${text}`),
-        most
-          ? `human touches per done session: mean ${Math.round((sum / done) * 10) / 10}, max ${most.touches} (${most.key})`
+        `sessions: ${totals.sessions}, done ${totals.done}; factory-repair ${Math.round((100 * totals.repair) / (totals.sessions || 1))}%`,
+        ...frequencies(stamps).map(
+          ([s, n]) => `gate ${s}: ${n} sessions, ${landed.get(s) ?? 0} done`,
+        ),
+        ...topReasons.map(([text, n]) => `regress ${n}x: ${text}`),
+        ...topTitles.map(([text, n]) => `finding ${n}x: ${text}`),
+        totals.done
+          ? `human touches per done session: mean ${Math.round((totals.touches / totals.done) * 10) / 10}, max ${max} (${key})`
           : 'human touches: no done sessions',
       ],
       facts,
@@ -319,11 +297,11 @@ export function commands(): Command<Git, Config, Document>[] {
   return [
     {
       name: 'status',
-      synopsis: '[key] [--ready] [--human] [--metrics]',
+      synopsis: '[key] [--ready] [--human] [--metrics] [--sync]',
       purpose: 'List tickets and session state',
       key: 'optional',
       args: {
-        ...flagOptions('boolean', 'ready human metrics'),
+        ...C.flagOptions('boolean', 'ready human metrics sync'),
       },
       async run({ git, config, key, stale, values: v }) {
         if (v.metrics) return metrics(git, config);
@@ -343,9 +321,10 @@ export function commands(): Command<Git, Config, Document>[] {
       session: 'optional',
       args: { card: { type: 'boolean' }, role: { type: 'string' }, guide: { type: 'string' } },
       async run({ git, config, key, doc, stale, values: v }) {
-        const flag = stringFlag(v, 'role'),
-          name = stringFlag(v, 'guide');
+        const flag = C.stringFlag(v, 'role'),
+          name = C.stringFlag(v, 'guide');
         if (name !== undefined) return guide(git, config, key, name);
+
         const tracker = createTracker(git, config),
           ticket = key ? await tracker.get(key) : undefined,
           stage = doc?.meta.stage,
@@ -353,15 +332,15 @@ export function commands(): Command<Git, Config, Document>[] {
           own = !stage ? 'orchestrator' : reviews(stage) ? 'reviewer' : work,
           role = ticket && !stage ? 'triage' : (flag ?? own);
         const ui =
-          doc && (uiTicket(ticket!) || /^\s*AC\d+\W.*\[ui\]/m.test(section(doc.body, 'Brief')));
-        const list = guideList(config.guides, {
+          doc && (C.uiTicket(ticket!) || /^\s*AC\d+\W.*\[ui\]/m.test(C.section(doc.body, 'Brief')));
+        const list = C.guideList(config.guides, {
           labels: ticket && [...ticket.labels, ...(ui ? ['ui'] : [])],
           paths: doc?.meta.scope.length ? doc.meta.scope : ticket?.files,
           stages: stage ? [stage] : [],
           roles: [role],
         });
         const more = list.length ? { guides: list } : {},
-          page = (text: string) => (list.length ? `${text}\n${guideBlock(list, key)}` : text);
+          page = (text: string) => (list.length ? `${text}\n${C.guideBlock(list, key)}` : text);
         if (!ticket)
           return {
             data: v.card
@@ -381,13 +360,16 @@ export function commands(): Command<Git, Config, Document>[] {
               why: 'Triage the ticket before start',
             },
           };
-        if (!stale && !terminal(doc.meta)) await integrity(git, config, doc, tracker);
+        if (!stale && !C.terminal(doc.meta)) await integrity(git, config, doc, tracker, true);
         return {
           data: v.card
             ? page(await card(git, config, doc, ticket, role))
             : { ...doc.meta, stale, ...more },
           code: doc.meta.wait ? 4 : 0,
-          next: next(doc),
+          next:
+            !doc.meta.claim.holder || !(await git.tip(`adlc/${key}`))
+              ? { cmd: `adlc take ${key}`, why: 'Attach the published session' }
+              : next(doc),
         };
       },
     },

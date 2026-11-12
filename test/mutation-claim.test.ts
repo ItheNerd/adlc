@@ -327,7 +327,8 @@ test.concurrent('tracker.edits-keep-human-fields-dedupe-by-source-and-split-adds
 test.concurrent('cap.only-a-p0-ticket-is-told-which-running-session-should-yield', async () => {
   const r = await repo(),
     at = await started(r);
-  const body = '## Verification\n- `docs/a.md` exists';
+  const body =
+    '## Problem\nDocs missing\n## Outcome\nDocs exist\n## Out of scope\nRuntime\n## Verification\n- `docs/a.md` exists';
   const { config } = await cliProcess(r.cwd);
   config.concurrency.max_live_sessions = 1;
   /** The refusal of `start t-2` at a cap of one live session, as `id: next command`. */

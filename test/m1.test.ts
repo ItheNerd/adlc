@@ -68,6 +68,7 @@ test.concurrent('brief-hash.edit-stops-session', async () => {
   });
   const result = await r.run(['next', 't-1'], at);
   expect(result.code).toBe(4);
+  expect((await r.run(['advance', 't-1'], at)).code).toBe(4);
   expect((await r.session(at)).meta.wait?.reason).toBe('scope-change');
 });
 test.concurrent.each(['body', 'kind'])('ticket-rev.%s', async (field) => {
@@ -77,7 +78,12 @@ test.concurrent.each(['body', 'kind'])('ticket-rev.%s', async (field) => {
     'ticket',
     'edit',
     't-1',
-    ...(field === 'kind' ? ['--kind', 'evidence'] : ['--body', 'Changed request']),
+    ...(field === 'kind'
+      ? ['--kind', 'evidence']
+      : [
+          '--body',
+          '## Problem\nChanged request\n## Outcome\nChanged result\n## Out of scope\nNone\n## Verification\n- it works',
+        ]),
   ]);
   expect((await r.run(['advance', 't-1'], at)).code).toBe(4);
   expect((await r.session(at)).meta.wait?.reason).toBe('scope-change');
@@ -97,6 +103,7 @@ test.concurrent('ticket-rev.kind-flip', async () => {
   expect((await r.run(['ticket', 'edit', 't-1', '--kind', 'evidence'])).ok).toBe(true);
   const result = await r.submit('t-1', { brief: briefText }, at);
   expect(result.code).toBe(4);
+  expect((await r.run(['advance', 't-1'], at)).code).toBe(4);
   expect((await r.session(at)).meta.wait?.reason).toBe('scope-change');
   expect((await r.session(at)).meta.ticket.kind).toBe('change');
 });

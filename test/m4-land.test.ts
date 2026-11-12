@@ -352,7 +352,7 @@ test.concurrent('land.branch-kept: the human merges the pinned head; done is der
   expect(await s.r.git(['ls-tree', '--name-only', main, '.adlc/sessions/'], s.r.bare)).toBe(
     '.adlc/sessions/t-1.md',
   );
-  expect((await s.run(['status', 't-1'])).data.rows[0].state).toBe('done');
+  expect((await s.run(['status', 't-1', '--sync'])).data.rows[0].state).toBe('done');
   const again = await land(s);
   expect([again.code, again.next.cmd]).toEqual([0, 'adlc env down t-1 --rm']);
   expect(await created(s)).toHaveLength(1);
@@ -456,6 +456,6 @@ test.concurrent('evidence.done-without-pr: Result on stdin, state done, no PR', 
   expect(published).toContain('state: done');
   expect(published).toContain('## Result\nThe greeting is "old": src/app.ts:1');
   expect(await stubs.calls('gh')).toEqual([]); // no PR, no GitHub at all
-  expect((await run(['status', 't-1'])).data.rows[0].state).toBe('done');
+  expect((await run(['status', 't-1', '--sync'])).data.rows[0].state).toBe('done');
   // Thirteen CLI steps: no snapshot holds an evidence ticket.
 }, 240_000);

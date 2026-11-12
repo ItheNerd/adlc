@@ -74,7 +74,7 @@ run([bin, 'init', '--yes'], app, [3]);
 git('add', '-A');
 git('commit', '-m', 'Configure ADLC');
 git('push', '-u', 'origin', 'HEAD');
-// Doctor ends 0 only with GitHub branch protection: without gh it reports gaps or unknowns.
+// Hosted checks skip for this local origin; other readiness checks can need host tools.
 run([bin, 'init', '--yes'], app, [0, 3, 7]);
 const body = '## Verification\n- unit: it works\n';
 assert.match(

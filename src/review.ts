@@ -3,20 +3,9 @@ import { z } from 'zod';
 import { mkdir, writeFile, readFile, rename, unlink } from 'node:fs/promises';
 import { join } from 'node:path';
 import { randomBytes } from 'node:crypto';
-import {
-  brief,
-  cite,
-  product,
-  section,
-  stringFlag,
-  evidenceImage,
-  reviewExample,
-  type Command,
-  type ProblemId,
-  refuse,
-  refusal,
-  Refusal,
-} from './contracts.js';
+import * as C from './contracts.js';
+import { refuse, refusal, type Command, type ProblemId } from './contracts.js';
+
 import type { Git } from './git.js';
 import type { Config } from './config.js';
 import * as session from './session.js';
@@ -69,25 +58,27 @@ export const gates: Record<string, session.Gate> = {
       row = s.review;
     refuse(!open(doc), 'review.repair', `adlc next ${s.key} --card`);
     refuse(
-      row?.stage === 'code' && !product(await git.diff(row.sha, 'HEAD', true)).length,
+      row?.stage === 'code' && !C.product(await git.diff(row.sha, 'HEAD', true)).length,
       'review.stale',
       cmd,
     );
     const attested = row.attested === 'hook' && row.agent === 'adlc-reviewer';
     const independent = config.roles.reviewer.attest === 'self' || attested;
     refuse(independent, 'review.attestation', `adlc next ${s.key} --card`);
-    for (const ac of brief(section(doc.body, 'Brief')).ui) {
+    for (const ac of C.brief(C.section(doc.body, 'Brief')).ui) {
       const cite = row.ac_confirmed?.find((p) => p.ac === ac)?.cite ?? '';
-      const shown = evidenceImage(s.key, cite) && (await git.files(row.sha)).includes(cite);
+      const shown = C.evidenceImage(s.key, cite) && (await git.files(row.sha)).includes(cite);
       // Exit 3 at the gate; the catalogue's `review.ui` (exit 2) is the same id on bad input.
-      if (!shown) throw new Refusal(3, 'review.ui', `${ac} needs a committed screenshot`, cmd);
+      if (!shown) throw refusal('review.ui', cmd, `${ac} needs a committed screenshot`, 3);
     }
   },
   async plan({ git, doc }) {
-    if (!['m', 'l'].includes(brief(section(doc.body, 'Brief')).size)) return;
+    if (!['m', 'l'].includes(C.brief(C.section(doc.body, 'Brief')).size)) return;
     const row = doc.meta.review;
     refuse(
-      row?.stage === 'plan' && !product(await git.diff(row.sha, 'HEAD', true)).length && !open(doc),
+      row?.stage === 'plan' &&
+        !C.product(await git.diff(row.sha, 'HEAD', true)).length &&
+        !open(doc),
       'plan.review',
       reviewCmd(doc.meta.key, 'plan'),
     );
@@ -102,29 +93,29 @@ export const commands: Command<Git, Config, session.Document>[] = [
     session: 'holder',
     args: { stage: { type: 'string' }, input: { type: 'string' }, attest: { type: 'string' } },
     async run({ git, config, doc, key, values }) {
-      const stage = stringFlag(values, 'stage'),
+      const stage = C.stringFlag(values, 'stage'),
         cmd = reviewCmd(key, stage);
       const check = (ok: unknown, id: ProblemId, detail?: string) => {
-        if (!ok) throw refusal(id, cmd, detail, reviewExample);
+        if (!ok) throw refusal(id, cmd, detail, C.reviewExample);
       };
       check(stage === 'plan' || stage === 'code', 'review.stage');
       session.refuseIfWaiting(doc, 'review');
       const cwd = await git.worktree(`adlc/${key}`);
-      const token = stringFlag(values, 'attest');
+      const token = C.stringFlag(values, 'attest');
       const agent = token ? await attest(git, key, stage!, token) : '';
       refuse(cwd === git.root, 'review.cwd', cwd ? `cd "${cwd}"` : `adlc take ${key}`);
       refuse(await git.clean(), 'review.dirty', 'git add -A && git commit -m "Finish changes"');
       // Exit 8 here (policy deny); the gate's `review.attestation` is the catalogue's exit 3.
       const dispatch = 'Dispatch adlc-reviewer for hook attestation';
       if (config.roles.reviewer.attest !== 'self' && agent !== 'adlc-reviewer')
-        throw new Refusal(8, 'review.attestation', dispatch, `adlc next ${key} --card`);
+        throw refusal('review.attestation', `adlc next ${key} --card`, dispatch, 8);
       let input;
       try {
         input = reviewInput.parse(
-          parse(await session.readInput(stringFlag(values, 'input') ?? '-', 'review', key)),
+          parse(await session.readInput(C.stringFlag(values, 'input') ?? '-', 'review', key)),
         );
       } catch (error) {
-        throw refusal('review.input', cmd, (error as Error).message, reviewExample);
+        throw refusal('review.input', cmd, (error as Error).message, C.reviewExample);
       }
       const s = doc.meta,
         head = (await git.tip('HEAD'))!,
@@ -158,14 +149,14 @@ export const commands: Command<Git, Config, session.Document>[] = [
       for (const id of input.closed) {
         const f = s.findings.find((f) => f.id === id)!;
         check(
-          (await git.diff(f.sha, head, true)).includes(cite(f.cite)?.path ?? ''),
+          (await git.diff(f.sha, head, true)).includes(C.cite(f.cite)?.path ?? ''),
           'review.unchanged',
         );
         f.status = 'closed';
       }
       for (const w of input.withdrawn) {
         check(
-          w.why.trim() && cite(w.cite) && (await session.validCite(git, w.cite)),
+          w.why.trim() && C.cite(w.cite) && (await session.validCite(git, w.cite)),
           'review.withdraw',
         );
         const f = s.findings.find((f) => f.id === w.id)!;
@@ -173,12 +164,12 @@ export const commands: Command<Git, Config, session.Document>[] = [
         f.resolution = { why: w.why, cite: w.cite };
       }
       const evidence: string[] = [],
-        b = brief(section(doc.body, 'Brief'));
+        b = C.brief(C.section(doc.body, 'Brief'));
       const confirmations = input.ac_confirmed.filter((p) => b.ui.includes(p.ac));
       check(new Set(confirmations.map((p) => p.cite)).size === confirmations.length, 'review.ui');
       for (const p of input.ac_confirmed) {
         check(b.ac.includes(p.ac), 'review.ac');
-        if (evidenceImage(key, p.cite)) evidence.push(p.cite);
+        if (C.evidenceImage(key, p.cite)) evidence.push(p.cite);
         else check(!b.ui.includes(p.ac) && (await session.validCite(git, p.cite)), 'review.ui');
       }
       s.review = {
@@ -207,7 +198,7 @@ export const commands: Command<Git, Config, session.Document>[] = [
 export const approvals: session.ApprovalRule[] = [
   {
     async external({ git, doc, values, messages, no }) {
-      const id = stringFlag(values, 'waive');
+      const id = C.stringFlag(values, 'waive');
       if (!id) return;
       const key = doc.meta.key;
       refuse(

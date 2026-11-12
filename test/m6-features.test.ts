@@ -237,3 +237,23 @@ test.concurrent('status.metrics-json-raw-facts: pr is the session PR from one gh
   );
   expect((await a.run(['status', '--metrics'])).json.data.facts[0].pr).toBeNull();
 });
+
+test.concurrent('status.metrics-rejects-malformed-pr-data: invalid shapes and nonzero replies cannot become raw facts', async () => {
+  const w = await world(),
+    a = w.machines[0]!;
+  await a.run(['ticket', 'new', 'Fact', '--size', 'xs', '--body', '## Verification\n- works']);
+  await a.run(['start', 't-1']);
+  for (const rule of [
+    { code: 0, stdout: JSON.stringify([{ number: 'bad', headRefName: 'adlc/t-1' }]) },
+    {
+      code: 1,
+      stdout: JSON.stringify([{ number: 7, headRefName: 'adlc/t-1' }]),
+      stderr: 'HTTP 401',
+    },
+  ]) {
+    await w.stubs.script('gh', { rules: [{ match: ['pr', 'list'], ...rule }] });
+    const r = await a.run(['status', '--metrics']);
+    expect(r.code).toBe(0);
+    expect(r.json.data.facts[0].pr).toBeNull();
+  }
+});

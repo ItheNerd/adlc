@@ -8,9 +8,7 @@ import type { Command } from '../contracts.js';
 
 import { proc } from '../proc.js';
 
-import type { Result, Ticket } from './markdown.js';
-
-import { MarkdownTracker } from './markdown.js';
+import { type Result, type Ticket, MarkdownTracker } from './markdown.js';
 
 import { GithubTracker } from './github.js';
 
@@ -57,9 +55,9 @@ export const commands: Command<Git, Config>[] = [
     name: 'ticket',
 
     synopsis:
-      'new "title" | edit key [--title --kind --size --priority --blocked-by --label --files --source --add-source --body]',
+      'list | show key | new "title" | edit key [--title --kind --size --priority --blocked-by --label --files --source --add-source --body]',
 
-    purpose: 'Create or edit a ticket',
+    purpose: 'Read, create or edit tickets',
 
     positionals: 'many',
 
@@ -86,6 +84,15 @@ export const commands: Command<Git, Config>[] = [
     },
 
     async run({ git, config, stale, arg, rest, values: v }) {
+      if (arg === 'list' || arg === 'show') {
+        refuse(rest.length === (arg === 'list' ? 0 : 1), 'usage.args', 'adlc status');
+        const tracker = createTracker(git, config);
+        return {
+          data:
+            arg === 'list' ? { rows: await tracker.list() } : await tracker.get(parseKey(rest[0])),
+          next: { cmd: 'adlc status', why: 'Inspect session state' },
+        };
+      }
       const one = rest.length === 1 || (arg === 'new' && !rest.length && v.title),
         choose = arg === 'new' || arg === 'edit';
 

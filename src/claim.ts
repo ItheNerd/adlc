@@ -1,29 +1,16 @@
-import { flagOptions } from './contracts.js';
+import * as C from './contracts.js';
+
 import { z } from 'zod';
-import type { Tracker } from './tracker/index.js';
-import { createTracker } from './tracker/index.js';
+import { type Tracker, createTracker } from './tracker/index.js';
+
 import { mkdir, readdir } from 'node:fs/promises';
 import { dirname } from 'node:path';
-import {
-  putSection,
-  readiness,
-  admission,
-  isLive,
-  humanGates,
-  isAgent,
-  hasHeading,
-  terminal,
-  stringFlag,
-  listFlag,
-  type Command,
-  refuse,
-  refusal,
-  Refusal,
-} from './contracts.js';
-import type { Config } from './config.js';
-import { worktreePath, command } from './config.js';
-import type { Git } from './git.js';
-import { lock } from './git.js';
+import { refuse, refusal, Refusal, type Command } from './contracts.js';
+
+import { type Config, worktreePath, command } from './config.js';
+
+import { type Git, lock } from './git.js';
+
 import {
   identity,
   holds,
@@ -40,8 +27,7 @@ import {
 } from './session.js';
 import { proc } from './proc.js';
 import { agent, quote, remote } from './env.js';
-import type { Ticket } from './tracker/markdown.js';
-import { ranked, revision } from './tracker/markdown.js';
+import { type Ticket, ranked, revision } from './tracker/markdown.js';
 
 export async function sync(git: Git, key: string, stale: boolean, human = false) {
   const ref = `adlc/${key}`,
@@ -85,7 +71,7 @@ async function admit(
       .filter((ref) => /^origin\/adlc\/t-[1-9]\d*$/.test(ref))
       .map((ref) => loadSession(git, ref.split('/').at(-1)!, ref)),
   );
-  const live = docs.filter((doc) => isLive(doc.meta, merged.has(sessionPath(doc.meta.key)))),
+  const live = docs.filter((doc) => C.isLive(doc.meta, merged.has(sessionPath(doc.meta.key)))),
     all = await tracker.list();
   const running = new Set(live.filter((d) => d.meta.state === 'running').map((d) => d.meta.key));
   const yielder = ranked(all).findLast((t) => running.has(t.key));
@@ -95,7 +81,7 @@ async function admit(
     ticket.priority === 0 && yielder && `adlc handoff ${yielder.key} -m "yield to P0"`;
   refuse(room, 'start.cap', yieldTo || idle);
   const tickets = new Map(all.map((t) => [t.key, t]));
-  const conflict = overlap ? undefined : admission(config, ticket, live, tickets, scope);
+  const conflict = overlap ? undefined : C.admission(config, ticket, live, tickets, scope);
   refuse(!conflict, 'start.admission', ready, conflict);
 }
 async function workspace(git: Git, config: Config, key: string) {
@@ -131,7 +117,7 @@ async function start(
 ) {
   const key = ticket.key;
   return lock(git, key, async () => {
-    const preflight = readiness(ticket);
+    const preflight = C.readiness(ticket);
     refuse(
       !preflight.some((p) => p.includes('size')),
       'start.unsized',
@@ -156,7 +142,7 @@ async function start(
       `adlc take ${key}`,
       'Session already exists',
     );
-    refuse(!allowOverlap || !isAgent(), 'start.overlap-human', `adlc start ${key}`);
+    refuse(!allowOverlap || !C.isAgent(), 'start.overlap-human', `adlc start ${key}`);
     const { path, attach } = await workspace(git, config, key);
     await admit(git, config, tracker, ticket, [], allowOverlap, 'adlc status');
     const launch = spawn ? await agent(git, config, key) : null;
@@ -186,7 +172,7 @@ async function start(
       review: null,
       findings: [],
     };
-    const sha = await commitSession(git, { meta, body: putSection('', 'Brief', '') }, base);
+    const sha = await commitSession(git, { meta, body: C.putSection('', 'Brief', '') }, base);
     if (!(await git.accepted(sha, ref, true)))
       throw refusal('start.exists', 'adlc next', 'Another clone started this ticket');
     await git.update(ref, sha);
@@ -196,12 +182,12 @@ async function start(
   });
 }
 async function take(git: Git, config: Config, key: string, steal: boolean) {
-  refuse(!steal || !isAgent(), 'take.human', `adlc take ${key}`);
+  refuse(!steal || !C.isAgent(), 'take.human', `adlc take ${key}`);
   const ref = `adlc/${key}`,
     { path, attach } = await workspace(git, config, key),
     me = await identity(git);
   let doc = await loadSession(git, key, `origin/${ref}`);
-  refuse(!terminal(doc.meta), 'take.terminal', 'adlc status');
+  refuse(!C.terminal(doc.meta), 'take.terminal', 'adlc status');
   const local = await git.tip(ref);
   if (local && !(await git.ancestor(local, doc.tip))) {
     if (doc.meta.claim.holder === me && !steal && (await git.ancestor(doc.tip, local)))
@@ -220,7 +206,7 @@ async function take(git: Git, config: Config, key: string, steal: boolean) {
         const holder = d.meta.claim.holder;
         refuse(!holder || steal, 'claim.held', `adlc status ${key}`, `Ask ${holder} to handoff`);
         if (steal)
-          d.body = putSection(d.body, 'Handoff', `stolen from ${holder}@${d.meta.claim.epoch}`);
+          d.body = C.putSection(d.body, 'Handoff', `stolen from ${holder}@${d.meta.claim.epoch}`);
         d.meta.claim = { holder: me, epoch: d.meta.claim.epoch + 1, at: now() };
       },
       false,
@@ -235,12 +221,12 @@ async function handoff(git: Git, doc: Document, message: string) {
   const key = doc.meta.key,
     cwd = await git.worktree(`adlc/${key}`);
   refuse(
-    message.trim() && message.split(/\r?\n/).length <= 30 && !hasHeading(message),
+    message.trim() && message.split(/\r?\n/).length <= 30 && !C.hasHeading(message),
     'handoff.note',
     `adlc handoff ${key} --input -`,
   );
   refuse(!cwd || (await git.clean(cwd)), 'handoff.dirty', 'git commit');
-  refuse(!terminal(doc.meta), 'session.terminal', 'adlc status --ready');
+  refuse(!C.terminal(doc.meta), 'session.terminal', 'adlc status --ready');
   return pushFirst(
     git,
     key,
@@ -252,7 +238,7 @@ async function handoff(git: Git, doc: Document, message: string) {
         `adlc status ${key}`,
         'Claim changed',
       );
-      d.body = putSection(d.body, 'Handoff', message);
+      d.body = C.putSection(d.body, 'Handoff', message);
       d.meta.claim.holder = null;
     },
     false,
@@ -282,8 +268,8 @@ export const commands: Command<Git, Config, Document>[] = [
       refuse(!stale, 'start.offline', `adlc start ${key}`);
       const tracker = createTracker(git, config),
         ticket = await tracker.get(key);
-      const gates = stringFlag(v, 'human')?.split(',') ?? [];
-      const human = z.array(humanGates.exclude(['merge'])).parse(gates);
+      const gates = C.stringFlag(v, 'human')?.split(',') ?? [];
+      const human = z.array(C.humanGates.exclude(['merge'])).parse(gates);
       return attached(
         await start(git, config, tracker, ticket, human, !!v['allow-overlap'], !!v.spawn),
         config,
@@ -309,12 +295,12 @@ export const commands: Command<Git, Config, Document>[] = [
     session: 'holder',
     args: {
       m: { type: 'string', multiple: true },
-      ...flagOptions('string', 'input to'),
+      ...C.flagOptions('string', 'input to'),
     },
     async run({ git, config, doc, key, values: v }) {
-      const input = stringFlag(v, 'input'),
-        to = stringFlag(v, 'to');
-      const note = input ? await readInput(input, 'handoff', key) : listFlag(v, 'm').join('\n');
+      const input = C.stringFlag(v, 'input'),
+        to = C.stringFlag(v, 'to');
+      const note = input ? await readInput(input, 'handoff', key) : C.listFlag(v, 'm').join('\n');
       const go = to ? await remote(git, config, key, to) : null; // checked before the release
       const data = view(await handoff(git, doc, to ? `${note}\nTo: ${to}` : note));
       const next = { cmd: `adlc status ${key}`, why: to ? `Taken on ${to}` : 'Claim released' };

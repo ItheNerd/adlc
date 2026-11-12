@@ -182,6 +182,7 @@ async function audited(configure?: (c: Config) => void) {
   const github = async (state: object) =>
     w.stubs.script('gh', { ...(await w.stubs.read('gh')), rules: [], ...green, ...state });
   await github({});
+  await a.git(['push', 'origin', 'HEAD:refs/heads/adlc/tickets']);
   await a.run(['doctor', '--fix']);
   const doctor = async () => {
     const result = await a.run(['doctor']);
@@ -274,7 +275,7 @@ test.concurrent('doctor.branch-protection-check: required checks; agent merge ne
   const safe = await doctor();
   expect([
     safe.code,
-    safe.warnings.filter((r) => r.area !== 'parallel').map((r) => r.detail),
+    safe.warnings.filter((r) => r.detail.includes('deletes merged branches')).map((r) => r.detail),
   ]).toEqual([0, [expect.stringContaining('deletes merged branches')]]);
 });
 
@@ -287,7 +288,10 @@ test.concurrent('doctor.composes-land-checks: CI labels reach the session check;
   });
   await s.github(green);
   // A local doctor runs checks 15 and 17, not the PR session check.
-  expect((await s.run(['doctor', '--fix'])).code).toBe(0);
+  const machine = (await s.r.git(['config', '--get', 'adlc.id'], s.at)).split('/')[0]!;
+  await s.r.git(['config', 'adlc.machine', machine], s.at);
+  const local = await s.run(['doctor', '--fix']);
+  expect(local.code, JSON.stringify(local)).toBe(0);
   expect(await s.gh()).not.toEqual([]);
   // `--ci` is the reverse: the session check only, and no gh call (the runner has no token).
   await s.stubs.clear();

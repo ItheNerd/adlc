@@ -116,7 +116,7 @@ test.concurrent('split.github-retry-idempotent: a rerun reuses the children', as
   expect(all.slice(1).map((issue) => issue.body.includes('\nparent: #1\n'))).toEqual([true, true]);
   expect((await a.run(split)).json.data.children).toEqual(['t-2', 't-3']);
   expect(await issues(w)).toHaveLength(3);
-  const parent = (await a.run(['status', 't-1'])).json.data.rows[0];
+  const parent = (await a.run(['status', 't-1', '--sync'])).json.data.rows[0];
   expect(parent.blocked_by).toEqual(['t-2', 't-3']);
 });
 
@@ -170,6 +170,6 @@ test.concurrent('tracker.github.stubbed: a session lands on the GitHub tracker a
   expect([followUp.title, labels(followUp)]).toEqual(['check: greetings', ['kind:evidence']]);
   expect(followUp.body).toContain('source: adlc:t-1#measure\nblocked-by: #1\n');
   ok(await a.run(['approve', 't-1']));
-  expect((await a.run(['status', 't-1'])).json.data.rows[0].state).toBe('done');
+  expect((await a.run(['status', 't-1', '--sync'])).json.data.rows[0].state).toBe('done');
   // Thirteen CLI steps: a world has no stage snapshots.
 }, 240_000);

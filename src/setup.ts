@@ -1,22 +1,22 @@
 import doctorRows from '../templates/doctor.json' with { type: 'json' };
 import { z } from 'zod';
-import { readFile, writeFile, stat } from 'node:fs/promises';
+import { readFile, writeFile, stat, mkdtemp, rmdir } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
-import { access, constants } from 'node:fs/promises';
 import { createInterface } from 'node:readline';
 import { parse, stringify } from 'yaml';
-import type { Config } from './config.js';
-import { configSchema, loadConfig, slotFor, worktreePath } from './config.js';
-import type { Git } from './git.js';
-import { repository, snapshot, writeAtomic } from './git.js';
+import { type Config, configSchema, loadConfig, slotFor, worktreePath } from './config.js';
+
+import { type Git, repository, snapshot, writeAtomic } from './git.js';
+
 import { identity } from './session.js';
 import { proc } from './proc.js';
+import { quote } from './env.js';
 import { gh, repoView } from './tracker/github.js';
 import { adapters } from './tracker/index.js';
 import { owned } from './host.js';
 import { guideFile, hosts, skillFile } from './stages.js';
-import type { Command, DoctorCheck } from './contracts.js';
-import { stringFlag, commandMatches, refuse, refusal, Refusal } from './contracts.js';
+import { type Command, type DoctorCheck, refuse, refusal, Refusal } from './contracts.js';
+import { commandMatches, stringFlag } from './contracts.js';
 
 const hookEntry = z.looseObject({
   hooks: z.array(z.looseObject({ type: z.string(), command: z.string().optional() })),
@@ -148,7 +148,7 @@ export function commands(
             ),
             stale: false,
           }
-        : await loadConfig(git, pkg.version, pkg.name);
+        : await loadConfig(git, pkg.version, pkg.name, !!values.fix);
       const config = loaded.config,
         fix = !!values.fix,
         rows: { area: string; state: string; fix: string; detail: string }[] = [];
@@ -182,7 +182,10 @@ export function commands(
           else throw error;
         }
       };
-      row('origin', loaded.stale ? 'unknown' : true);
+      row(
+        'origin',
+        values.ci || (await git.run(['ls-remote', 'origin', 'HEAD'])).code === 0 ? true : 'unknown',
+      );
       row(
         'version',
         config.requires === pkg.version,
@@ -191,7 +194,10 @@ export function commands(
       );
       row('checks', !!Object.keys(config.verify.checks).length && !!config.verify.fallback);
       row('models', config.roles.builder.models[0] !== config.roles.reviewer.models[0]);
-      if (fix && !values.ci) await identity(git);
+      const machine = (await git.run(['config', '--get', 'adlc.machine'])).stdout.trim();
+      let clone = (await git.run(['config', '--get', 'adlc.id'])).stdout.trim();
+      if (fix && !values.ci && (!Object.keys(config.machines).length || machine))
+        clone = await identity(git);
       const argv = [
         ['bash'],
         ...Object.values(config.verify.checks).map((c) => c.run),
@@ -203,7 +209,7 @@ export function commands(
       ];
       const versionOf = async (argv: [string, ...string[]]) => {
         const r = await proc(argv, { cwd: git.root, timeoutMs: 10_000 });
-        refuse(r.code === 0 && !r.timedOut, 'doctor.external', argv.join(' '), r.stderr);
+        refuse(r.code === 0 && !r.timedOut, 'doctor.external', argv.map(quote).join(' '), r.stderr);
         return r.stdout.trim();
       };
       const audit: Partial<
@@ -212,8 +218,13 @@ export function commands(
         node: async () => [Number(process.versions.node.split('.')[0]) >= 24],
         git: async () => {
           const version = await git.exec(['--version']),
-            [, major, minor] = version.match(/(\d+)\.(\d+)/)!;
-          return [Number(major) > 2 || (Number(major) === 2 && Number(minor) >= 40), version];
+            match = version.match(/(\d+)\.(\d+)/);
+          return [
+            !match
+              ? 'unknown'
+              : Number(match[1]) > 2 || (Number(match[1]) === 2 && Number(match[2]) >= 40),
+            version,
+          ];
         },
         working: async () => {
           let same = false;
@@ -227,13 +238,12 @@ export function commands(
           }
           return [same ? true : 'warning', 'Gates use origin/' + git.branch + '/adlc.yaml'];
         },
-        identity: async () => [!!(await git.run(['config', '--get', 'adlc.id'])).stdout.trim()],
         machine: async () => [
-          !Object.keys(config.machines).length ||
-            !!(await git.run(['config', '--get', 'adlc.machine'])).stdout.trim(),
+          !Object.keys(config.machines).length || !!machine,
           undefined,
-          `git config adlc.machine ${JSON.stringify(Object.keys(config.machines)[0] ?? 'local')}`,
+          `git config adlc.machine ${quote(clone.split('/')[0] || Object.keys(config.machines)[0] || 'local')}`,
         ],
+        identity: async () => [!!clone],
         tracker: async () => {
           if (config.tracker.kind === 'markdown')
             return [!!(await git.tip(`origin/${config.tracker.branch}`)), undefined];
@@ -254,12 +264,9 @@ export function commands(
         root: async () => {
           let path = worktreePath(config, 'doctor', git.root);
           while (!(await stat(path).catch(() => false))) path = dirname(path);
-          return [
-            await access(path, constants.W_OK)
-              .then(() => true)
-              .catch(() => false),
-            path,
-          ];
+          const probe = await mkdtemp(join(path, '.adlc-doctor-')).catch(() => null);
+          if (probe) await rmdir(probe);
+          return [!!probe, path];
         },
         longpaths: async () => [
           process.platform !== 'win32' ||
@@ -277,6 +284,7 @@ export function commands(
         },
         remote: async () => {
           const issues = [];
+          let fix: string | undefined;
           for (const [name, m] of Object.entries(config.machines))
             if (m.ssh) {
               const version = await versionOf([
@@ -287,9 +295,12 @@ export function commands(
                 m.ssh,
                 'adlc --version',
               ]);
-              if (version !== config.requires) issues.push(`${name}: ${version}`);
+              if (version !== config.requires) {
+                issues.push(`${name}: ${version}`);
+                fix ??= `ssh -- ${quote(m.ssh)} ${quote(`npm i -g adlc-loop@${config.requires}`)}`;
+              }
             }
-          return [!issues.length, issues.join('; ') || undefined];
+          return [!issues.length, issues.join('; ') || undefined, fix];
         },
         permissions: async () => {
           const mode =
@@ -356,7 +367,6 @@ export function commands(
           row('self', 'warning');
         const lock = await read(join(git.root, 'skills-lock.json')),
           used = Object.values(config.guides).flatMap((g) => g.skill ?? []),
-          // The agent hosts whose CLI is on PATH; with neither, both.
           on = await Promise.all(['claude', 'codex'].map((cli) => proc.available(cli, git.root))),
           wanted = on.some(Boolean) ? hosts.filter((_, i) => on[i]) : hosts;
         for (const name of new Set([...Object.values(config.slots), ...used])) {
@@ -384,7 +394,6 @@ export function commands(
           sequenced = tags.length && doctorRows.parallel[3]!.replace('{}', tags.join(', '));
         row('parallel', sequenced ? true : 'warning', sequenced || undefined);
       }
-      // `--ci` runs the PR session checks with no network; a local doctor runs the others.
       const area = values.ci ? 'ci' : 'land';
       for (const check of checks[values.ci ? 'ci' : 'local'])
         await attempt(area, () => check(git, config));
@@ -416,6 +425,7 @@ export function commands(
       async bootstrap(c) {
         const git = await repository(c.cwd, true),
           path = join(git.root, owned.config);
+        refuse(await git.fetch(), 'init.offline', 'git fetch origin');
         const existing = await readFile(path, 'utf8').catch(() => '');
         let config: Config;
         if (existing) config = configSchema.parse(parse(existing));

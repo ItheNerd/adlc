@@ -1,10 +1,10 @@
 import { readFile, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { delimiter, join } from 'node:path';
 import { parse, stringify } from 'yaml';
 import { expect, test } from 'vite-plus/test';
 import { fresh } from './helpers/fresh.js';
 import { world, type Machine } from './helpers/machine.js';
-import { posixShell } from './helpers/stubs.js';
+import { launcher, pathKey, posixShell } from './helpers/stubs.js';
 
 type Row = { area: string; state: string; detail: string; fix: string };
 const rows = async (a: Machine) => (await a.run(['doctor'])).json.data.rows as Row[];
@@ -16,7 +16,19 @@ async function publish(a: Machine, change: (c: ReturnType<typeof parse>) => void
   await a.commit('doctor configuration');
 }
 const fix = async (a: Machine, row: Row) => {
-  const r = await a.exec([await posixShell(), '-c', row.fix]);
+  const bin = a.env[pathKey]!.split(delimiter)[0]!.replaceAll('\\', '/'),
+    path =
+      process.platform === 'win32'
+        ? bin.replace(/^([A-Za-z]):/, (_, drive: string) => `/${drive.toLowerCase()}`)
+        : bin;
+  const r = await a.exec([
+    await posixShell(),
+    '-c',
+    'export PATH="$1:$PATH"; eval "$2"',
+    'doctor-fix',
+    path,
+    row.fix,
+  ]);
   expect([0, 3, 7], row.fix + r.stdout + r.stderr).toContain(r.code);
 };
 
@@ -44,15 +56,16 @@ test.concurrent('doctor.identity-machine: detects absent identity and machine, a
     a = w.machines[0]!;
   await a.git(['config', '--unset', 'adlc.id']);
   await a.git(['config', '--unset', 'adlc.machine']);
-  let r = await rows(a);
-  const id = r.find((r) => r.detail === 'clone identity set')!;
+  const r = await rows(a),
+    id = r.find((r) => r.detail === 'clone identity set')!,
+    machine = r.find((r) => r.detail.startsWith('machine name'))!;
   expect(id.state).toBe('gap');
-  await fix(a, id);
-  expect((await rows(a)).find((r) => r.detail === 'clone identity set')!.state).toBe('ok');
-  const machine = r.find((r) => r.detail.startsWith('machine name'))!;
   expect(machine.state).toBe('gap');
   await fix(a, machine);
+  await fix(a, id);
+  expect((await rows(a)).find((r) => r.detail === 'clone identity set')!.state).toBe('ok');
   expect((await rows(a)).find((r) => r.detail.startsWith('machine name'))!.state).toBe('ok');
+  expect(await a.git(['config', '--get', 'adlc.id'])).toMatch(/^a\//);
 });
 
 test.concurrent('doctor.working-config: malformed or changed local YAML warns, and its printed restore works', async () => {
@@ -119,6 +132,11 @@ test.concurrent('doctor.openspec-range: old/new majors and unreadable versions f
       },
     }),
     a = w.machines[0]!;
+  await launcher(w.stubs.bin, 'npm', [
+    process.execPath,
+    '-e',
+    `require('fs').writeFileSync(${JSON.stringify(join(w.dir, 'stubs/openspec.json'))},JSON.stringify({rules:[]}))`,
+  ]);
   for (const [version, state] of [
     ['1.16.9', 'gap'],
     ['2.0.0', 'gap'],
@@ -129,6 +147,8 @@ test.concurrent('doctor.openspec-range: old/new majors and unreadable versions f
     const r = (await rows(a)).find((r) => r.detail === version)!;
     expect(r.state).toBe(state);
     expect(r.fix).toContain('@1.17.0');
+    await fix(a, r);
+    expect((await rows(a)).find((r) => r.detail === '1.17.0')!.state).toBe('ok');
   }
 });
 
@@ -140,12 +160,18 @@ test.concurrent('doctor.remote-permissions: SSH failure is unknown, mismatched C
     }),
     a = w.machines[0]!;
   const remote = async () =>
-    (await rows(a)).find((r) => /Remote CLI|a:/.test(r.detail) || r.fix.startsWith('ssh '))!;
+    (await rows(a)).find((r) => /Remote CLI|a:/.test(r.detail) || r.fix.includes('BatchMode'))!;
   await w.stubs.script('ssh', { rules: [{ match: ['a'], code: 255, stderr: 'offline' }] });
   expect((await remote()).state).toBe('unknown');
-  await w.stubs.script('ssh', { rules: [{ match: ['a'], stdout: '9.0.0\n' }] });
-  expect((await remote()).state).toBe('gap');
-  await w.stubs.script('ssh', { rules: [{ match: ['a'], stdout: '0.0.0\n' }] });
+  await w.stubs.script('ssh', {
+    rules: [
+      { match: ['a', 'adlc --version'], stdout: '9.0.0\n' },
+      { match: ['a', 'npm i -g adlc-loop@0.0.0'], set: { 'rules.0.stdout': '0.0.0\n' } },
+    ],
+  });
+  const mismatch = await remote();
+  expect(mismatch.state).toBe('gap');
+  await fix(a, mismatch);
   expect((await remote()).state).toBe('ok');
   expect((await rows(a)).find((r) => r.detail.startsWith('Explicit agent'))!.state).toBe('warning');
   await publish(a, (c) => {
@@ -175,4 +201,79 @@ test.concurrent('doctor.unpublished: local pending session commits warn; the pri
   expect(r.state).toBe('warning');
   await fix(a, r);
   expect((await rows(a)).some((r) => r.detail.startsWith('Local commits'))).toBe(false);
+});
+
+test.concurrent('doctor.runtime-versions: old Node and Git are detected and the printed installer commands repair each fixture', async () => {
+  const w = await world({
+      wrap: ['git'],
+      config: (c) => {
+        c.machines = {};
+      },
+    }),
+    a = w.machines[0]!;
+  const marker = join(w.dir, 'node-upgraded'),
+    preload = join(w.dir, 'node-version.cjs');
+  await writeFile(
+    preload,
+    `if (!require('fs').existsSync(${JSON.stringify(marker)})) Object.defineProperty(process.versions, 'node', {value:'23.0.0'});`,
+  );
+  const env = { NODE_OPTIONS: `--require ${JSON.stringify(preload)}` };
+  await launcher(w.stubs.bin, 'npm', [
+    process.execPath,
+    '-e',
+    `require('fs').writeFileSync(${JSON.stringify(marker)},'upgraded')`,
+  ]);
+  const old = await a.run(['doctor'], { env }),
+    node = (old.json.data.rows as Row[]).find((r) => r.detail === 'Node >=24')!;
+  expect(node.state).toBe('gap');
+  expect((await a.exec([await posixShell(), '-c', node.fix], { env })).code).toBe(0);
+  expect(
+    ((await a.run(['doctor'], { env })).json.data.rows as Row[]).find(
+      (r) => r.detail === 'Node >=24',
+    )!.state,
+  ).toBe('ok');
+  await w.stubs.script('git', { rules: [{ match: ['--version'], stdout: 'git version 2.39.9' }] });
+  const git = (await rows(a)).find((r) => r.detail === 'git version 2.39.9')!;
+  expect(git.state).toBe('gap');
+  await launcher(w.stubs.bin, 'winget', [
+    process.execPath,
+    '-e',
+    `require('fs').writeFileSync(${JSON.stringify(join(w.dir, 'stubs/git.json'))},JSON.stringify({rules:[]}))`,
+  ]);
+  await fix(a, git);
+  expect((await rows(a)).find((r) => r.detail.startsWith('git version'))!.state).toBe('ok');
+});
+
+test.concurrent('doctor.machine-fix-preserves-identity: the printed repair retains an existing clone prefix and quotes it literally', async () => {
+  const w = await world(),
+    a = w.machines[0]!,
+    prefix = "old's$machine";
+  await a.git(['config', 'adlc.id', `${prefix}/aaaa`]);
+  await a.git(['config', '--unset', 'adlc.machine']);
+  const row = (await rows(a)).find((r) => r.detail.startsWith('machine name'))!;
+  expect(row.state).toBe('gap');
+  await fix(a, row);
+  expect(await a.git(['config', '--get', 'adlc.machine'])).toBe(prefix);
+  expect(await a.git(['config', '--get', 'adlc.id'])).toBe(`${prefix}/aaaa`);
+});
+
+test.concurrent('doctor.github-tracker-auth: unavailable auth is unknown and the printed login repairs access', async () => {
+  const w = await world({
+      config: (c) => {
+        c.tracker.kind = 'github';
+      },
+    }),
+    a = w.machines[0]!;
+  await w.stubs.script('gh', {
+    ...(await w.stubs.read('gh')),
+    rules: [
+      { match: ['auth', 'status'], code: 1, stderr: 'Log in' },
+      { match: ['auth', 'login'], set: { 'rules.0.code': 0 } },
+    ],
+  });
+  const r = (await rows(a)).find((r) => r.area === 'tickets')!;
+  expect(r.state).toBe('unknown');
+  expect(r.fix).toBe('gh auth login');
+  await fix(a, r);
+  expect((await rows(a)).find((r) => r.area === 'tickets')!.state).toBe('ok');
 });

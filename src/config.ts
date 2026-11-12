@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { parse } from 'yaml';
 import { basename, resolve } from 'node:path';
-import type { Git } from './git.js';
+import { snapshot, type Git } from './git.js';
 import { humanGates, literalGlobs, refuse, refusal, stages, within } from './contracts.js';
 
 const strings = z.array(z.string());
@@ -78,7 +78,7 @@ const configObject = z.strictObject({
         ]),
       ),
     )
-    .default({}),
+    .prefault({}),
   intake: z.strictObject({ sources: strings }).default({ sources: [] }),
   protect: z.strictObject({
     paths: strings,
@@ -170,8 +170,9 @@ export function template(value: string, key: string, root: string, base = '') {
 export function command(argv: string[], key: string, root: string, base = '') {
   return argv.map((a) => template(a, key, root, base)) as [string, ...string[]];
 }
-export async function loadConfig(git: Git, version: string, packageName: string) {
-  const stale = !(await git.fetch());
+export async function loadConfig(git: Git, version: string, packageName: string, refresh = true) {
+  const stale = refresh && !(await git.fetch());
+  await snapshot(git, 'adlc/tickets');
   const text = await git.show(`origin/${git.branch}`, 'adlc.yaml');
   if (!text) throw refusal('config.missing', 'git push origin HEAD');
   const raw = parse(text),

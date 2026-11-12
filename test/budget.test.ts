@@ -27,24 +27,24 @@ test('budget.prose: at most 900 non-blank shipped agent prose lines', () => {
 // R58 / ADR 0022: every built module is measured and rounded up to the next ten; ADR 0021
 // raises config, contracts, host, setup, stages and status for guides, round 5 and M6.
 const overrides: Record<string, number> = {
-  'claim.ts': 340,
-  'cli.ts': 160,
+  'claim.ts': 320,
+  'cli.ts': 180,
   'config.ts': 190,
   'contracts.ts': 390,
   'env.ts': 290,
-  'git.ts': 310,
+  'git.ts': 330,
   'host.ts': 310,
-  'land.ts': 340,
+  'land.ts': 350,
   'proc.ts': 120,
   'proof.ts': 210,
-  'review.ts': 240,
-  'session.ts': 330,
-  'setup.ts': 520,
-  'stages.ts': 570,
-  'status.ts': 400,
-  'tracker/github.ts': 220,
-  'tracker/index.ts': 80,
-  'tracker/markdown.ts': 250,
+  'review.ts': 230,
+  'session.ts': 320,
+  'setup.ts': 530,
+  'stages.ts': 560,
+  'status.ts': 370,
+  'tracker/github.ts': 230,
+  'tracker/index.ts': 90,
+  'tracker/markdown.ts': 240,
 };
 const caps = readFileSync('docs/design/DESIGN.md', 'utf8')
   .split(/\r?\n/)
@@ -72,7 +72,9 @@ test('budget.module: every src file has a cap in DESIGN §11', () => {
   ).toEqual([]);
 });
 test.each(caps)('budget.module: $name at most $cap', ({ files, cap }) => {
-  expect(lines(files.filter(existsSync))).toBeLessThanOrEqual(cap);
+  const measured = lines(files.filter(existsSync));
+  expect(measured).toBeLessThanOrEqual(cap);
+  expect(cap).toBe(Math.ceil(measured / 10) * 10);
 });
 test('budget.docs: AGENTS.md at most 25 lines, CONTRIBUTING.md at most 80', () => {
   expect(lines(['AGENTS.md'])).toBeLessThanOrEqual(25);
@@ -81,4 +83,8 @@ test('budget.docs: AGENTS.md at most 25 lines, CONTRIBUTING.md at most 80', () =
 test('budget.cards-and-skill', () => {
   expect(lines(['skills/adlc/SKILL.md'])).toBeLessThanOrEqual(100);
   for (const path of globSync('cards/*.md')) expect(lines([path])).toBeLessThanOrEqual(40);
+});
+
+test('budget.catalogue: refusal data has its own measured ceiling (ADR 0022)', () => {
+  expect(lines(['templates/problems.json'])).toBeLessThanOrEqual(290);
 });

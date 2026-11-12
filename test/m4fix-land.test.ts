@@ -95,8 +95,11 @@ test.concurrent('land.drift-refused-without-write (F3, F4, S03): next, land and 
   const back = await s.run(['regress', 't-1', 'grill', ...reason]);
   expect([back.code, back.data.stage]).toEqual([0, 'grill']);
   expect((await pulls(s))[0]!.state).toBe('CLOSED');
+  const beforeStop = await s.origin('adlc/t-1');
   const stop = await s.run(['next', 't-1']);
-  expect([stop.code, id(stop), stop.next.cmd]).toEqual([4, 'scope.changed', 'adlc approve t-1']);
+  expect(await s.origin('adlc/t-1')).toBe(beforeStop);
+  expect([stop.code, id(stop), stop.next.cmd]).toEqual([4, 'scope.changed', 'adlc advance t-1']);
+  expect((await s.run(['advance', 't-1'])).data.wait.reason).toBe('scope-change');
 });
 
 test.concurrent('land.merge-stop-from-base-config (F5): a session edit cannot remove the human merge', async () => {

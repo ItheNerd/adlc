@@ -49,8 +49,8 @@
     "git diff -- adlc.yaml",
     "sequenced by risk: {}; solo tickets and tickets with no files or scope run alone; other work is admitted when its scope (else files) does not overlap; shared contracts not tagged here are unknown, not parallel-safe"
   ],
-  "node": ["codebase", "Node >=24", "Install Node 24 or newer; rerun adlc doctor"],
-  "git": ["codebase", "Git >=2.40", "Install Git 2.40 or newer; rerun adlc doctor"],
+  "node": ["codebase", "Node >=24", "npm exec --yes --package=node@24 -- adlc doctor"],
+  "git": ["codebase", "Git >=2.40", "winget upgrade --id Git.Git --exact"],
   "working": [
     "codebase",
     "working config equals the published gate config",

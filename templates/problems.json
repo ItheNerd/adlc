@@ -64,7 +64,17 @@
   "handoff.dirty": [3, "Commit worktree changes first"],
   "handoff.machine": [3],
   "handoff.note": [2, "Use a note of 1\u00e2\u20ac\u201c30 lines without headings"],
-  "handoff.remote": [7, "No worktree in reply"],
+  "handoff.remote": [
+    7,
+    "{}",
+    {
+      "2": "{}",
+      "3": "{}",
+      "4": "{}",
+      "5": "{}",
+      "8": "{}"
+    }
+  ],
   "handoff.spawn": [7],
   "handoff.ssh": [7, "ssh is missing from PATH"],
   "hook.attestation": [2, "Dispatch adlc-reviewer"],
@@ -86,7 +96,13 @@
   "hook.version": [2, "Install required CLI"],
   "hooks.block": [2, "Repair incomplete ADLC managed block"],
   "hooks.settings": [2, "Repair invalid settings JSON or hook groups"],
-  "human.wait": [4],
+  "human.wait": [
+    4,
+    "{}",
+    {
+      "3": "{}"
+    }
+  ],
   "init.tracker": [2, "Use a registered tracker: {}"],
   "init.tracker-switch": [
     2,
@@ -129,7 +145,13 @@
     "narrow targets build; material targets office-hours through plan; reason required"
   ],
   "review.ac": [2, "Unknown acceptance criterion"],
-  "review.attestation": [3, "Independent reviewer required"],
+  "review.attestation": [
+    3,
+    "Independent reviewer required",
+    {
+      "8": "{}"
+    }
+  ],
   "review.axis": [2, "A new finding needs axis, one of: {}"],
   "review.cite": [2, "Finding cite must resolve"],
   "review.cwd": [3, "Run in the session worktree"],
@@ -140,10 +162,22 @@
   "review.impact": [2, "Blocker/major needs impact; every finding needs a title"],
   "review.input": [2],
   "review.omitted": [2, "Repeat, close or withdraw every open ID"],
-  "review.repair": [3, "Repair open blocker/major findings"],
+  "review.repair": [
+    3,
+    "Repair open blocker/major findings",
+    {
+      "4": "{}"
+    }
+  ],
   "review.stage": [2, "Use --stage plan or code"],
   "review.stale": [3, "Submit a fresh code review"],
-  "review.ui": [2, "Each UI AC needs a distinct screenshot under this session evidence directory"],
+  "review.ui": [
+    2,
+    "Each UI AC needs a distinct screenshot under this session evidence directory",
+    {
+      "3": "{}"
+    }
+  ],
   "review.unchanged": [2, "Cited path has not changed"],
   "review.wait": [4, "Resolve the human stop"],
   "review.waiver": [2, "Waiver needs -m explaining accepted risk"],
@@ -154,14 +188,20 @@
   "session.detached": [5, "Attach the published session"],
   "session.dirty": [3, "Preserve the edited session file; inspect its diff"],
   "session.invalid": [2],
-  "session.missing": [3],
+  "session.missing": [
+    3,
+    "{}",
+    {
+      "5": "{}"
+    }
+  ],
   "session.moved": [5],
   "session.refresh": [7],
   "session.terminal": [3, "Terminal sessions cannot be written"],
   "skill.missing": [3, "Missing skill {}"],
   "split.input": [2, "Supply at least one child title"],
   "split.stage": [3, "Split before build"],
-  "start.admission": [3, "Admission conflicts with {}"],
+  "start.admission": [3, "Admission conflicts with {}; tickets without --files run alone"],
   "start.agent": [3, "Configure this machine agent in adlc.yaml"],
   "start.agent-missing": [7, "Agent is missing from PATH"],
   "start.blocked": [3, "Blocked by {}"],
@@ -183,7 +223,10 @@
   "tasks.box-flips": [3, "Task text changed after plan approval"],
   "ticket.blocked": [3, "Blocked by {}"],
   "ticket.blocker-human": [8, "Removing blockers is human-only"],
-  "ticket.body": [2],
+  "ticket.body": [
+    2,
+    "Ticket body needs non-empty Problem, Outcome, Out of scope and Verification sections"
+  ],
   "ticket.command": [2, "Choose ticket new or edit"],
   "ticket.conflict": [5, "Ticket {} changed since read"],
   "ticket.invalid": [2],
@@ -195,10 +238,44 @@
   "tracker.unsupported": [2],
   "usage.args": [2],
   "usage.command": [2, "Choose a supported command"],
-  "version.mismatch": [7, "Requires adlc {}"],
+  "version.mismatch": [
+    7,
+    "Requires adlc {}; to upgrade, edit requires in adlc.yaml, commit and publish it before using the new CLI"
+  ],
   "wait.active": [4, "Resolve the existing stop first"],
   "wait.input": [2, "Use an agent stop reason and at least one -q"],
   "init.answers": [2, "Interactive init needs two answers; use --yes for defaults"],
   "init.merge": [2, "Merge policy must be human or agent"],
-  "doctor.external": [7, "{}"]
+  "doctor.external": [7, "{}"],
+  "doctor.pr-workflow": [
+    3,
+    "{}",
+    {
+      "8": "{}"
+    }
+  ],
+  "land.base-moved": [3, "{}"],
+  "land.conflict": [3, "{}"],
+  "gh.head-moved": [5, "{}"],
+  "gh.refused": [3, "{}"],
+  "gh.failed": [7, "{}"],
+  "office-hours.input": [2, "{}"],
+  "gather.input": [2, "{}"],
+  "grill.input": [2, "{}"],
+  "plan.input": [2, "{}"],
+  "handoff.input": [2, "{}"],
+  "approve.input": [2, "{}"],
+  "approve.human": [8, "{}"],
+  "drop.human": [8, "{}"],
+  "input.invalid": [
+    2,
+    "{}",
+    {
+      "7": "{}"
+    }
+  ],
+  "init.offline": [7, "Origin unavailable during init"],
+  "land.ci-pending": [3, "Required checks: {}"],
+  "land.ci-failed": [3, "Required checks: {}"],
+  "land.ci-cancelled": [3, "Required checks: {}"]
 }

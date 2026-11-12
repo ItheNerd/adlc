@@ -174,6 +174,7 @@ test.concurrent('scope-change.rejection-requires-ticket-revert', async () => {
     at = await toStage(r, 'gather');
   await r.run(['ticket', 'edit', 't-1', '--title', 'Different']);
   await r.run(['next', 't-1'], at);
+  await r.run(['advance', 't-1'], at);
   const refused = await r.run(['approve', 't-1', '--no', '-m', 'Keep original'], at);
   expect(refused.problems[0].id).toBe('scope-change.ticket-drift');
   await r.run(['ticket', 'edit', 't-1', '--title', 'New greeting']);
@@ -186,6 +187,7 @@ test.concurrent('scope-change.before-draft-resumes-office-hours', async () => {
     at = await started(r);
   await r.run(['ticket', 'edit', 't-1', '--title', 'Different']);
   await r.run(['next', 't-1'], at);
+  await r.run(['advance', 't-1'], at);
   const result = await r.run(['approve', 't-1'], at);
   expect(result.ok).toBe(true);
   expect(result.data.stage).toBe('office-hours');

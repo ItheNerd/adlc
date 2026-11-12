@@ -4,26 +4,12 @@ import { resolve } from 'node:path';
 import { createHash, randomBytes } from 'node:crypto';
 import { parse, stringify } from 'yaml';
 import { z } from 'zod';
-import {
-  keySchema,
-  humanGates,
-  type Flags,
-  type CommandResult,
-  kindSchema,
-  reasons,
-  stages,
-  section,
-  splitDoc,
-  examples,
-  putSection,
-  cite,
-  terminal,
-  refuse,
-  refusal,
-  Refusal,
-} from './contracts.js';
-import type { Git } from './git.js';
-import { isSha, lock } from './git.js';
+import * as C from './contracts.js';
+import { refuse, refusal, Refusal } from './contracts.js';
+import type { Flags, CommandResult, ProblemId } from './contracts.js';
+
+import { type Git, isSha, lock } from './git.js';
+
 import { proc } from './proc.js';
 
 const at = z.string().datetime();
@@ -44,13 +30,13 @@ const proof = z.strictObject({
 export const sessionSchema = z
   .strictObject({
     adlc: z.literal(1),
-    key: keySchema,
-    ticket: z.strictObject({ ref: keySchema, kind: kindSchema, rev: digest }),
+    key: C.keySchema,
+    ticket: z.strictObject({ ref: C.keySchema, kind: C.kindSchema, rev: digest }),
     base: z.strictObject({ branch: z.string(), sha }),
-    stage: z.enum(stages),
+    stage: z.enum(C.stages),
     state: z.enum(['running', 'awaiting-human', 'blocked', 'done', 'dropped']),
-    wait: z.strictObject({ reason: z.enum(reasons), q: z.array(z.string()), at }).nullable(),
-    human: z.array(humanGates),
+    wait: z.strictObject({ reason: z.enum(C.reasons), q: z.array(z.string()), at }).nullable(),
+    human: z.array(C.humanGates),
     claim: z.strictObject({
       holder: z.string().nullable(),
       epoch: z.number().int().positive(),
@@ -58,7 +44,7 @@ export const sessionSchema = z
     }),
     brief_hash: digest.nullable(),
     scope: z.array(z.string()),
-    gates: z.partialRecord(z.enum(stages), gate),
+    gates: z.partialRecord(z.enum(C.stages), gate),
     rounds: z.strictObject({
       repair: z.number().int().nonnegative(),
       plan: z.number().int().nonnegative(),
@@ -101,7 +87,7 @@ export const sessionSchema = z
   })
   .refine((s) => s.key === s.ticket.ref, 'Ticket key mismatch')
   .refine(
-    (s) => (s.state === 'running') === (s.wait === null) || terminal(s),
+    (s) => (s.state === 'running') === (s.wait === null) || C.terminal(s),
     'State/wait mismatch',
   );
 export type Session = z.infer<typeof sessionSchema>;
@@ -109,7 +95,7 @@ export const blocking = (s: Session) =>
   s.findings.some((f) => f.status === 'open' && f.sev !== 'minor');
 export async function validCite(git: Git, value: string, ref = 'HEAD') {
   if (/^https?:\/\/\S+$/.test(value)) return true;
-  const location = cite(value),
+  const location = C.cite(value),
     text = location ? await git.show(ref, location.path) : null;
   return !!location && text !== null && location.line <= text.replace(/\n$/, '').split('\n').length;
 }
@@ -125,7 +111,7 @@ export const view = (doc: Document) => ({
 export const machine = async (git: Git) =>
   (await git.run(['config', '--get', 'adlc.machine'])).stdout.trim();
 export function readSession(text: string): Document {
-  const { header, body } = splitDoc(text);
+  const { header, body } = C.splitDoc(text);
   return { meta: sessionSchema.parse(parse(header)), body };
 }
 export function serialize(meta: unknown, body: string) {
@@ -176,13 +162,12 @@ export async function writeSession(
   return lock(git, s.key, async () => {
     const tip = await git.tip(ref);
     // Exit 5 here, not the catalogue's 3: the ref vanished under a holder, which is a conflict.
-    if (!tip)
-      throw new Refusal(5, 'session.missing', 'Missing session ref', `adlc status ${s.key}`);
+    if (!tip) throw refusal('session.missing', `adlc status ${s.key}`, 'Missing session ref', 5);
     const moved = 'Session changed during command';
     refuse(!doc.tip || doc.tip === tip, 'session.moved', `adlc next ${s.key}`, moved);
     const previous = await loadSession(git, s.key, tip);
-    refuse(!terminal(previous.meta), 'session.terminal', 'adlc status --ready');
-    doc.body = putSection(doc.body, 'Answers', section(previous.body, 'Answers'));
+    refuse(!C.terminal(previous.meta), 'session.terminal', 'adlc status --ready');
+    doc.body = C.putSection(doc.body, 'Answers', C.section(previous.body, 'Answers'));
     await git.guardFile(ref, path);
     const held = await holds(git, previous.meta.claim, s.claim.epoch);
     refuse(held, 'claim.lost', `adlc status ${s.key}`, 'Claim held elsewhere');
@@ -271,6 +256,13 @@ export async function pushFirst(
         doc.tip = sha;
         return doc;
       }
+      if (!human)
+        refuse(
+          await holds(git, (await loadSession(git, key, `origin/${ref}`)).meta.claim),
+          'claim.lost',
+          cmd,
+          'Claim changed',
+        );
     }
     throw refusal('publish.conflict', cmd);
   });
@@ -284,12 +276,11 @@ export async function readInput(path: string, stage: string, key: string) {
 }
 export function badInput(stage: string, key: string, error: unknown) {
   const command = ['handoff', 'approve'].includes(stage) ? stage : 'advance',
-    fix = examples[stage] ?? 'Use a readable input file';
-  return new Refusal(
-    2,
-    `${stage}.input`,
-    (error as Error).message,
+    fix = C.examples[stage] ?? 'Use a readable input file';
+  return refusal(
+    `${stage}.input` as ProblemId,
     `adlc ${command} ${key} --input -`,
+    (error as Error).message,
     fix,
   );
 }
@@ -317,11 +308,11 @@ export type ApprovalRule =
     };
 
 export function recordAnswers(doc: Document, messages: string[], no: boolean) {
-  let answers = section(doc.body, 'Answers'),
+  let answers = C.section(doc.body, 'Answers'),
     n = Math.max(0, ...[...answers.matchAll(/^H(\d+):/gm)].map((m) => Number(m[1])));
   for (const message of messages)
     answers += `\nH${++n}: ${no ? 'Refused: ' : ''}${message.replace(/[\r\n]/g, ' ')}`;
-  doc.body = putSection(doc.body, 'Answers', answers);
+  doc.body = C.putSection(doc.body, 'Answers', answers);
   return `H${n}`;
 }
 export function refuseIfWaiting(doc: Document, command: 'proof' | 'review') {

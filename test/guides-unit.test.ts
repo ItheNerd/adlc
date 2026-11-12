@@ -57,6 +57,7 @@ async function printed(
       )
     : undefined;
   const git = memoryGit(tickets, doc ? { [key]: doc } : {});
+  if (doc) git.refs.set(`adlc/${key}`, sha); // This packet describes an attached session.
   const r = await run(next, 'next', { git, config: config(guides), key, doc, values });
   return `${human(r.data)}\nNEXT: ${r.next.cmd}  # ${(r.next as { why?: string }).why}`;
 }

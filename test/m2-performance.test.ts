@@ -55,12 +55,12 @@ test('perf.status-100-branches', { retry: 2 }, async () => {
     .map((line) => JSON.parse(line))
     .filter((e) => e.event === 'start' && !e.sid.includes('/'))
     .map((e) => e.argv as string[]);
-  expect(calls.filter((args) => args[1] === 'fetch')).toHaveLength(1);
+  expect(calls.filter((args) => args[1] === 'fetch')).toHaveLength(0);
   expect(calls.filter((args) => args[1] === 'cat-file').map((args) => args.slice(1))).toEqual([
     ['cat-file', '--batch'],
   ]);
-  expect(calls.filter((args) => args[1] === 'show')).toHaveLength(1);
-  expect(calls.length).toBeLessThanOrEqual(8);
+  expect(calls.filter((args) => args[1] === 'show')).toHaveLength(0);
+  expect(calls.length).toBeLessThanOrEqual(6);
   await writeFile(
     join(w.dir, 'performance.json'),
     JSON.stringify({ ms: elapsed, git: calls.length, rows: r.json.data.rows.length }),

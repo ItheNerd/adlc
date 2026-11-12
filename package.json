@@ -11,7 +11,7 @@
     "adlc": "dist/cli.js"
   },
   "files": [
-    "dist/cli.js",
+    "dist/*.js",
     "cards",
     "skills",
     "templates"

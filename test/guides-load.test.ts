@@ -57,6 +57,7 @@ test.concurrent('guide.load-file-default-branch', async () => {
     `--- BEGIN GUIDANCE ${blob} ---`,
     ...text.replace('\u0007', '?').split('\n'),
     `--- END GUIDANCE ${blob} ---`,
+    'Last sync: unknown; adlc status --sync',
     'NEXT: adlc next --card  # Return to the card',
     '',
   ];
@@ -75,7 +76,7 @@ test.concurrent('guide.load-file-default-branch', async () => {
   });
   expect(keyed.json.ok).toBe(true);
   expect(keyed.json.next).toEqual({ cmd: 'adlc next t-1 --card', why: 'Return to the card' });
-  expect(keyed.json.data).toBe(expected.slice(0, -2).join('\n'));
+  expect(keyed.json.data).toBe(expected.slice(0, -3).join('\n'));
 });
 
 test.concurrent('guide.file-size-binary', async () => {
@@ -146,6 +147,7 @@ test.concurrent('guide.load-skill-current-host', async () => {
   expect(claude.stdout.split('\n')).toEqual([
     `guide ui-build: ${skill.summary}`,
     line('.claude/skills/acme-ui/SKILL.md'),
+    'Last sync: unknown; adlc status --sync',
     'NEXT: adlc next t-1 --card  # Return to the card',
     '',
   ]);

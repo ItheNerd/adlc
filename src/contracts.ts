@@ -37,29 +37,30 @@ export const reasons = [
   'deferred',
 ] as const;
 export class Refusal extends Error {
-  code: number;
-  id: string;
-  cmd: string;
-  fix: string;
+  code!: number;
+  id!: string;
+  cmd!: string;
+  fix!: string;
   constructor(code: number, id: string, msg: string, cmd: string, fix = cmd) {
     super(msg);
-    this.code = code;
-    this.id = id;
-    this.cmd = cmd;
-    this.fix = fix;
+    Object.assign(this, { code, id, cmd, fix });
   }
 }
 export type ProblemId = keyof typeof problems;
-export function refusal(id: ProblemId, cmd: string, detail = '', fix = cmd) {
-  const [code, msg = '{}'] = problems[id] as [number, string?];
-  return new Refusal(
-    code,
-    id,
-    msg.replace('{}', () => detail),
-    cmd,
-    fix,
-  );
+export function refusal(id: ProblemId, cmd: string, detail = '', fix: string | number = cmd) {
+  const [primary, msg = '{}', alternate = {}] = problems[id] as [
+    number,
+    string?,
+    Record<string, string>?,
+  ];
+  const code = typeof fix === 'number' ? fix : primary,
+    text = code === primary ? msg : alternate[code];
+  if (text === undefined) throw new Error(`Uncatalogued exit ${code} for ${id}`);
+  const message = text.replace('{}', () => detail),
+    repair = typeof fix === 'string' ? fix : cmd;
+  return new Refusal(code, id, message, cmd, repair);
 }
+
 export function refuse(ok: unknown, id: ProblemId, cmd: string, detail?: string): asserts ok {
   if (!ok) throw refusal(id, cmd, detail);
 }
@@ -181,9 +182,10 @@ export function scope(globs: string[]) {
 }
 const ticketSections = ['Problem', 'Outcome', 'Out of scope', 'Verification'];
 export const ticketSkeleton = ticketSections.map((n) => `## ${n}\n\n`).join('');
-export function ticketBody(text: string) {
+export function ticketBody(text: string, complete = false) {
   const body = text.replaceAll('\r\n', '\n');
-  for (const name of ticketSections) section(body, name);
+  for (const name of ticketSections)
+    if (!section(body, name) && complete) throw new Error(`Missing ${name}`);
   return body;
 }
 const wild = (segment: string) => /[?*[{]/.test(segment);

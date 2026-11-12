@@ -34,7 +34,7 @@ test.concurrent('sync.incoming-product-preserves-worktree-and-index', async () =
   await writeFile(join(remote.json.data.worktree, 'src/remote.ts'), 'export const remote = 1;\n');
   await b!.commit('remote product', remote.json.data.worktree);
   await b!.run(['handoff', 't-1', '-m', 'return']);
-  expect((await a!.run(['next', 't-1'])).json.next.cmd).toBe('adlc take t-1');
+  expect((await a!.run(['take', 't-1'])).code).toBe(0);
   expect(await a!.git(['status', '--porcelain'], at)).toBe('');
   expect(await readFile(join(at, 'src/remote.ts'), 'utf8')).toContain('remote = 1');
   expect((await a!.run(['take', 't-1'])).code).toBe(0);
@@ -50,7 +50,7 @@ test.concurrent('sync.dirty-worktree-refuses-before-moving-ref', async () => {
   const before = await a!.git(['rev-parse', 'adlc/t-1']);
   await b!.run(['take', 't-1']);
   await writeFile(join(at, 'src/app.ts'), 'uncommitted work\n');
-  const r = await a!.run(['next', 't-1']);
+  const r = await a!.run(['advance', 't-1'], { at });
   expect(r.code).toBe(3);
   expect(r.json.problems[0].id).toBe('sync.dirty');
   expect(await a!.git(['rev-parse', 'adlc/t-1'])).toBe(before);
@@ -69,7 +69,7 @@ test.concurrent('take.parked-clone-recovers-without-steal', async () => {
   const saved = await a!.git(['rev-parse', 'HEAD'], at);
   await b!.run(['take', 't-1', '--steal']);
   await b!.run(['handoff', 't-1', '-m', 'release']);
-  const lost = await a!.run(['next', 't-1']);
+  const lost = await a!.run(['advance', 't-1'], { at });
   expect(lost.json.problems[0].id).toBe('claim.lost');
   expect(lost.json.next.cmd).toBe('adlc take t-1');
   const recovered = await a!.run(['take', 't-1']);
@@ -92,12 +92,13 @@ test.concurrent('take.parked-owner-recovers-after-human-defer-without-steal', as
   expect((await b!.run(['drop', 't-1', '--defer', '--reason', 'pause'])).json.data.state).toBe(
     'blocked',
   );
-  expect((await a!.run(['next', 't-1'])).json.problems[0].id).toBe('claim.lost');
+  expect((await a!.run(['advance', 't-1'], { at })).json.problems[0].id).toBe('claim.lost');
   const recovered = await a!.run(['take', 't-1']);
   expect(recovered.code, recovered.stdout).toBe(0);
   expect(recovered.json.data.claim).toMatchObject({ holder: a!.id, epoch: 1 });
   expect(await a!.git(['rev-parse', 'refs/adlc-stale/t-1/1'])).toBe(saved);
   expect((await b!.run(['approve', 't-1'])).code).toBe(0);
+  await a!.run(['take', 't-1']);
   expect((await a!.run(['next', 't-1'])).code).toBe(0);
 });
 
@@ -115,7 +116,9 @@ test.concurrent('drop.releases-cap-and-overlap', async () => {
   await start(a!);
   await b!.run(['drop', 't-1', '--reason', 'abandoned']);
   expect(
-    (await a!.run(['status', '--ready'])).json.data.rows.map((r: { key: string }) => r.key),
+    (await a!.run(['status', '--ready', '--sync'])).json.data.rows.map(
+      (r: { key: string }) => r.key,
+    ),
   ).toContain('t-2');
   expect((await a!.run(['start', 't-2'])).code).toBe(0);
 });
@@ -182,7 +185,7 @@ test.concurrent('ticket.corrupt-record-isolated-from-status-and-start', async ()
   await a!.git(['switch', 'adlc/tickets']);
   await writeFile(join(a!.cwd, 'tickets/t-1.md'), 'corrupt ticket');
   await a!.commit('bad ticket');
-  const r = await b!.run(['status']);
+  const r = await b!.run(['status', '--sync']);
   expect(r.code, r.stdout).toBe(0);
   expect(r.json.data.rows.find((row: { key: string }) => row.key === 't-1').state).toBe('invalid');
   expect(r.json.data.rows.find((row: { key: string }) => row.key === 't-2').state).toBe('open');

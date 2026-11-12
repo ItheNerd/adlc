@@ -14,8 +14,8 @@ import {
   refusal,
   Refusal,
 } from '../contracts.js';
-import type { Git } from '../git.js';
-import { lock } from '../git.js';
+import { type Git, lock } from '../git.js';
+
 import type { Config } from '../config.js';
 
 const ticketObject = z.strictObject({
@@ -129,7 +129,7 @@ export class MarkdownTracker {
     const agent = isAgent(),
       see = `adlc status ${key}`;
     try {
-      if (body !== undefined) body = ticketBody(body);
+      if (body !== undefined) body = ticketBody(body, !!key);
     } catch (error) {
       const again = `adlc ticket ${key ? 'edit ' + key : 'new "Ticket"'} --body -`;
       throw refusal('ticket.body', again, (error as Error).message);
