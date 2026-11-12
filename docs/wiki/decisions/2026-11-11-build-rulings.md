@@ -173,6 +173,10 @@ sdlc-loop skills become stage-scoped guides: `domain-modeling` (grill), `codebas
 (gather). This repo's `adlc.yaml` uses the same mapping. Swapping stays a one-line edit, shown in README.
 Built after R62; a Spark review checks the mapping against `sdlc-loop/references/skill-routing.md`.
 
+**Superseded 2026-11-13:** the owner withdrew this request the same day ("keep going with builtin ... ignore
+what I said about bringing in all those skills now"). Slots stay `builtin`; R63 is not built. Swapping a slot
+to any installed skill remains a one-line edit.
+
 ## R64: close every benchmark loss (2026-11-13)
 
 On 2026-11-13 Spark ran the objective benchmark at `adlc@6d67cbe` ([RESULTS.md](../../benchmark/RESULTS.md)).
