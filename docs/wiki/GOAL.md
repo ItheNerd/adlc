@@ -151,6 +151,16 @@ the third independent lens when the other two have already looked.
      and to report "not proven" rather than assume; no brief tells a reviewer what verdict is expected.
   4. Best of N (two or three providers independently) for verdicts that gate release.
 
+## Owner direction, 2026-11-13 ~02:50
+
+- Claude weekly limit is getting low: use Opus only when required. Run more work in parallel on Sol
+  (`codex` / `gpt-6.1-sol`, high) and Spark (`muse` / `muse-spark-1.3`, max), including deeper reviews.
+  Where a third review lens was Opus, use a second Spark or Sol lens instead, never the author's model.
+- `sdlc-loop` is ADLC's direct, field-tested predecessor (written by the director). Its skills and flows
+  worked; capture their essence in ADLC, not only its feature list.
+- The software-factory definition (Agent-Architects breakdown, B1–B48) must always hold: enforce it with an
+  automated check, not only periodic audits.
+
 ## Done means
 
 All B1–B32 and all 17 brief requirements are met by a mechanism with a passing named test; every §12
