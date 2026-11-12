@@ -10,10 +10,10 @@ const lines = (paths: string[]) =>
         .filter((line) => line.trim()).length,
     0,
   );
-// R58: the v1 hard cap is 5,200. ADR 0023 had lowered the test to its measured 5,100; the closing
-// pass (ADR 0024) sets it back to the ruled number.
-test('budget.src: at most 5,200 non-blank runtime source lines (R58, ADR 0024)', () => {
-  expect(lines(globSync('src/**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}'))).toBeLessThanOrEqual(5_200);
+// R60 (ADR 0027): 5,300 for the dogfood-fix pass only; the simplification pass after it must
+// bring the total back to R58's 5,200.
+test('budget.src: at most 5,300 non-blank runtime source lines (R60, ADR 0027)', () => {
+  expect(lines(globSync('src/**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}'))).toBeLessThanOrEqual(5_300);
 });
 test('budget.prose: at most 900 non-blank shipped agent prose lines', () => {
   const paths = [
@@ -25,7 +25,8 @@ test('budget.prose: at most 900 non-blank shipped agent prose lines', () => {
   ].filter(existsSync);
   expect(lines(paths)).toBeLessThanOrEqual(900);
 });
-// R58 / ADR 0024: every built module is measured and rounded up to the next ten; ADR 0021
+// R58 / ADR 0024: every built module is measured and rounded up to the next ten (ADR 0027 for
+// land and setup); ADR 0021
 // raises config, contracts, host, setup, stages and status for guides, round 5 and M6.
 const overrides: Record<string, number> = {
   'claim.ts': 290,
@@ -35,12 +36,12 @@ const overrides: Record<string, number> = {
   'env.ts': 320,
   'git.ts': 320,
   'host.ts': 320,
-  'land.ts': 330,
+  'land.ts': 350,
   'proc.ts': 120,
   'proof.ts': 240,
   'review.ts': 220,
   'session.ts': 310,
-  'setup.ts': 520,
+  'setup.ts': 540,
   'stages.ts': 540,
   'status.ts': 380,
   'tracker/github.ts': 230,
@@ -88,5 +89,5 @@ test('budget.cards-and-skill', () => {
 });
 
 test('budget.catalogue: refusal data has its own measured ceiling (ADR 0022)', () => {
-  expect(lines(['templates/problems.json'])).toBeLessThanOrEqual(300); // ADR 0024: measured 299
+  expect(lines(['templates/problems.json'])).toBeLessThanOrEqual(303); // ADR 0027: measured 303
 });

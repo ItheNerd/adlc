@@ -1,14 +1,14 @@
 import doctorRows from '../templates/doctor.json' with { type: 'json' };
 import { z } from 'zod';
-import { readFile, writeFile, stat, mkdtemp, rmdir } from 'node:fs/promises';
+import { readFile, readdir, writeFile, stat, mkdtemp, rmdir } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import { parse, stringify } from 'yaml';
 import { type Config, configSchema, loadConfig, slotFor, worktreePath } from './config.js';
 
-import { type Git, repository, snapshot, writeAtomic } from './git.js';
+import { type Git, repository, setIdentity, snapshot, writeAtomic } from './git.js';
 
-import { identity } from './session.js';
+import { identity, machine as machineName } from './session.js';
 import { proc } from './proc.js';
 import { quote } from './env.js';
 import { gh, repoView, required } from './tracker/github.js';
@@ -88,6 +88,7 @@ async function generate(git: Git, config: Config, fix: boolean) {
   for (const [path, lines] of [
     [owned.claude, ['@AGENTS.md']],
     ['.gitignore', ['.adlc.env', '.adlc/evidence/']],
+    ['.prettierignore', ['.adlc/']], // CLI-written session files are not formatter input
   ] as const) {
     let text = await read(join(git.root, path));
     for (const line of lines)
@@ -100,22 +101,25 @@ async function generate(git: Git, config: Config, fix: boolean) {
     if (!(await read(join(git.root, `.github/workflows/${name}.yml`))))
       files[`.github/workflows/${name}.yml`] = await template(source);
   for (const [path, text] of Object.entries(files))
-    if ((await read(join(git.root, path))) !== text) {
+    if (squash(await read(join(git.root, path))) !== squash(text)) {
       drift.push(path);
       if (fix) await writeAtomic(join(git.root, path), text);
     }
   return drift;
 }
+const squash = (text: string) => text.replace(/\s+/g, ' ').trim(); // formatters only move whitespace
 const installed = (root: string, name: string) =>
   Promise.all(hosts.map((host) => skillFile(root, host, name)));
 async function fallback(git: Git, fix: boolean) {
   const custom = (await git.run(['config', '--get', 'core.hooksPath'])).stdout.trim();
   if (custom) return `skipped: core.hooksPath=${custom}`;
   const file = join(git.common, 'hooks', 'pre-commit'),
-    wanted = '#!/bin/sh\nexec adlc hook pre-commit\n';
+    self = [process.execPath, process.argv[1]!].map((p) => quote(p.replaceAll('\\', '/'))),
+    wanted = `#!/bin/sh\nexec ${self.join(' ')} hook pre-commit\n`; // the CLI that installed it
   const text = await readFile(file, 'utf8').catch(() => '');
   if (text === wanted) return 'installed';
-  if (await stat(file).catch(() => false)) return 'skipped: existing hook';
+  const ours = /^#!\/bin\/sh\nexec .* hook pre-commit\n$/.test(text);
+  if (!ours && (await stat(file).catch(() => false))) return 'skipped: existing hook';
   if (fix) await writeAtomic(file, wanted, true);
   return fix ? 'installed' : 'missing';
 }
@@ -153,11 +157,12 @@ export function commands(
       const config = ci
         ? configSchema.parse(parse((await git.show(`origin/${git.branch}`, 'adlc.yaml')) ?? ''))
         : (await loadConfig(git, pkg.version, pkg.name, !!values.fix)).config;
-      const machine = (await git.run(['config', '--get', 'adlc.machine'])).stdout.trim();
+      const machine = await machineName(git);
       let clone = (await git.run(['config', '--get', 'adlc.id'])).stdout.trim();
       if (fix && (!Object.keys(config.machines).length || machine)) clone = await identity(git);
       const argv = [
         ['bash'],
+        ['adlc'], // the generated host hooks call it from PATH
         ...Object.values(config.verify.checks).map((c) => c.run),
         ...config.verify.on_edit.map((c) => c.run),
         config.plan.validate,
@@ -184,8 +189,13 @@ export function commands(
         fill: Record<string, string> = { branch: git.branch, tracker, requires: config.requires },
         { builder, reviewer } = config.roles;
       const probes: Record<Id, () => Promise<boolean | string | Result | Result[] | undefined>> = {
-        origin: async () =>
-          ci || !(await git.run(['ls-remote', 'origin', 'HEAD'])).code || 'unknown',
+        origin: async () => {
+          const r = ci ? null : await git.run(['ls-remote', '--symref', 'origin', 'HEAD']);
+          const head = r?.stdout.match(/^ref: refs\/heads\/(\S+)/m)?.[1] ?? git.branch;
+          if (head !== git.branch)
+            return ['warning', `origin HEAD is ${head}`, doctorRows.origin[4]];
+          return !r?.code || 'unknown';
+        },
         version: async () => config.requires === pkg.version,
         checks: async () => !!Object.keys(config.verify.checks).length && !!config.verify.fallback,
         models: async () => builder.models[0] !== reviewer.models[0],
@@ -207,6 +217,16 @@ export function commands(
           `git config adlc.machine ${quote(clone.split('/')[0] || Object.keys(config.machines)[0] || 'local')}`,
         ],
         identity: async () => !!clone,
+        author: async () => [
+          !(await git.run(['var', 'GIT_COMMITTER_IDENT'])).code,
+          undefined,
+          setIdentity,
+        ],
+        deps: async () => {
+          const files = await readdir(git.root);
+          const locked = doctorRows.deps[4]!.split(' ').some((f) => files.includes(f));
+          return warn(!config.env.hooks.create.length && locked);
+        },
         tracker: async () => {
           if (config.tracker.kind === 'markdown') return !!(await git.tip(`origin/${tracker}`));
           const auth = await gh(git, ['auth', 'status']);
@@ -492,7 +512,8 @@ export function commands(
           await git.exec(['branch', config.tracker.branch, tip]);
           await git.exec(['push', 'origin', config.tracker.branch]);
         }
-        await identity(git);
+        // With machines configured the clone id waits for adlc.machine, so both name one machine.
+        if (!Object.keys(config.machines).length || (await machineName(git))) await identity(git);
         const wrote = [...(existing ? [] : [owned.config]), ...(await generate(git, config, true))];
         const precommit = await fallback(git, true);
         if (!(await git.show(`origin/${git.branch}`, 'adlc.yaml')))

@@ -170,7 +170,7 @@ export function decisions(text: string, evidenceIds: string[], answers: string[]
   return rows;
 }
 export function cite(value: string) {
-  const m = value.match(/^([^:\n]+):(\d+)$/);
+  const m = value.match(/^([^:\n]+):(?:\d+-)?(\d+)$/); // path:line or path:first-last
   return m &&
     Number(m[2]) > 0 &&
     !m[1]!.includes('..') &&

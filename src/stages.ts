@@ -28,10 +28,11 @@ export function next(doc: Document) {
       cmd: `adlc approve ${s.key}${C.answerReasons.includes(s.wait.reason) ? ' --input -' : ''}`,
       why: s.wait.reason,
     };
+  const open = s.findings.filter((f) => f.status === 'open').map((f) => `${f.id} ${f.sev}`);
   if (s.stage === 'verify' || s.stage === 'land')
     return {
       cmd: `adlc ${s.stage === 'land' ? 'land' : 'advance'} ${s.key}`,
-      why: 'Evaluate stage gate',
+      why: `Evaluate stage gate${open.length ? `; open: ${open.join(', ')} (fix or file a ticket)` : ''}`,
     };
   return {
     cmd: s.stage === 'build' ? `adlc proof ${s.key}` : `adlc next ${s.key} --card`,
@@ -223,11 +224,10 @@ async function buildGate({ git, config, doc }: GateContext) {
   refuse(flips, 'tasks.box-flips', C.regressCmd(key, 'plan', 'Plan changed'));
   const paths = C.product(await git.diff(s.base.sha));
   const material = C.regressCmd(key, 'office-hours', 'Scope or size changed');
-  refuse(
-    paths.every((p) => C.inScope(p, s.scope)),
-    'build.scope',
-    material,
-  );
+  const out = paths.filter((p) => !C.inScope(p, s.scope)),
+    based = await git.diff(s.base.sha, `origin/${s.base.branch}`, true).catch((): string[] => []);
+  const cmd = out.some((p) => based.includes(p)) ? `adlc update ${key}` : material;
+  refuse(!out.length, 'build.scope', cmd, out.join(', '));
   const stats = await git.exec(['diff', '--numstat', '--no-renames', '-z', `${s.base.sha}...HEAD`]);
   const lines = stats
     .split('\0')

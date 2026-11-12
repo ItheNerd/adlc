@@ -5,6 +5,8 @@ import { refuse, refusal } from './contracts.js';
 import { proc } from './proc.js';
 
 export const isSha = (text: string) => /^[a-f0-9]{40,64}$/.test(text);
+export const setIdentity =
+  'git config user.name "Your Name" && git config user.email "you@example.com"';
 export class Git {
   refs = new Map<string, string>();
   objects = new Map<string, string | null>();
@@ -27,6 +29,8 @@ export class Git {
   }
   async exec(args: string[], options?: Parameters<Git['run']>[1]) {
     const r = await this.run(args, options);
+    if (r.code && /identity unknown|auto-detect/.test(r.stderr))
+      throw refusal('git.identity', setIdentity);
     if (r.code !== 0)
       throw refusal('git.failed', 'git status', `git ${args[0]}: ${r.stderr.trim()}`);
     return r.stdout.trimEnd();

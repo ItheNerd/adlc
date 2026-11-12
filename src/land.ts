@@ -226,6 +226,31 @@ export const commands: Command<Git, Config, Document>[] = [
     args: { input: { type: 'string' } },
     run: ({ git, config, doc, values }) => land(git, config, doc, values.input),
   },
+  {
+    name: 'update',
+    synopsis: 'key',
+    purpose: 'Merge the base branch into the session and re-baseline its scope',
+    key: 'required',
+    session: 'holder',
+    async run({ git, doc }) {
+      const s = doc.meta,
+        ref = `adlc/${s.key}`,
+        up = `origin/${s.base.branch}`,
+        cwd = await git.worktree(ref);
+      refuse(cwd && s.stage !== 'land', 'sync.worktree', `adlc land ${s.key}`, 'land merges it');
+      refuse(await git.clean(cwd), 'sync.dirty', `git -C "${cwd}" status`);
+      const base = (await git.tip(up))!,
+        merge = await git.run(['merge', '--no-edit', up], { cwd });
+      if (merge.code) await git.run(['merge', '--abort'], { cwd });
+      const why = `${up}; resolve and commit it, then adlc update ${s.key}`;
+      refuse(!merge.code, 'land.conflict', `git -C "${cwd}" merge ${up}`, why);
+      git.refs.set(ref, (doc.tip = await git.exec(['rev-parse', 'HEAD'], { cwd })));
+      s.base.sha = base; // proof stamps and the scope diff now count from the merged base
+      await writeSession(git, doc);
+      const cmd = `adlc ${C.stages.indexOf(s.stage) >= 4 ? 'proof' : 'next'} ${s.key}`;
+      return { data: view(doc), next: { cmd, why: `Merged ${up}` } };
+    },
+  },
 ];
 export const gates: Record<string, Gate> = { land: () => Promise.resolve() };
 export async function leave(git: Git, doc: Document) {

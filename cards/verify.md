@@ -25,7 +25,7 @@ It submits adlc review: repeats the ID if it stands, else withdraws it with why 
 Accepted risk stays a human waiver. A problem this change introduced is a finding wherever its path is.
 Pre-existing problem outside the change: `adlc ticket new "<title>" --source adlc:<key>#spotted-<cite path:line> --label needs-review --body -`.
 Run `adlc review <key> --stage code --input -`, then `adlc advance <key>`.
-The hook supplies attestation; submit from the reviewer subagent.
+Submit from the reviewer subagent; with `attest: hook` the host hook supplies attestation.
 With read-only tools, pipe literal YAML: `printf '%s\n' 'findings: []' | adlc review <key> --stage code --input -`.
 Use a single-line YAML mapping for populated findings; never supply or reuse `--attest`.
 Human-only: approvals, accepted-risk waivers, changed intent and irreversible actions.

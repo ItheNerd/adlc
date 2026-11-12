@@ -33,8 +33,9 @@ async function setup(existing = '') {
 test.concurrent('precommit.installed-when-absent', async () => {
   const { a, r } = await setup();
   expect(r.json.data.precommit).toBe('installed');
-  expect(await readFile(join(a.cwd, '.git/hooks/pre-commit'), 'utf8')).toBe(
-    '#!/bin/sh\nexec adlc hook pre-commit\n',
+  // Dogfood F5: the hook runs the node and CLI that installed it, not `adlc` from PATH.
+  expect(await readFile(join(a.cwd, '.git/hooks/pre-commit'), 'utf8')).toMatch(
+    /^#!\/bin\/sh\nexec '[^']*node[^']*' '[^']*cli\.js' hook pre-commit\n$/,
   );
   expect((await a.run(['doctor'])).code).toBe(0);
 });

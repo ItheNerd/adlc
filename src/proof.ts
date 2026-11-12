@@ -166,10 +166,13 @@ async function runProof(git: Git, config: Config, doc: session.Document, request
   }
   const cleanAfter = await git.clean();
   const diagnostic = !clean || head !== (await git.tip('HEAD')) || !cleanAfter;
+  const failed = Object.values(rows).some((r) => r.exit !== 0),
+    bare = failed && !(await dotenv(cwd!)).exists, // a new worktree has no dependencies yet
+    install = bare && config.env.hooks.create.length > 0; // red before the create hook ran
   if (!diagnostic) {
     Object.assign(s.proof, rows);
     for (const [name, row] of Object.entries(rows)) {
-      s.rounds.red[name] = row.exit === 0 ? 0 : (s.rounds.red[name] ?? 0) + 1;
+      s.rounds.red[name] = row.exit === 0 ? 0 : (s.rounds.red[name] ?? 0) + (install ? 0 : 1);
       if (s.rounds.red[name] < 2) continue;
       if (s.rounds.rung < config.roles.builder.escalate.length) {
         s.rounds.rung++;
@@ -178,20 +181,21 @@ async function runProof(git: Git, config: Config, doc: session.Document, request
     }
     await session.writeSession(git, doc, true);
   }
-  const failed = Object.values(rows).some((r) => r.exit !== 0);
   const rerun = `adlc proof ${key} ${names.join(' ')}`;
   const next = {
     cmd:
       diagnostic && !cleanAfter
         ? `git add -A && git commit -m "Finish changes" && ${rerun}`
         : diagnostic || failed
-          ? rerun
+          ? `${install ? `adlc env up ${key} && ` : ''}${rerun}`
           : `adlc advance ${key}`,
     why: diagnostic
       ? 'Diagnostic run; use a clean, stable HEAD'
-      : failed
-        ? 'Fix the failing checks and rerun proof'
-        : 'Evaluate build gate',
+      : install
+        ? 'New worktree: env up runs env.hooks.create (install dependencies), then rerun proof'
+        : failed
+          ? `Fix the failing checks${bare ? ' (or install dependencies via env.hooks.create)' : ''} and rerun proof`
+          : 'Evaluate build gate',
   };
   return { rows, diagnostic, failed, next };
 }
@@ -209,7 +213,7 @@ export const commands: Command<Git, Config, session.Document>[] = [
       const result = await runProof(git, config, doc, rest);
       if (doc.meta.wait)
         result.next = {
-          cmd: `adlc approve ${doc.meta.key} -m "Guidance"`,
+          cmd: `adlc approve ${doc.meta.key} --input -`,
           why: 'Escalation exhausted',
         };
       return {

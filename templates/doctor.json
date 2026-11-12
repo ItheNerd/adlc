@@ -1,5 +1,11 @@
 {
-  "origin": ["codebase", "origin reachable", "git fetch origin", "minutes"],
+  "origin": [
+    "codebase",
+    "origin reachable",
+    "git fetch origin",
+    "minutes",
+    "git remote set-head origin -a"
+  ],
   "version": [
     "codebase",
     "installed version equals requires",
@@ -33,6 +39,14 @@
     "minutes"
   ],
   "identity": ["parallel", "clone identity set", "adlc doctor --fix", "minutes"],
+  "author": ["codebase", "git author identity set", "", "minutes"],
+  "deps": [
+    "parallel",
+    "env.hooks.create installs dependencies when a lockfile exists",
+    "Set env.hooks.create in adlc.yaml to the install command (README); commit and publish",
+    "minutes",
+    "package-lock.json npm-shrinkwrap.json pnpm-lock.yaml yarn.lock bun.lock bun.lockb Cargo.lock go.sum Gemfile.lock poetry.lock uv.lock Pipfile.lock composer.lock mix.lock pubspec.lock"
+  ],
   "tracker": [
     "tickets",
     "tracker accessible",

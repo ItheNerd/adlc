@@ -215,7 +215,7 @@ test.concurrent('codex.agents-block-skill-and-precommit: Codex gets the AGENTS b
   const agents = await read('AGENTS.md');
   expect(agents).toMatch(/<!-- adlc:start -->[\s\S]*adlc next[\s\S]*<!-- adlc:end -->/);
   expect(agents).toContain('- test: `adlc proof <key> test` (["npm","run","test"]).');
-  expect(await read('.git/hooks/pre-commit')).toBe('#!/bin/sh\nexec adlc hook pre-commit\n');
+  expect(await read('.git/hooks/pre-commit')).toMatch(/^#!\/bin\/sh\nexec '.+' hook pre-commit\n$/);
   // The fallback is what guards a Codex shell: a staged protected path is refused for an agent.
   await put(cwd, { '.env': 'TOKEN=1\n' });
   await a.git(['add', '-f', '.env'], cwd);

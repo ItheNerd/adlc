@@ -301,8 +301,7 @@ export function recordAnswers(doc: Document, messages: string[], no: boolean) {
   return `H${n}`;
 }
 export function refuseIfWaiting(doc: Document, command: 'proof' | 'review') {
-  const answer = command === 'review' ? ' --input -' : ' -m "Guidance"';
-  refuse(!doc.meta.wait, `${command}.wait`, `adlc approve ${doc.meta.key}${answer}`);
+  refuse(!doc.meta.wait, `${command}.wait`, `adlc approve ${doc.meta.key} --input -`);
 }
 export function stop(doc: Document, reason: NonNullable<Session['wait']>['reason'], q: string[]) {
   doc.meta.state = 'awaiting-human';

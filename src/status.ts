@@ -364,13 +364,14 @@ export function commands(): Command<Git, Config, Document>[] {
             },
           };
         if (!stale && !C.terminal(doc.meta)) await integrity(git, config, doc, tracker, true);
+        if (await tracker.done(key)) doc.meta.state = 'done'; // landed: the session file is not rewritten
         return {
           data: v.card
             ? page(await card(git, config, doc, ticket, role))
             : { ...doc.meta, stale, ...more },
           code: doc.meta.wait ? 4 : 0,
           next:
-            !doc.meta.claim.holder || !(await git.tip(`adlc/${key}`))
+            !C.terminal(doc.meta) && (!doc.meta.claim.holder || !(await git.tip(`adlc/${key}`)))
               ? { cmd: `adlc take ${key}`, why: 'Attach the published session' }
               : next(doc),
         };

@@ -68,7 +68,10 @@ export const commands: Command<Git, Config>[] = [
         return {
           data:
             arg === 'list' ? { rows: await tracker.list() } : await tracker.get(parseKey(rest[0])),
-          next: { cmd: 'adlc status', why: 'Inspect session state' },
+          next:
+            arg === 'show'
+              ? { cmd: `adlc start ${parseKey(rest[0])}`, why: 'Start work on it' }
+              : { cmd: 'adlc status', why: 'Inspect session state' },
         };
       }
       const one = rest.length === 1 || (arg === 'new' && !rest.length && v.title),

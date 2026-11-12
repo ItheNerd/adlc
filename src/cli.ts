@@ -59,7 +59,7 @@ const usage =
 const meaning =
   '0 ok|2 invalid input|3 gate refused: follow NEXT|4 human stop|5 conflict|7 retry later|8 human-only';
 const exits =
-  'init:0237 doctor:0237 ticket:023578 status:0237 start:023578 next:023457 advance:023457 regress:023457 proof:023457 review:0234578 handoff:0234578 take:023578 wait:23457 approve:0234578 split:02357 drop:023578 env:023578 land:0234578 hook:02';
+  'init:0237 doctor:0237 ticket:023578 status:0237 start:023578 next:023457 advance:023457 regress:023457 proof:023457 review:0234578 handoff:0234578 take:023578 wait:23457 approve:0234578 split:02357 drop:023578 env:023578 land:0234578 update:02357 hook:02';
 function help(c: Command<Git, Config, Document>) {
   let example = `adlc ${c.name} ${c.synopsis}`;
   while (example.includes('[')) example = example.replace(/\s*\[[^[\]]*\]/g, '');
@@ -93,14 +93,13 @@ function emit(code: number, next: { cmd: string; why: string }, problems: unknow
   console.log(
     json
       ? JSON.stringify({ ok: code === 0, code, data, next, problems })
-      : `${human(data)}${note}\nNEXT: ${next.cmd}  # ${next.why}`,
+      : `${data || !problems.length ? human(data) : (problems[0] as { id: string }).id}${note}\nNEXT: ${next.cmd}  # ${next.why}`,
   );
   process.exitCode = code;
 }
 function requireHuman({ name, humanOnly }: { name: string; humanOnly?: boolean }, key: string) {
   const cmd = key ? `adlc next ${key}` : 'adlc status';
-  if (humanOnly && isAgent())
-    throw refusal(`${name}.human` as ProblemId, cmd, `${name} is human-only`);
+  if (humanOnly && isAgent()) throw refusal(`${name}.human` as ProblemId, cmd);
 }
 async function main() {
   const argv = process.argv.slice(2);
