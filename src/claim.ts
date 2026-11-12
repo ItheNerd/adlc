@@ -148,6 +148,7 @@ export const commands: Command<Git, Config, Document>[] = [
       const gates = C.stringFlag(v, 'human')?.split(',') ?? [];
       const human = z.array(C.humanGates.exclude(['merge'])).parse(gates);
       const data = await lock(git, key, async () => {
+        refuse(ticket.status !== 'dropped', 'start.closed', 'adlc status --ready');
         const preflight = C.readiness(ticket).join(),
           edit = `adlc ticket edit ${key}`,
           // `--label=` form: PowerShell drops an empty quoted argument.

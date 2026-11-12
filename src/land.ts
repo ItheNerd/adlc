@@ -6,7 +6,7 @@ import { refuse, refusal, type Refusal } from './contracts.js';
 import type { Command, CommandGuard, DoctorCheck, ProblemId } from './contracts.js';
 import { type Config, command, template } from './config.js';
 
-import { type Git, commitMessage } from './git.js';
+import { type Git, commitMessage, snapshot } from './git.js';
 
 import { proc } from './proc.js';
 import { blocking, hash, loadSession, sessionPath, pushFirst } from './session.js';
@@ -23,13 +23,30 @@ const again = (key: string) => `adlc land ${key}`;
 const narrow = (key: string, why: string) => C.regressCmd(key, 'build', why);
 async function verified(git: Git, config: Config, doc: Document, head: string) {
   if (!doc.meta.gates.verify || !doc.meta.review) return false;
-  // Field edits cannot move the commits that introduced the gate and this review round.
-  const log = ['log', '-1', '--first-parent', '--format=%H', head, '--', sessionPath(doc.meta.key)];
-  const writers = await Promise.all(
-    ['^  verify:', '^review:|^  round:'].map((pattern) =>
-      git.exec([log[0]!, `-G${pattern}`, ...log.slice(1)]),
-    ),
-  );
+  // Bind to parsed absent -> present transitions, never the last textual touch of a field.
+  const path = sessionPath(doc.meta.key),
+    log = await git.exec([
+      'log',
+      '--first-parent',
+      '--full-history',
+      '--format=%H',
+      head,
+      '--',
+      path,
+    ]),
+    writers = ['', ''],
+    pending = new Set([0, 1]);
+  const shas = log.split('\n').filter(Boolean),
+    objects = shas.map((sha) => `${sha}:${path}`);
+  await snapshot(git, config.tracker.branch, objects);
+  for (const sha of shas) {
+    const { meta } = await loadSession(git, doc.meta.key, sha),
+      present = [!!meta.gates.verify, meta.review?.round === doc.meta.review.round];
+    for (const i of pending)
+      if (present[i]) writers[i] = sha;
+      else pending.delete(i);
+    if (!pending.size) break;
+  }
   const tasks = template(config.plan.tasks, doc.meta.key, git.root);
   for (const sha of writers) if (!sha || !(await unchanged(git, sha, tasks, head))) return false;
   return !blocking(doc.meta);
@@ -233,11 +250,13 @@ export const commands: Command<Git, Config, Document>[] = [
     key: 'required',
     session: 'holder',
     async run({ git, doc }) {
+      refuse(doc.meta.state === 'running', 'human.wait', next(doc).cmd, 'Session is not running');
       const s = doc.meta,
         ref = `adlc/${s.key}`,
         up = `origin/${s.base.branch}`,
         cwd = await git.worktree(ref);
-      refuse(cwd && s.stage !== 'land', 'sync.worktree', `adlc land ${s.key}`, 'land merges it');
+      refuse(s.stage !== 'land', 'update.land', `adlc land ${s.key}`);
+      refuse(cwd, 'env.no-worktree', `adlc take ${s.key}`);
       refuse(await git.clean(cwd), 'sync.dirty', `git -C "${cwd}" status`);
       const base = (await git.tip(up))!,
         merge = await git.run(['merge', '--no-edit', up], { cwd });

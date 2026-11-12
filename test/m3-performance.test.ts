@@ -21,3 +21,17 @@ test('hook.post-edit-nomatch-fast', { retry: 2 }, async () => {
   process.stdout.write(`post-edit no match: ${ms.toFixed(0)}ms\n`);
   expect(ms).toBeLessThan(300);
 });
+
+test('hook.pre-tool-nomatch-fast (S5)', { retry: 2 }, async () => {
+  const w = await world(),
+    a = w.machines[0]!;
+  await a.git(['remote', 'set-head', 'origin', 'main']);
+  const input = JSON.stringify({ tool_name: 'Bash', tool_input: { command: 'git status' } });
+  expect((await a.run(['hook', 'PreToolUse'], { input })).code).toBe(0);
+  const began = performance.now(),
+    result = await a.run(['hook', 'PreToolUse'], { input });
+  const ms = performance.now() - began;
+  expect(result.code, result.stderr).toBe(0);
+  process.stdout.write(`pre-tool no match: ${ms.toFixed(0)}ms\n`);
+  expect(ms).toBeLessThan(300);
+});

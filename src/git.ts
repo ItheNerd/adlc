@@ -99,11 +99,9 @@ export class Git {
   }
   async worktree(ref: string) {
     this.worktrees ??= this.exec(['worktree', 'list', '--porcelain']);
-    const entries = (await this.worktrees).split('\n\n');
-    const path = entries
-      .find(
-        (e) => e.includes(`branch refs/heads/${ref}\n`) || e.endsWith(`branch refs/heads/${ref}`),
-      )
+    const path = (await this.worktrees)
+      .split('\n\n')
+      .find((e) => e.split('\n').includes(`branch refs/heads/${ref}`))
       ?.match(/^worktree (.+)$/m)?.[1];
     return path ? resolve(path) : null;
   }
@@ -276,7 +274,7 @@ export async function lock<T>(git: Git, key: string, action: () => Promise<T>): 
   }
 }
 
-export async function snapshot(git: Git, tracker: string) {
+export async function snapshot(git: Git, tracker: string, extra: string[] = []) {
   const refs = git.refsLoaded
     ? ''
     : await git.exec(['for-each-ref', '--format=%(refname:short) %(objectname)']);
@@ -294,6 +292,7 @@ export async function snapshot(git: Git, tracker: string) {
     if (key) objects.add(`${sha}:.adlc/sessions/${key}.md`);
   }
   objects.add(`${git.refs.get(`origin/${git.branch}`)}:adlc.yaml`);
+  for (const object of extra) objects.add(object);
   for (const object of objects) if (git.objects.has(object)) objects.delete(object);
   if (!objects.size) return;
   const result = await git.run(['cat-file', '--batch'], {

@@ -170,20 +170,13 @@ export function decisions(text: string, evidenceIds: string[], answers: string[]
 }
 export function cite(value: string) {
   const m = value.match(/^([^:\n]+):(?:\d+-)?(\d+)$/); // path:line or path:first-last
-  return m &&
-    Number(m[2]) > 0 &&
-    !m[1]!.includes('..') &&
-    !m[1]!.startsWith('/') &&
-    !m[1]!.includes('\\')
-    ? { path: m[1]!, line: Number(m[2]) }
-    : null;
+  if (!m || Number(m[2]) <= 0 || /\.\.|^\/|\\/.test(m[1]!)) return null;
+  return { path: m[1]!, line: Number(m[2]) };
 }
 export const literalGlobs = (globs: string[]) =>
   globs.every(
     (g) =>
-      !g.startsWith('/') &&
-      !g.includes('\\') &&
-      !/\{[^}]*\//.test(g) &&
+      !/^\/|\\|\{[^}]*\//.test(g) &&
       g.split('/').every((s) => s && s !== '.' && s !== '..') &&
       g.split('/').some((s) => /^[a-zA-Z0-9_.-]+$/.test(s)),
   );
@@ -343,13 +336,12 @@ export function human(value: unknown): string {
       .join('\n');
   const wait = d.wait as { reason: string } | undefined;
   const summary = [d.key, d.stage, d.state, wait?.reason, d.title].filter(Boolean).join(' ');
-  return d.state === 'invalid'
-    ? `${summary}\n  fix: ${(d.next as { cmd: string }).cmd}`
-    : summary +
-        (Array.isArray(d.warnings) && d.warnings.length
-          ? '; ' + d.warnings.join('; ').replace(/\s+/g, ' ')
-          : '') +
-        tail;
+  if (d.state === 'invalid') return `${summary}\n  fix: ${(d.next as { cmd: string }).cmd}`;
+  const warnings =
+    Array.isArray(d.warnings) && d.warnings.length
+      ? '; ' + d.warnings.join('; ').replace(/\s+/g, ' ')
+      : '';
+  return summary + warnings + tail;
 }
 
 export function isLive(s: { claim: { holder: string | null }; state: string }, done: boolean) {

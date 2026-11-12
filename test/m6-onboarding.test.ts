@@ -172,26 +172,32 @@ test.concurrent('doctor.skill-lock-drift: a slot skill must resolve; an installe
     ((await a.run(['doctor'], { env })).json.data.rows as Row[])
       .filter((r) => r.detail.startsWith('skill '))
       .map((r) => `${r.state}: ${r.detail} | ${r.fix}`);
-  expect(await row()).toEqual(['gap: skill acme-tdd is not installed | npx skills add acme-tdd']);
+  expect(await row()).toEqual([
+    'gap: skill acme-tdd is not installed | Install acme-tdd at .claude/skills/acme-tdd/SKILL.md or .agents/skills/acme-tdd/SKILL.md (repo or home)',
+  ]);
   const skill = { '.claude/skills/acme-tdd/SKILL.md': '---\nname: acme-tdd\n---\nRed, green.\n' };
   await put(a.cwd, { ...skill, '.agents/skills/acme-tdd/SKILL.md': 'Red, green.\n' });
-  expect(await row()).toEqual(['ok: skill acme-tdd resolves | npx skills add acme-tdd']);
+  expect(await row()).toEqual([
+    'ok: skill acme-tdd resolves | Install acme-tdd at .claude/skills/acme-tdd/SKILL.md or .agents/skills/acme-tdd/SKILL.md (repo or home)',
+  ]);
   // The lock does not list a skill installed in the repository.
   const lock = (skills: object) =>
     put(a.cwd, { 'skills-lock.json': JSON.stringify({ version: 1, skills }) });
   await lock({ other: { source: 'acme/skills' } });
   expect(await row()).toEqual([
-    'warning: skill acme-tdd differs from skills-lock.json | npx skills add acme-tdd',
+    'warning: skill acme-tdd differs from skills-lock.json | Install acme-tdd at .claude/skills/acme-tdd/SKILL.md or .agents/skills/acme-tdd/SKILL.md (repo or home)',
   ]);
   await lock({ 'acme-tdd': { source: 'acme/skills', computedHash: 'abc' } });
-  expect(await row()).toEqual(['ok: skill acme-tdd resolves | npx skills add acme-tdd']);
+  expect(await row()).toEqual([
+    'ok: skill acme-tdd resolves | Install acme-tdd at .claude/skills/acme-tdd/SKILL.md or .agents/skills/acme-tdd/SKILL.md (repo or home)',
+  ]);
   // The lock lists a skill the repository no longer has: only the home copy resolves.
   for (const host of ['.claude', '.agents']) {
     await rm(join(a.cwd, host, 'skills/acme-tdd'), { recursive: true });
     await put(home, { [`${host}/skills/acme-tdd/SKILL.md`]: 'Red, green.\n' });
   }
   expect(await row()).toEqual([
-    'warning: skill acme-tdd differs from skills-lock.json | npx skills add acme-tdd',
+    'warning: skill acme-tdd differs from skills-lock.json | Install acme-tdd at .claude/skills/acme-tdd/SKILL.md or .agents/skills/acme-tdd/SKILL.md (repo or home)',
   ]);
   // Invocation metadata comes from the current Codex host, including its home copy.
   await rm(join(a.cwd, 'skills-lock.json'));

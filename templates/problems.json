@@ -27,12 +27,11 @@
   "ci.ui-cite": [3, "Each [ui] AC needs its image at review.sha"],
   "claim.held": [5, "Another clone holds this session: {}"],
   "claim.lost": [5, "This clone lost the claim: {}"],
-  "config.env-root": [
-    2,
-    "env.root must resolve outside the repository; edit and publish adlc.yaml"
-  ],
+  "config.env-root": [2, "env.root must be outside the repository; publish adlc.yaml"],
   "config.missing": [3, "origin default branch needs adlc.yaml"],
   "drop.reason": [2, "Reason required"],
+  "start.closed": [3, "This ticket is dropped"],
+  "update.land": [3, "Land merges the base itself"],
   "env.command": [2, "Choose up or down"],
   "env.create-failed": [3, "hooks.create: {}"],
   "env.flags": [2, "Flag combination refused: {}"],

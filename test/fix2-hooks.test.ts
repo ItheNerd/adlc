@@ -1,8 +1,9 @@
 import { beforeAll, expect, test } from 'vite-plus/test';
 import { join } from 'node:path';
-import { link, mkdir, writeFile } from 'node:fs/promises';
+import { link, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { world, type Machine } from './helpers/machine.js';
 import { setupTimeout } from './helpers/cli.js';
+import { briefText } from './helpers/brief.js';
 let a: Machine, at: string;
 beforeAll(async () => {
   const w = await world({
@@ -29,6 +30,22 @@ const hook = (command: string, cwd = at, tool = 'Bash') =>
     input: JSON.stringify({ tool_name: tool, tool_input: { command } }),
   });
 const ordinary = [
+  '(npm test)',
+  '{ npm test; }',
+  'time npm test',
+  'nohup npm test',
+  'exec command env FOO=1 npm test',
+  'declare FOO=1',
+  "printf '%s' ADLC_AGENT",
+  'Get-Item Env:ADLC_AGENT',
+  'env | grep ADLC_AGENT',
+  'export NODE_ENV=test',
+  'xargs -I {} npm test',
+  'xargs -n 1 npm test',
+  'time -a npm test',
+  'time -o timing.txt npm test',
+  '/usr/bin/env FOO=1 npm test',
+  'env.exe FOO=1 npm test',
   'npm ci',
   'npm install',
   'npm run build',
@@ -108,7 +125,26 @@ const ordinary = [
   'command -v gh',
   'gh pr list --search merge',
   'git commit -m "docs: gh pr merge is human-only"',
+  "sed -i 's/hello/hi/' src/app.ts",
+  "perl -pi -e 's/hello/hi/' src/app.ts",
 ];
+
+test('hook.grouped-agent-cannot-self-approve-a-real-human-stop (F1)', async () => {
+  const brief = await a.run(['advance', 't-1', '--input', '-'], {
+    at,
+    input: JSON.stringify({ brief: briefText }),
+  });
+  expect(brief.code, brief.stdout).toBe(4);
+  const before = await a.git(['rev-parse', 'HEAD'], at);
+  expect((await hook('(ADLC_AGENT=0 adlc approve t-1)')).code).toBe(2);
+  expect((await a.run(['approve', 't-1'], { at, env: { ADLC_AGENT: '1' } })).code).toBe(8);
+  expect(await a.git(['rev-parse', 'HEAD'], at)).toBe(before);
+  expect((await a.run(['next', 't-1'], { at })).json.data.wait.reason).toBe('approve-brief');
+  expect((await a.run(['approve', 't-1'], { at })).code).toBe(0);
+  expect(await a.git(['log', '-1', '--format=%(trailers:key=Adlc-By,valueonly)'], at)).toBe(
+    'human',
+  );
+});
 test('hook.allows-ordinary-commands', async () => {
   expect(ordinary.length).toBeGreaterThanOrEqual(60);
   for (const command of ordinary) {
@@ -117,6 +153,60 @@ test('hook.allows-ordinary-commands', async () => {
   }
 });
 test.each([
+  "sed -i 's/^  verify:/  verify: /; s/^review:/review: /' .adlc/sessions/t-1.md",
+  "sed -i.bak -e 's/x/y/' .adlc/sessions/t-1.md",
+  "perl -pi -e 's/x/y/' .adlc/sessions/t-1.md",
+  "perl -i -pe 's/x/y/' adlc.yaml",
+  '(ADLC_AGENT=0 adlc approve t-1)',
+  '{ ADLC_AGENT=0 adlc approve t-1; }',
+  'time ADLC_AGENT=0 adlc approve t-1',
+  '(env -u ADLC_AGENT adlc approve t-1)',
+  'nohup env -u ADLC_AGENT adlc approve t-1',
+  'declare ADLC_AGENT=0',
+  'typeset +x ADLC_AGENT',
+  'Clear-Item Env:ADLC_AGENT',
+  'Clear-Variable ADLC_AGENT',
+  'printf -v ADLC_AGENT 0',
+  'read -r ADLC_AGENT <<< 0',
+  '((ADLC_AGENT-=1))',
+  '((ADLC_AGENT++))',
+  '((--ADLC_AGENT))',
+  '((ADLC_AGENT &= 0))',
+  'A\\DLC_AGENT=0 adlc approve t-1',
+  '(A\\DLC_AGENT=0 adlc approve t-1)',
+  "[Environment]::SetEnvironmentVariable('ADLC_AGENT','0')",
+  "[System.Environment]::SetEnvironmentVariable('ADLC_AGENT',$null)",
+  'export -n ADLC_AGENT',
+  'declare +x ADLC_AGENT',
+  'readonly ADLC_AGENT=0',
+  'local ADLC_AGENT=0',
+  'unset -v ADLC_AGENT',
+  'env --unset=ADLC_AGENT npm test',
+  'env -uADLC_AGENT npm test',
+  'echo ok && ( ADLC_AGENT = 0 adlc approve t-1 )',
+  '$env:ADLC_AGENT = 0',
+  '${env:ADLC_AGENT} = 0',
+  'Remove-Item Env:ADLC_AGENT',
+  'Set-Item Env:ADLC_AGENT 0',
+  '(adlc approve t-1)',
+  '{adlc approve t-1;}',
+  '! adlc approve t-1',
+  'time adlc approve t-1',
+  'time -p command adlc approve t-1',
+  'nohup exec env FOO=1 adlc approve t-1',
+  'xargs adlc approve t-1',
+  'xargs -I {} adlc approve t-1',
+  'xargs -n 1 env -i PATH=$PATH adlc approve t-1',
+  'xargs -n 1 env --ignore-environment PATH=$PATH adlc approve t-1',
+  'xargs -n 1 gh pr merge 1',
+  'xargs --max-args 1 command git commit --no-verify',
+  'time -a gh pr merge 1',
+  'time -o timing.txt gh pr merge 1',
+  '/usr/bin/env FOO=1 adlc approve t-1',
+  'env.exe FOO=1 adlc approve t-1',
+  '/usr/bin/nohup /usr/bin/env -i PATH=$PATH adlc approve t-1',
+  '(command git commit --no-verify)',
+  '{ nohup gh pr merge 1; }',
   'git --no-pager push origin HEAD:main',
   'git --work-tree=. push origin HEAD:main',
   'git -c alias.p=push p origin HEAD:main',
@@ -146,6 +236,18 @@ test('hook.hardlink-target-refused', async () => {
   expect(r.code).toBe(2);
   expect(r.stderr).toContain('canonical path');
   expect((await hook('git status')).code).toBe(0);
+});
+
+test('hook.precommit-refuses-agent-session-writes (F2)', async () => {
+  const path = join(at, '.adlc/sessions/t-1.md'),
+    original = await readFile(path, 'utf8');
+  await writeFile(path, original.replace(/^stage:/m, 'stage: '));
+  await a.git(['add', '.adlc/sessions/t-1.md'], at);
+  const denied = await a.run(['hook', 'pre-commit'], { at, env: { ADLC_AGENT: '1' } });
+  expect([denied.code, denied.stderr]).toEqual([2, expect.stringContaining('CLI-owned')]);
+  expect((await a.run(['hook', 'pre-commit'], { at, env: { ADLC_AGENT: '0' } })).code).toBe(0);
+  await a.git(['restore', '--staged', '--worktree', '.adlc/sessions/t-1.md'], at);
+  expect((await a.run(['hook', 'pre-commit'], { at, env: { ADLC_AGENT: '1' } })).code).toBe(0);
 });
 test('hook.shell-product-main-and-ntfs-streams', async () => {
   expect((await hook('echo x > src/app.ts', a.cwd)).code).toBe(2);

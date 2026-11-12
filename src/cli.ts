@@ -29,19 +29,14 @@ const [tracker, claim, stage, proof, status, review, land, env, setup] = owners 
 const definitions: Command<Git, Config, Document>[] = (
   owners
     ? [
-        ...tracker!.commands,
-        ...claim!.commands,
+        ...[tracker!, claim!, status!, review!, land!, env!].flatMap((m) => m.commands),
         ...proof!.commands,
-        ...status!.commands,
         ...stage!.commands({
           gates: review!.gates,
           approvals: [...review!.approvals, ...land!.approvals],
           args: review!.approveArgs,
           leave: land!.leave,
         }),
-        ...review!.commands,
-        ...land!.commands,
-        ...env!.commands,
         ...hostCommands,
         ...setup!.commands(land!.doctorChecks),
       ]
@@ -59,7 +54,7 @@ const usage =
 const meaning =
   '0 ok|2 invalid input|3 gate refused: follow NEXT|4 human stop|5 conflict|7 retry later|8 human-only';
 const exits =
-  'init:0237 doctor:0237 ticket:023578 status:0237 start:023578 next:023457 advance:023457 regress:023457 proof:023457 review:0234578 handoff:0234578 take:023578 wait:23457 approve:0234578 split:02357 drop:023578 env:023578 land:0234578 update:02357 hook:02';
+  'init:0237 doctor:0237 ticket:023578 status:0237 start:023578 next:023457 advance:023457 regress:023457 proof:023457 review:0234578 handoff:0234578 take:023578 wait:23457 approve:0234578 split:02357 drop:023578 env:023578 land:0234578 update:023457 hook:02';
 function help(c: Command<Git, Config, Document>) {
   let example = `adlc ${c.name} ${c.synopsis}`;
   while (example.includes('[')) example = example.replace(/\s*\[[^[\]]*\]/g, '');
@@ -190,7 +185,7 @@ main().catch((error: unknown) => {
           : 1;
   const cmd = e.cmd ?? 'adlc status';
   const problem = e.id || code === 1 ? e : refusal('input.invalid', cmd, reason(error), code);
-  emit(code, { cmd, why: e.message }, [
+  emit(code, { cmd, why: problem.message }, [
     { id: problem.id ?? 'input.invalid', msg: problem.message, fix: problem.fix ?? cmd },
   ]);
 });

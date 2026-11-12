@@ -179,21 +179,23 @@ async function runProof(git: Git, config: Config, doc: session.Document, request
     await session.writeSession(git, doc, true);
   }
   const rerun = `adlc proof ${key} ${names.join(' ')}`;
-  const next = {
-    cmd:
-      diagnostic && !cleanAfter
-        ? `git add -A && git commit -m "Finish changes" && ${rerun}`
-        : diagnostic || failed
-          ? `${install ? `adlc env up ${key} && ` : ''}${rerun}`
-          : `adlc advance ${key}`,
-    why: diagnostic
-      ? 'Diagnostic run; use a clean, stable HEAD'
-      : install
-        ? 'New worktree: env up runs env.hooks.create (install dependencies), then rerun proof'
-        : failed
-          ? `Fix the failing checks${bare ? ' (or install dependencies via env.hooks.create)' : ''} and rerun proof`
-          : 'Evaluate build gate',
-  };
+  const next = doc.meta.wait
+    ? { cmd: `adlc approve ${key} --input -`, why: 'Escalation exhausted' }
+    : {
+        cmd:
+          diagnostic && !cleanAfter
+            ? `git add -A && git commit -m "Finish changes" && ${rerun}`
+            : diagnostic || failed
+              ? `${install ? `adlc env up ${key} && ` : ''}${rerun}`
+              : `adlc advance ${key}`,
+        why: diagnostic
+          ? 'Diagnostic run; use a clean, stable HEAD'
+          : install
+            ? 'New worktree: env up runs env.hooks.create (install dependencies), then rerun proof'
+            : failed
+              ? `Fix the failing checks${bare ? ' (or install dependencies via env.hooks.create)' : ''} and rerun proof`
+              : 'Evaluate build gate',
+      };
   return { rows, diagnostic, failed, next };
 }
 
@@ -208,11 +210,6 @@ export const commands: Command<Git, Config, session.Document>[] = [
     async run({ git, config, doc, rest }) {
       session.refuseIfWaiting(doc, 'proof');
       const result = await runProof(git, config, doc, rest);
-      if (doc.meta.wait)
-        result.next = {
-          cmd: `adlc approve ${doc.meta.key} --input -`,
-          why: 'Escalation exhausted',
-        };
       return {
         data: result,
         next: result.next,

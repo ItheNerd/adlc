@@ -1,8 +1,50 @@
-import { writeFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { parseDocument } from 'yaml';
 import { expect, test } from 'vite-plus/test';
 import { green, ready, rewrite } from './m4-ready.js';
 import { exec, pathKey } from './helpers/stubs.js';
+
+test.concurrent.each(['spaces', 'reordered YAML'])(
+  'land.reformatted-gate-headers-cannot-reanchor: %s (F2)',
+  async (format) => {
+    const s = await ready();
+    await s.github(green);
+    expect((await s.run(['doctor', '--ci'])).data.rows).toContainEqual(
+      expect.objectContaining({ state: 'ok', detail: 'CI check passed' }),
+    );
+    expect((await s.run(['land', 't-1'])).problems[0]?.id).toBe('land.merge');
+    const main = await s.origin('main');
+    await writeFile(join(s.at, 'src/app.ts'), 'export const y = "UNREVIEWED";\n');
+    await s.r.commit(s.at, 'sneak');
+    expect((await s.run(['approve', 't-1'])).problems[0]?.id).toBe('land.head-moved');
+    const path = join(s.at, '.adlc/sessions/t-1.md'),
+      original = await readFile(path, 'utf8');
+    const changed =
+      format === 'spaces'
+        ? original.replace(/^  verify:/m, '  verify: ').replace(/^review:/m, 'review: ')
+        : original.replace(/^---\n([\s\S]*?)\n---/, (_, yaml: string) => {
+            const doc = parseDocument(yaml),
+              entries = doc.contents as import('yaml').YAMLMap;
+            entries.items.reverse();
+            return `---\n${doc.toString({ indent: 4, lineWidth: 0 })}---`;
+          });
+    expect(changed).not.toBe(original);
+    await writeFile(path, changed);
+    await s.r.commit(s.at, 'forge');
+    const ci = await s.run(['doctor', '--ci']);
+    expect(ci.data.rows).toContainEqual(
+      expect.objectContaining({
+        state: 'gap',
+        detail: expect.stringContaining('Gates office-hours'),
+      }),
+    );
+    const approved = await s.run(['approve', 't-1']);
+    expect([approved.code, approved.problems[0]?.id]).toEqual([3, 'land.head-moved']);
+    expect(await s.origin('main')).toBe(main);
+    expect((await s.gh()).filter((a) => a[1] === 'merge')).toEqual([]);
+  },
+);
 
 test.concurrent('land.repointed-shas-refused', async () => {
   const s = await ready();

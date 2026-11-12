@@ -64,15 +64,16 @@ export const commands: Command<Git, Config>[] = [
     async run({ git, config, stale, arg, rest, values: v }) {
       if (arg === 'list' || arg === 'show') {
         refuse(rest.length === (arg === 'list' ? 0 : 1), 'usage.args', 'adlc status');
-        const tracker = createTracker(git, config);
-        return {
-          data:
-            arg === 'list' ? { rows: await tracker.list() } : await tracker.get(parseKey(rest[0])),
-          next:
-            arg === 'show'
-              ? { cmd: `adlc start ${parseKey(rest[0])}`, why: 'Start work on it' }
-              : { cmd: 'adlc status', why: 'Inspect session state' },
-        };
+        const tracker = createTracker(git, config),
+          key = arg === 'show' ? parseKey(rest[0]) : null,
+          data = key ? await tracker.get(key) : { rows: await tracker.list() };
+        let cmd = 'adlc status';
+        if (key && 'status' in data)
+          cmd =
+            data.status === 'dropped'
+              ? 'adlc status --ready'
+              : `adlc ${(await git.tip(`origin/adlc/${key}`)) ? 'status' : 'start'} ${key}`;
+        return { data, next: { cmd, why: 'Inspect or start work on it' } };
       }
       const one = rest.length === 1 || (arg === 'new' && !rest.length && v.title),
         choose = arg === 'new' || arg === 'edit';

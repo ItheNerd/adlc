@@ -11,7 +11,6 @@ import { type Config, template } from './config.js';
 import { unchanged } from './proof.js';
 import * as session from './session.js';
 
-const open = (doc: session.Document) => session.blocking(doc.meta);
 const reviewCmd = (key: string, stage = 'code') =>
   `adlc review ${key} --stage ${stage === 'plan' ? stage : 'code'} --input -`;
 const id = z.string().regex(/^R\d+$/);
@@ -58,7 +57,7 @@ export const gates: Record<string, session.Gate> = {
     const s = doc.meta,
       cmd = reviewCmd(s.key),
       row = s.review;
-    refuse(!open(doc), 'review.repair', `adlc next ${s.key} --card`);
+    refuse(!session.blocking(s), 'review.repair', `adlc next ${s.key} --card`);
     refuse(row?.stage === 'code' && (await current(git, config, doc)), 'review.stale', cmd);
     const attested = row.attested === 'hook' && row.agent === 'adlc-reviewer';
     const independent = config.roles.reviewer.attest === 'self' || attested;
@@ -72,7 +71,8 @@ export const gates: Record<string, session.Gate> = {
   async plan({ git, config, doc }) {
     if (!['m', 'l'].includes(C.brief(C.section(doc.body, 'Brief')).size)) return;
     const row = doc.meta.review;
-    const fresh = row?.stage === 'plan' && (await current(git, config, doc)) && !open(doc);
+    const fresh =
+      row?.stage === 'plan' && (await current(git, config, doc)) && !session.blocking(doc.meta);
     refuse(fresh, 'plan.review', reviewCmd(doc.meta.key, 'plan'));
   },
 };
@@ -175,7 +175,7 @@ export const commands: Command<Git, Config, session.Document>[] = [
       };
       if (stage === 'code') delete s.gates.verify;
       if (stage === 'code' && s.stage === 'land') s.stage = 'verify';
-      if (stage === 'plan' && open(doc) && ++s.rounds.plan > s.rounds.cap)
+      if (stage === 'plan' && session.blocking(s) && ++s.rounds.plan > s.rounds.cap)
         session.stop(doc, 'stuck', ['Cold-read cap exceeded; provide guidance']);
       await session.writeSession(git, doc, true, evidence);
       return {
@@ -212,6 +212,4 @@ export const approvals: session.ApprovalRule[] = [
     },
   },
 ];
-export const approveArgs: import('node:util').ParseArgsConfig['options'] = {
-  waive: { type: 'string' },
-};
+export const approveArgs = C.flagOptions('string', 'waive');

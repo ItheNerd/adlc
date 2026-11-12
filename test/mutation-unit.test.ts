@@ -577,7 +577,7 @@ const verified =
   '## Problem\nP\n## Outcome\nO\n## Out of scope\nN\n## Verification\n- `src/app.ts` works';
 test.each([
   ['an unsized ticket', { size: null }, {}, '3 start.unsized'],
-  ['a dropped ticket', { status: 'dropped' }, {}, '3 start.unsized'],
+  ['a dropped ticket', { status: 'dropped' }, {}, '3 start.closed'],
   ['a ticket without Verification', { body: '## Problem\nx' }, {}, '3 start.no-verification'],
   ['a needs-review ticket', { labels: ['needs-review'] }, {}, '3 start.needs-review'],
   ['a ticket blocked by open work', { blocked_by: ['t-2'] }, {}, '3 start.blocked'],

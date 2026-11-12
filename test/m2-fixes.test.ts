@@ -72,7 +72,8 @@ test.concurrent('take.parked-clone-recovers-without-steal', async () => {
   await b!.run(['handoff', 't-1', '-m', 'release']);
   const lost = await a!.run(['advance', 't-1'], { at });
   expect(lost.json.problems[0].id).toBe('claim.lost');
-  expect(lost.json.next.cmd).toBe('adlc take t-1');
+  expect(lost.json.next.cmd).toBe('adlc status t-1');
+  expect((await a!.run(['status', 't-1'])).code).toBe(0);
   const recovered = await a!.run(['take', 't-1']);
   expect(recovered.code, recovered.stdout).toBe(0);
   expect(await a!.git(['rev-parse', 'refs/adlc-stale/t-1/1'])).toBe(saved);

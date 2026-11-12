@@ -36,7 +36,7 @@ test.concurrent('doctor.guide-skill-missing-warns (F1): a guide whose skill is m
   const r = await a.run(['doctor'], { at: cwd, env });
   expect(r.code, r.stdout).toBe(0);
   expect(await skillRows(a, cwd, env)).toEqual([
-    'warning: skill impeccable is not installed: guides ui-direction, ui-build, ui-critique stay unloaded until it is at .claude/skills/impeccable/SKILL.md or .agents/skills/impeccable/SKILL.md (repo or home) | npx skills add impeccable',
+    'warning: skill impeccable is not installed: guides ui-direction, ui-build, ui-critique stay unloaded until it is at .claude/skills/impeccable/SKILL.md or .agents/skills/impeccable/SKILL.md (repo or home) | Install impeccable at .claude/skills/impeccable/SKILL.md or .agents/skills/impeccable/SKILL.md (repo or home)',
   ]);
 });
 

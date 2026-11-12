@@ -43,13 +43,8 @@ export function next(doc: Document) {
 export const landing = (doc: Document) =>
   doc.meta.stage === 'land' && doc.meta.ticket.kind === 'change';
 function requireRunning(doc: Document, why: string) {
-  if (doc.meta.state !== 'running')
-    throw refusal(
-      C.terminal(doc.meta) ? 'session.terminal' : 'human.wait',
-      next(doc).cmd,
-      why,
-      doc.meta.wait ? 4 : 3,
-    );
+  refuse(!C.terminal(doc.meta), 'session.terminal', next(doc).cmd, why);
+  refuse(doc.meta.state === 'running', 'human.wait', next(doc).cmd, why);
 }
 const changed = (doc: Document, ticket: Ticket) =>
   doc.meta.ticket.rev !== revision(ticket) ||

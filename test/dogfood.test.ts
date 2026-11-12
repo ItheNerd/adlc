@@ -169,8 +169,8 @@ test.concurrent('dogfood.minors (F12-F15): landed next, ticket show, agent appro
   const agent = await r.run(['approve', 't-1'], at, { ADLC_AGENT: '1' }, false);
   expect(agent.stdout.split('\n')[0]).toBe('approve.human');
   expect(agent.stdout).toContain('# approve is human-only\n');
-  // F14: show leads to start.
-  expect((await r.run(['ticket', 'show', 't-1'])).next.cmd).toBe('adlc start t-1');
+  // F14 / final F4: an existing session is inspected rather than started again.
+  expect((await r.run(['ticket', 'show', 't-1'])).next.cmd).toBe('adlc status t-1');
   // F13: after the human merge, next reads done instead of sending the agent back to land.
   await r.git(['push', 'origin', 'HEAD:main'], at);
   await r.git(['fetch', 'origin']);

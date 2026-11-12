@@ -160,13 +160,8 @@ export const configSchema = configObject.catchall(z.unknown()).superRefine((c, c
     ...Object.values(c.verify.checks).flatMap((check) => check.run),
   ];
   if (unknownTemplate(templated, templates)) bad('Unknown template');
-  if (
-    unknownTemplate(
-      c.verify.on_edit.flatMap((r) => r.run),
-      [...templates, 'file'],
-    )
-  )
-    bad('Unknown on_edit template');
+  const edits = c.verify.on_edit.flatMap((r) => r.run);
+  if (unknownTemplate(edits, [...templates, 'file'])) bad('Unknown on_edit template');
 });
 export type Config = z.infer<typeof configSchema>;
 export function template(value: string, key: string, root: string, base = '') {
@@ -175,9 +170,8 @@ export function template(value: string, key: string, root: string, base = '') {
     (_, name: string) => ({ key, repo: basename(root), base })[name]!,
   );
 }
-export function command(argv: string[], key: string, root: string, base = '') {
-  return argv.map((a) => template(a, key, root, base)) as [string, ...string[]];
-}
+export const command = (argv: string[], key: string, root: string, base = '') =>
+  argv.map((a) => template(a, key, root, base)) as [string, ...string[]];
 export async function loadConfig(git: Git, version: string, packageName: string, refresh = true) {
   const stale = refresh && !(await git.fetch());
   await snapshot(git, 'adlc/tickets');

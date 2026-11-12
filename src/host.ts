@@ -27,6 +27,7 @@ const read = (path: string) => readFileSync(path, 'utf8').trim();
 const shellTools = ['Bash', 'PowerShell'],
   editTools = ['Edit', 'Write', 'MultiEdit', 'NotebookEdit'];
 const passed = { data: null, output: '', next: { cmd: 'adlc next', why: 'Guard passed' } };
+const reviewing = (text: string) => /\badlc\s+review\b/i.test(text);
 function guard(ok: unknown, id: ProblemId, cmd = 'adlc next'): asserts ok {
   refuse(ok, id, cmd);
 }
@@ -124,16 +125,21 @@ async function feedback(git: Git, config: Config, files: string[]) {
 const denies = policy.denies.map(
   ([p, a, why]) => [new RegExp(p!, 'i'), new RegExp(a!, 'i'), why!] as const,
 );
-/** Why a segment is denied: each program it runs, as written or by basename, past wrappers. */
-function denied(words: string[]) {
+const wrapperValues = new RegExp(policy.wrapperValues, 'i');
+function denied(words: string[], text: string) {
+  for (const [p, a, why] of denies) if (p.source === '.*' && a.test(text)) return why;
   for (let i = 0; i < words.length; i++) {
-    const word = words[i]!,
-      args = words.slice(i + 1).join(' ');
+    const word = words[i]!.replace(/^[({!]+/, ''),
+      args = words
+        .slice(i + 1)
+        .join(' ')
+        .replace(/[)}]+$/, '');
+    if (!word) continue;
     for (const program of [word, word.replace(/^.*\//, '').replace(/\.(?:exe|cmd|bat|ps1)$/i, '')])
       for (const [p, a, why] of denies)
         if (p.test(program) && (a.test(args.replaceAll('/', '')) || a.test(args))) return why;
     if (!new RegExp(policy.wrappers, 'i').test(word)) return;
-    while (words[i + 1]?.startsWith('-')) if (/^-[uCa]$|^--(?:unset|chdir)$/.test(words[++i]!)) i++;
+    while (words[i + 1]?.startsWith('-')) if (wrapperValues.test(`${word}:${words[++i]}`)) i++;
   }
 }
 function normalize(text: string) {
@@ -192,10 +198,7 @@ export const commands: Command<Git, Config>[] = [
             line = input.command.replace(tool === 'Bash' ? /\\\n/g : /`\r?\n/g, ' ');
             text = normalize(line.replace(/["'`]/g, ''));
             const unescaped = normalize(line.replaceAll('\\', ''));
-            guard(
-              !/\badlc\s+review\b/i.test(unescaped) || /\badlc\s+review\b/i.test(text),
-              'hook.review-command',
-            );
+            guard(!reviewing(unescaped) || reviewing(text), 'hook.review-command');
           } else path = await paths(input, cwd);
         }
         const git = await hookGit(cwd),
@@ -226,10 +229,11 @@ export const commands: Command<Git, Config>[] = [
           const files = (await git.exec(['diff', '--no-renames', '--cached', '--name-only', '-z']))
             .split('\0')
             .filter(Boolean);
-          guard(
-            !isAgent() || !files.some((p) => inScope(fold(p), config.protect.paths.map(fold))),
-            'hook.protected',
-          );
+          if (isAgent())
+            for (const path of files.map(fold)) {
+              guard(!inScope(path, [owned.sessions]), 'hook.managed');
+              guard(!inScope(path, config.protect.paths.map(fold)), 'hook.protected');
+            }
           await feedback(git, config, files);
         } else if (event === 'ci') {
           for (const [name, c] of Object.entries(config.verify.checks).filter(([, c]) => !c.env)) {
@@ -250,10 +254,12 @@ export const commands: Command<Git, Config>[] = [
             const words = (segment.match(/(?:[^\s"']+|"[^"]*"|'[^']*')+/g) ?? []).map((s) =>
               s.replace(/["'`]/g, '').replace(/\s/g, '\u0001'),
             );
-            const why = denied(words);
+            const why = denied(words, line.replace(/[\\"'`]/g, ''));
             refuse(!why, 'hook.deny', 'adlc next', why);
-            const writes = [...segment.matchAll(new RegExp(policy.writes, 'gi'))].map((m) =>
-              (m[1] ?? m[2]!).replace(/["']/g, ''),
+            const writes = [...segment.matchAll(new RegExp(policy.writes, 'gi'))].flatMap((m) =>
+              (m[3]?.match(/"[^"]*"|'[^']*'|\S+/g) ?? [m[1] ?? m[2]!]).map((s) =>
+                s.replace(/["']/g, ''),
+              ),
             );
             for (const target of writes) {
               const name = fold(relative(git.root, resolve(cwd, target)).replaceAll('\\', '/'));
@@ -271,7 +277,7 @@ export const commands: Command<Git, Config>[] = [
                 (head(git) !== git.branch || /adlc\/t-[1-9]\d*/.test(push[1]!)),
               'hook.default',
             );
-          if (/\badlc\s+review\b/i.test(text)) {
+          if (reviewing(text)) {
             guard(payload.agent_type === 'adlc-reviewer', 'hook.attestation');
             const match =
               /^(?:(?:cat [\w./-]+|printf '%s\\n' '[^'`$<>;&|\r\n]*'|echo '[^'`$<>;&|\r\n]*') \| )?adlc review (t-[1-9]\d*) --stage (plan|code) --input (-|[\w./-]+)$/.exec(
@@ -302,8 +308,11 @@ export const commands: Command<Git, Config>[] = [
       } catch (error) {
         if (event === 'pre-commit' && error instanceof Refusal && error.id === 'git.default')
           return unavailable();
+        const repair =
+          event === 'pre-commit' &&
+          (error instanceof z.ZodError || (error as Error).name === 'YAMLParseError');
         process.stderr.write(
-          `${(error as Error).message}\nNEXT: ${error instanceof Refusal ? error.cmd : 'adlc doctor --fix'}\n`,
+          `${repair ? 'repair adlc.yaml, then push' : (error as Error).message}\nNEXT: ${repair ? 'git commit --no-verify' : error instanceof Refusal ? error.cmd : 'adlc doctor --fix'}\n`,
         );
         return { ...passed, code: 2 };
       } finally {

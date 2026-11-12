@@ -276,7 +276,7 @@ test.concurrent('doctor.guide-resolves', async () => {
   };
   // A skill only guides use is optional (F1): missing everywhere warns with where to install it.
   expect(await rows('skill acme-ui')).toEqual([
-    'warning: skill acme-ui is not installed: guides ui-build stay unloaded until it is at .claude/skills/acme-ui/SKILL.md or .agents/skills/acme-ui/SKILL.md (repo or home) | npx skills add acme-ui',
+    'warning: skill acme-ui is not installed: guides ui-build stay unloaded until it is at .claude/skills/acme-ui/SKILL.md or .agents/skills/acme-ui/SKILL.md (repo or home) | Install acme-ui at .claude/skills/acme-ui/SKILL.md or .agents/skills/acme-ui/SKILL.md (repo or home)',
   ]);
   // A guide file must be on the default branch; the row names the guide (F10).
   expect((await rows(path))[0]).toMatch(
@@ -286,7 +286,7 @@ test.concurrent('doctor.guide-resolves', async () => {
   // Missing for one detected host is a warning.
   await put(a.cwd, { '.claude/skills/acme-ui/SKILL.md': 'skill\n', [path]: 'Log in.\n' });
   expect(await rows('skill acme-ui')).toEqual([
-    'warning: skill acme-ui is missing for .agents | npx skills add acme-ui',
+    'warning: skill acme-ui is missing for .agents | Install acme-ui at .claude/skills/acme-ui/SKILL.md or .agents/skills/acme-ui/SKILL.md (repo or home)',
   ]);
   // The file exists only in the worktree until it is published.
   expect((await rows(path))[0]).toMatch(/^gap: /);
@@ -295,7 +295,7 @@ test.concurrent('doctor.guide-resolves', async () => {
   await a.git(['commit', '-m', 'guide file']);
   await a.git(['push', 'origin', 'HEAD']);
   expect(await rows('skill acme-ui')).toEqual([
-    'ok: skill acme-ui resolves | npx skills add acme-ui',
+    'ok: skill acme-ui resolves | Install acme-ui at .claude/skills/acme-ui/SKILL.md or .agents/skills/acme-ui/SKILL.md (repo or home)',
   ]);
   expect(await rows('guide ui-verify')).toEqual([
     expect.stringMatching(

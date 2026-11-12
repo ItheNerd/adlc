@@ -365,7 +365,8 @@ export function commands(
               (/^disable-model-invocation:\s*true/m.test(model) && doctorRows.skill[4]) ||
               (lock && lock.includes(`"${name}"`) !== local && 'differs from skills-lock.json');
             const state = hit || optional ? (why ? 'warning' : true) : false;
-            return [state, `skill ${name} ${why || 'resolves'}`, `npx skills add ${name}`];
+            const fix = `Install ${name} at ${where} (repo or home)`;
+            return [state, `skill ${name} ${why || 'resolves'}`, fix];
           });
         },
         guide: async () =>

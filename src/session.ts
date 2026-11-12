@@ -201,7 +201,7 @@ export async function park(git: Git, doc: Document, lost = true) {
   const key = doc.meta.key;
   await git.exec(['update-ref', `refs/adlc-stale/${key}/${doc.meta.claim.epoch}`, doc.tip!]);
   const why = 'Claim lost; local commits saved in refs/adlc-stale';
-  if (lost) throw refusal('claim.lost', `adlc take ${key}`, why);
+  if (lost) throw refusal('claim.lost', `adlc status ${key}`, why);
 }
 export async function pushFirst(
   git: Git,

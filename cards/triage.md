@@ -5,7 +5,7 @@ Invoke triage slot; dispatch explorer at the configured model/effort rung.
 Choose xs/s/m/l for the smallest useful outcome.
 Set priority P0–P3, files globs, blockers and non-empty Verification criteria.
 Fill all four body sections: an empty one keeps the ticket unready.
-Label migrations, dependency upgrades and large refactors (`concurrency.solo_labels`, or `solo`):
+Label migrations, dependency upgrades and large refactors (`admission.solo_labels`, or `solo`):
 they run alone. A human clears needs-review.
 Output ticket edits only:
 
