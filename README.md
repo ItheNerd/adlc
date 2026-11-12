@@ -22,7 +22,8 @@ Contents: [Quickstart](#quickstart) · [Adoption order](#adoption-order) ·
 
 ## Quickstart
 
-Needs Node 24.11+ or 26, Git 2.40+, and `bash` on PATH (Git Bash on Windows; the hooks run in it).
+Needs Node 24.11+ or 26, Git 2.40+ with an identity (`git config user.name` and `user.email`), and
+`bash` on PATH (Git Bash on Windows; the hooks run in it).
 Landing a change also needs a GitHub origin and the GitHub CLI `gh`, signed in. The default roles
 name Claude models (`haiku`, `sonnet`, `opus` in `adlc.yaml`); change them to what you can use.
 Each CLI step takes about 2–4 s. Commands below are for a POSIX shell: on Windows run them in Git
@@ -37,6 +38,8 @@ adlc --version
 
 Before the first npm release, install from a checkout of this repository instead:
 `npm ci --ignore-scripts && npm run pack && npm i -g ./dist/adlc-loop-0.0.0.tgz`.
+The generated Claude hooks call `adlc` from PATH, and `adlc doctor` checks that it resolves; the git
+pre-commit fallback runs the node and CLI that installed it.
 
 ### 2. Set up a repository
 
@@ -67,6 +70,11 @@ wrote (`wrote:`, `guides:`, `pre-commit:`). The second line is the NEXT it print
 branch, so it must be published. Then `init` runs `adlc doctor`, the readiness audit. Each row
 has an area, a state (`ok`, `warning`, `gap`, `unknown`), an effort estimate (`minutes`, `hours`, `days`) and its fix; the table at the end gives
 each area's worst state and whether `adlc doctor --fix` repairs it (`auto`) or you do (`manual`).
+
+A new worktree has no dependencies. Name your install command as the create hook, for example
+`env: { hooks: { create: [npm, ci] } }`; `adlc env up <key>` runs it, and doctor warns when a lockfile
+exists but the hook is empty. `init` also adds `.adlc/` (CLI-written session files) to `.prettierignore`;
+if your formatter has its own ignore file, list `.adlc/` there.
 
 For a non-hosted markdown repository with no change at land, doctor reports that hosted checks are skipped. Once GitHub is available or a change is landing, protection and witness checks must pass. That is [adoption step 3](#adoption-order); the local loop works before it.
 
@@ -177,7 +185,9 @@ cd "$(git rev-parse --path-format=absolute --git-common-dir)/.."
 adlc env down t-1 --rm                 # remove the worktree after landing
 ```
 
-`land` refuses unless the default branch requires status checks. Without GitHub (a local or
+To pick up a repaired default branch before land, `adlc update t-1` merges it into the session
+branch and moves the session's base, so the build gate counts only the session's own paths; rerun
+`adlc proof t-1` afterwards. `land` refuses unless the default branch requires status checks. Without GitHub (a local or
 other-host origin) `land` exits 3 with `gh.not-hosted` and `NEXT: git push origin HEAD:main`: a
 human may push the verified branch to the default branch, which marks the ticket done; repairs
 (`adlc regress`) keep working. With a GitHub origin but `gh` signed out, `land` exits 7 (`gh.failed`):

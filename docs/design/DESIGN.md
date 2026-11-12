@@ -21,6 +21,7 @@ configured proof check and in CI, so a plain `git commit` cannot bypass it.
 | **State** | Liveness: `running`, `awaiting-human`, `blocked`, `done`, `dropped` | Frontmatter `state` |
 | **Gate** | A stage's exit: deterministic predicates (D), an independent-review judgement (J), a human approval (H) | Code `src/stages.ts`; results in `gates.<stage>` |
 | **Product paths** | Changed paths outside `.adlc/**` and `openspec/**`. Used by scope, size, empty-diff and evidence rules; proof freshness separately validates OpenSpec edits (§9) | Computed from `git diff` |
+| **Update** | `adlc update <key>`: merge `origin/<base.branch>` into the session branch in its worktree and set `base.sha` to that tip, so scope and size count only the session's own paths; proof stamps include the base, so proofs rerun. A `build.scope` refusal lists the paths and names `update` when they came from the base (ADR 0027) | Frontmatter `base.sha` |
 | **Proof** | One run of a *named configured* check on a clean tree whose HEAD did not move during the run (R13) | Frontmatter `proof.<check>`; attempts in git history |
 | **Finding** | A review result with stable ID `R<n>`, severity `blocker`/`major`/`minor` (R14) | Frontmatter `findings` |
 | **Checkpoint** | A plain `git commit` + non-force `git push` of `adlc/<key>`. No CLI command: gates re-check everything | Git |
@@ -261,7 +262,7 @@ whose `repair` and `plan` counters only ever increase (no command resets them):
 
 | Loop / correction | Rule |
 |---|---|
-| Task loop (build) | Next unchecked task → test → code → tick → `git commit` per task group → `adlc proof <key>`. Dirty-tree runs are diagnostic: fine for red/green, never a gate row, never a red. A check red twice in a row bumps `rounds.rung` (next `escalate` entry); red twice at the top rung → `awaiting-human(stuck)` |
+| Task loop (build) | Next unchecked task → test → code → tick → `git commit` per task group → `adlc proof <key>`. Dirty-tree runs are diagnostic: fine for red/green, never a gate row, never a red. A check red twice in a row bumps `rounds.rung` (next `escalate` entry); red twice at the top rung → `awaiting-human(stuck)`. A red in a worktree whose `env.hooks.create` has not run (no `.adlc.env`) is not counted; its NEXT is `adlc env up <key> && adlc proof …` (ADR 0027) |
 | Repair loop (verify→build) | `advance` at verify with an open blocker/major sets `stage: build`, `rounds.repair += 1`, clears the verify gate, publishes. `repair > cap` → stuck (R14) |
 | Cold-read loop (plan) | Each failed cold read adds 1 to `rounds.plan`; `plan > cap` → stuck |
 | `regress --kind narrow` | Implementation wrong, intent intact: target `build`; verify/land gates cleared; `rounds.repair += 1` |
@@ -292,7 +293,7 @@ question order:
 | approve-brief | Records `brief_hash`, advances to gather | Appends `H<n>`; agent revises the Brief |
 | scope-change | Accepts new Brief + rev; material regress to grill | Restores the Brief from the approval commit |
 | reserved / irreversible / credentials / external | `-m` required; appended as `H<n>`; running | Same, as a refusal |
-| stuck | `-m` guidance; `rounds.cap += 1`; running | Human then runs `split` or `drop` |
+| stuck | Guidance (`approve --input -`, as every stop's NEXT prints, or `-m`); `rounds.cap += 1`; running | Human then runs `split` or `drop` |
 | policy | Advances past the plan/verify gate | `H<n>`; back to the same stage |
 | merge | Merges on the live PR head (§9); writes nothing | Closes the PR, appends `H<n>`, regress narrow to build |
 | any stop, `--waive R<n> -m "<why>"` | Accepted risk: finding `status: waived` with the `H<n>` cite; listed in the PR body (R47) | — |
@@ -345,16 +346,17 @@ against `requires` in the base `adlc.yaml` (mismatch: exit 7, `NEXT: npm i -g ad
 | `status` | `adlc status [key] [--ready] [--human] [--metrics] [--sync]` | --ready, --human, --metrics, --sync, --json, -C <path> | List tickets and session state | 0,1,2,3,7 |
 | `take` | `adlc take key [--steal]` | --steal, --json, -C <path> | Take a released claim or resume | 0,1,2,3,5,7,8 |
 | `ticket` | `adlc ticket list \| show key \| new "title" \| edit key [--title --kind --size --priority --blocked-by --label --files --source --add-source --body]` | --title <value>, --kind <value>, --size <value>, --priority <value>, --source <value>, --body <value>, --blocked-by <value>, --label <value>, --files <value>, --add-source <value>, --json, -C <path> | Read, create or edit tickets | 0,1,2,3,5,7,8 |
+| `update` | `adlc update key` | --json, -C <path> | Merge the base branch into the session and re-baseline its scope | 0,1,2,3,5,7 |
 | `wait` | `adlc wait key --reason reserved\|irreversible\|credentials\|external -q "question"` | --reason <value>, -q <value>, --json, -C <path> | Stop for human answers | 1,2,3,4,5,7 |
 <!-- END GENERATED COMMANDS -->
 
 Human-only flags: `start --allow-overlap`, `take --steal`, `env --force`.
 Ticket policy: removing a blocker or `needs-review` is human-only.
 
-Nineteen commands; this table and `--help` are generated from the command definitions, and `adlc <command> --help` prints the command's synopsis, flags, exit classes and an example generated from its command-table row (ADR 0023). Human-only commands and fields refuse with exit 8 when
+Twenty commands (`update` added by ADR 0027); this table and `--help` are generated from the command definitions, and `adlc <command> --help` prints the command's synopsis, flags, exit classes and an example generated from its command-table row (ADR 0023). Human-only commands and fields refuse with exit 8 when
 `ADLC_AGENT=1`, which `init` sets in the top-level `env` of `.claude/settings.json` so it reaches every agent shell; the
 deny hook also blocks them (R15). This is a fence, not identity (§15). Folded on purpose: `brief` → `next --card`,
-`verify` → `proof`, `resolve` → reviewer resubmission, `answer` → `approve -m`, `inbox`/`triage`/`env ls` → `status`, `sync` → `status --sync` (refresh) or `take` (publish pending holder commits), `resume` → `take`, `checkpoint` → plain git, `intake`/`orchestrate` → `next
+`verify` → `proof`, `resolve` → reviewer resubmission, `answer` → `approve -m`, `inbox`/`triage`/`env ls` → `status`, `sync` → `status --sync` (refresh), `take` (publish pending holder commits) or `update` (merge the default branch into the session, ADR 0027), `resume` → `take`, `checkpoint` → plain git, `intake`/`orchestrate` → `next
 --card --role`, `land --watch` → `gh pr checks --watch` (R43).
 
 Reads use the last local `origin/*` snapshot. `status --sync` fetches explicitly; all ordinary state-changing commands fetch before judging or writing. `doctor` probes connectivity/remote versions without fetching unless `--fix` is requested; `doctor --ci` stays offline. Hook guards deliberately use cached authoritative Git objects. Object-valued status/next/ticket data includes `sync_age_ms` (null when unknown); their human output adds one age line after 60 seconds or when unknown. Cached `next` can diagnose scope drift without writing a stop; `approve` rechecks drift within its fenced write before applying the human decision. A read refusal points to `advance` (or a material regress at land); this writer records the stop before approval. Approval rechecks drift and cannot depend on a previous read having written anything.
@@ -675,24 +677,25 @@ and ends `ok`, `warning`, `gap` or `unknown` (could not check, e.g. offline; nev
 
 | # | Area | Check | Severity |
 |---|---|---|---|
-| 1 | codebase | Node ≥24; Git ≥2.40; repository/default discovery; `ls-remote origin HEAD` reachability (no fetch) | error/unknown |
+| 1 | codebase | Node ≥24; Git ≥2.40; a git author identity; repository/default discovery; `ls-remote --symref origin HEAD` reachability (no fetch), and a local `origin/HEAD` naming another branch warns (ADR 0027) | error/unknown/warn |
 | 2 | codebase | `adlc.yaml` valid; present on `origin/<default>` and equal to the working copy (else warn: gates use the base copy) | error/warn |
 | 3 | codebase | Installed adlc equals `requires` | error |
-| 4 | parallel | `adlc.id` set; `adlc.machine` set if `machines` used | fix |
+| 4 | parallel | `adlc.id` set; `adlc.machine` set if `machines` used; `init` creates `adlc.id` only after that name, so the claim holder and proof name one machine (ADR 0027) | fix |
 | 5 | tickets | Tracker: `adlc/tickets` exists on remote / `gh auth status` + repo access | error |
 | 6 | codebase | Every named slot resolves per detected agent host; a skill only guides use that is missing warns with its install path (guides are optional, ADR 0023); `disable-model-invocation` warns; installer-lock drift warns | error/warn |
-| 7 | codebase | `plan.validate`, `land.archive`, `concurrency.gate`, every check, hook and `on_edit` argv[0] resolve on PATH; OpenSpec in its pinned range (`>=1.17 <2`) when used | error |
+| 7 | codebase | `adlc` itself (the generated host hooks call it), `plan.validate`, `land.archive`, `concurrency.gate`, every check, hook and `on_edit` argv[0] resolve on PATH; OpenSpec in its pinned range (`>=1.17 <2`) when used | error |
 | 8 | tests | ≥1 check, `fallback` set, profiles reference real checks; no `secrets`-like check, no `on_edit`, or no `concurrency.gate` → warn | error/warn |
 | 9 | parallel | Role models within allowlists; reviewer and builder rung-0 models differ | error |
-| 10 | hooks | Git pre-commit fallback installed; skipped (existing hook, `core.hooksPath`) is a warning whose fix chains `adlc hook pre-commit` | warn |
-| 11 | hooks | Generated files equal a fresh in-memory generation | fix |
-| 12 | hooks | Claude hooks (SessionStart, PreToolUse, PostToolUse) registered with `\|\| exit 2`; top-level `ADLC_AGENT=1`; `.gitignore` lines | fix |
+| 10 | hooks | Git pre-commit fallback installed (it runs the node and CLI paths that installed it, ADR 0027); skipped (existing hook, `core.hooksPath`) is a warning whose fix chains `adlc hook pre-commit` | warn |
+| 11 | hooks | Generated files equal a fresh in-memory generation, ignoring whitespace a formatter moves (ADR 0027) | fix |
+| 12 | hooks | Claude hooks (SessionStart, PreToolUse, PostToolUse) registered with `\|\| exit 2`; top-level `ADLC_AGENT=1`; `.gitignore` lines; `.prettierignore` lists `.adlc/` | fix |
 | 13 | parallel | `env.root` outside repo; temporary-directory creation/removal proves nearest existing ancestor writable; Windows: `core.longpaths=true` or resolved sample root ≤60 characters | error/warn |
 | 14 | parallel | Each machine with `ssh`: `ssh -oBatchMode=yes -oConnectTimeout=5 -- <alias> "adlc --version"` equals `requires` (10-second deadline; unreachable/indeterminate is unknown); every `agent` argv has a permission-mode flag | error/warn |
 | 15 | codebase (CI) | `gh` present; default branch requires status checks (any merge mode); agent merge → also the witness job among them, and strict or merge queue; auto-delete of merged branches off | error/warn |
 | 16 | parallel | No local `adlc/*` ahead of remote (prints `adlc take <key>` to publish) | warn |
 | 17 | codebase (CI) | On `origin/<default>`: a workflow triggered on `pull_request_target`, under `protect.paths`, runs `adlc doctor --ci`; the jobs named in `land.ci` run on pull requests | error |
 | 18 | parallel | Risk tags describe sequenced shared contracts; no tags warns that file overlap alone is declared | warn |
+| 19 | parallel | A known lockfile at the root with an empty `env.hooks.create` warns: new worktrees have no dependencies (ADR 0027) | warn |
 | `--ci` | — | Runs 2, 3, 8, 11 without network, then the session checks in §9; never 15 or 17 (the runner has no `gh` token) | — |
 
 Init refuses a tracker kind different from the published base configuration before generating files (ADR 0018); a human must use a fresh repository to avoid reusing the session key namespace. Fresh origins with no commits use the local symbolic branch while drafting. With a pushed initial commit, init creates the tickets branch while drafting, then prints the actual configure commit/push/init sequence; follow the printed NEXT commands until doctor is green. The static config template protects `.env` and `.env.local`; broader secret patterns remain a human config choice under the literal-segment rule. Absent `.github/workflows/adlc.yml` and `adlc-checks.yml` are drafted from the shipped templates; an existing file is preserved. Doctor checks bash availability and refuses unsafe or malformed local settings overrides; manual dependency/model choices are printed as manual instructions.
@@ -728,14 +731,14 @@ adlc/
 | `tracker/github.ts` | M4. GitHub adapter: labels and body lines, zod `gh` parsing | 230 |
 | `stages.ts` | Gates office-hours → build and skill stamps; commands `advance`, `regress`, `wait`, `approve`, `drop`, `split`; approval rules; `next`; card text | 540 |
 | `env.ts` | M5. Command `env`: ports, `.adlc.env`, env hooks, disposable-file removal; ssh handoff; agent spawn | 320 |
-| `land.ts` | M4. Archive and evidence removal, base merge, verify re-entry, protection read, PR, one CI read, merge, measure follow-up | 330 |
+| `land.ts` | M4. Archive and evidence removal, base merge, verify re-entry, protection read, PR, one CI read, merge, measure follow-up; command `update` (base merge before land, ADR 0027) | 350 |
 | `status.ts` | Commands `status` and `next`: ready queue, ranking, preflight problems, `--human`, ticket-level and stage cards; metrics and raw session facts | 380 |
 | `host.ts` | M3. Hook handlers (deny list, `protect`, main checkout, post-edit, pre-commit), attestation rewrite, generated files | 320 |
-| `setup.ts` | M3/M6. init (+ pre-commit install), 18 doctor table rows with areas, `unknown` and audit table, `--ci` | 520 |
+| `setup.ts` | M3/M6. init (+ pre-commit install), 19 doctor table rows with areas, `unknown` and audit table, `--ci` | 540 |
 | `cli.ts` | Static composition of the owners' `commands`; argument parsing, bootstrap dispatch, human-only policy, pre-sync guards, envelope, exit codes, help | 200 |
-| **Total** | Hard cap **5,200** (R58); measured **5200** at ADR 0026. Per-module caps are measured size rounded up to ten | **5,200** |
+| **Total** | Hard cap **5,300** for the dogfood-fix pass (R60; R58's 5,200 returns after its simplification pass); measured **5258** at ADR 0027. Per-module caps are measured size rounded up to ten | **5,300** |
 
-Shipped agent prose remains under the 900-line hard cap; ADR 0024 records final measurements. The refusal catalogue has its own 300-line cap. Both caps are tests (`budget.test.ts` counts non-blank lines), and so is every module: a built module's cap is its
+Shipped agent prose remains under the 900-line hard cap; ADR 0024 records final measurements. The refusal catalogue has its own 303-line cap (ADR 0027). Both caps are tests (`budget.test.ts` counts non-blank lines), and so is every module: a built module's cap is its
 measured size rounded up to ten (the override table in `budget.test.ts`, ADR 0007); an unbuilt module's cap is its
 number above. The total binds independently of the module caps. Raising any of them takes an ADR.
 R58 fixes the hard total. ADRs 0009–0021 retain historical measurements; ADR 0022 records this integration. The problem catalogue is separately counted and capped at its measured size rounded up to ten, so moving a refusal into data does not make its size disappear.
@@ -809,7 +812,7 @@ Each milestone is releasable to npm and usable alone. Tests run the packed CLI a
 | 7 | Triage, in-session progress, subloops | §4 intake, triage and orchestrate cards, preflight, admission; `status` columns; §4 task, repair, cold-read loops, regress, split |
 | 8 | Context-appropriate testing | §9 path-rule profiles ∪ plan checks, fallback, AC coverage, machine labels |
 | 9 | Best of both references, no stack opinions | `next` + refusals + bounded rounds (Forge); merge gate + exit codes + "no checks = no pass" (super-board); review axes, impact rule, test-placement ladder, success measures, evidence-cited dismissal; no starters |
-| 10 | Lean | 19 commands, ≤5,200 runtime source lines (R58) plus a separately capped refusal catalogue, ≤900 shipped prose lines, tested (§11) |
+| 10 | Lean | 20 commands, ≤5,300 runtime source lines for the dogfood-fix pass (R60; back to R58's 5,200 after its simplification pass) plus a separately capped refusal catalogue, ≤900 shipped prose lines, tested (§11) |
 | 11 | Markdown first; no JSON state; no TOON | §2 (R4) |
 | 12 | Structured tool calling | §5 envelope, exit table, `--json`, every refusal's `next.cmd`, help from one table |
 | 13 | Swappable skills via one config | §6 `slots`, `roles`, `human`; §16 extension points |
