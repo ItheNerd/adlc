@@ -136,6 +136,30 @@ release, ADLC passes an objective head-to-head:
 
 Protocol: `docs/benchmark/PROTOCOL.md` (Spark). Results: `docs/benchmark/RESULTS.md`.
 
+## R62: human authority by signature, bound to the tree (2026-11-13)
+
+On 2026-11-13 Opus's adversarial re-verification ([reverify-final](../../reviews/reverify-final.md)) showed the
+F1/F2 fixes at `adlc@6d67cbe` still bypassed: 12 of 22 variants hiding the `ADLC_AGENT` name passed the hook
+(N1), and deleting, rewriting and re-pushing the session branch merged unreviewed code (N2, N3). Two rounds of
+pattern fixes had failed. Council round 7, best of three ([Sol](../../council/round7-sol.md),
+[Spark](../../council/round7-spark.md), [Opus](../../council/round7-opus.md)), all chose signed approvals.
+
+Ruling:
+- Human authority comes only from SSH-signed annotated git tags, verified against `.adlc/allowed_signers`
+  read from the base branch (inside `protect.paths`). One signed tag for the Brief (over the Brief digest),
+  one for the merge (named by and verified against the exact tree). Tags live outside the session branch.
+  (Sol and Opus; Spark proposed signed commits in the session branch.)
+- `land`, `doctor --ci` and the base-run CI job verify the tags; nothing trusts trailers, labels, branch names
+  or recorded SHAs for authority. A tree change after signing has no matching tag, so it cannot merge.
+- `approve` shows exactly what is approved (head, tree, diff stat, Brief) and needs a typed `yes` on a
+  terminal; signing runs with the SSH agent socket removed so a cached key cannot sign silently (Spark).
+- A team without signing keys may set an explicit unsigned mode: terminal confirmation only, an accident
+  guard, warned by `doctor` and stated in §15.
+- `ADLC_AGENT` and the PreToolUse deny table become accident guards; the text-matching engine is cut down
+  to pay for the change (net source lines ≤ 0).
+- §15 states the residuals: an agent holding the human's unlocked key, admin token or a modified local CLI
+  is not stopped by ADLC; server rules (empty bypass list on the required check) are the backstop.
+
 ## Environment facts learned
 
 - On 2026-11-11 the owner's global git config had `core.fsmonitor=true`; each temporary test repo left a
