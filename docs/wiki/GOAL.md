@@ -130,6 +130,14 @@ before the director's commit; commit director edits to shared docs immediately, 
   4. Release notes, wiki lint, and the plain list of owner-only items (push, hosted CI, live Claude Code and
      Codex sessions, a real GitHub landing, Linux/macOS/Node 24, npm publish under `adlc-loop`).
 
+## Owner preference, 2026-11-12 ~17:05
+
+The owner asked for more Codex (Sol, `gpt-6.1-sol`) and Muse (Spark, `muse-spark-1.3`, provider id
+`muse`) subagents than Claude ones. From then on: implementation and fixing go to Sol by default; design,
+leanness, experience review and planning go to Spark; Claude models (Opus, Fable) only where a step
+needs a Claude-native capability (for example spawning a reviewer subagent inside a Claude host) or as
+the third independent lens when the other two have already looked.
+
 ## Done means
 
 All B1–B32 and all 17 brief requirements are met by a mechanism with a passing named test; every §12
