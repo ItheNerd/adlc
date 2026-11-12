@@ -47,7 +47,7 @@ const config = (edits: Record<string, unknown> = {}) =>
   );
 const noGit = {} as Git;
 const stages = stageCommands(),
-  statuses = statusCommands();
+  statuses = statusCommands;
 /** `code id` of the refusal a call ends in; anything else is reported as it happened. */
 async function refusal(call: () => unknown) {
   try {

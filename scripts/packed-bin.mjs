@@ -75,7 +75,7 @@ git('add', '-A');
 git('commit', '-m', 'Configure ADLC');
 git('push', '-u', 'origin', 'HEAD');
 // Hosted checks skip for this local origin; other readiness checks can need host tools.
-run([bin, 'init', '--yes'], app, [0, 3, 7]);
+run([bin, 'doctor', '--fix'], app, [0, 3, 7]);
 const body =
   '## Problem\nP\n## Outcome\nO\n## Out of scope\nN\n## Verification\n- unit: it works\n';
 assert.match(

@@ -11,7 +11,7 @@ import { document, edited, memoryGit, run, session, sha, ticket } from './helper
 process.env.ADLC_AGENT = '0';
 const rawConfig: unknown = parse(readFileSync('test/fixtures/adlc.yaml', 'utf8'));
 const config = configSchema.parse(rawConfig);
-const status = statusCommands();
+const status = statusCommands;
 const stamp = (by: 'cli' | 'human', skill = 'builtin@aaaaaaaa') => ({
   at: '2026-01-02T00:00:00.000Z',
   sha,

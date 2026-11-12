@@ -43,7 +43,7 @@ const a8 = {
   },
 };
 const config = (guides: unknown = a8) => configSchema.parse(edited(rawConfig, 'guides', guides));
-const next = statusCommands();
+const next = statusCommands;
 const at = { at: '2026-01-01T00:00:00.000Z', sha, by: 'cli' as const, skill: 'builtin@00000000' };
 /** `adlc next` as the CLI prints it: the data as text, then NEXT. */
 async function printed(

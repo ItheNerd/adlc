@@ -32,9 +32,9 @@ const definitions: Command<Git, Config, Document>[] = (
         ...tracker!.commands,
         ...claim!.commands,
         ...proof!.commands,
-        ...status!.commands(),
+        ...status!.commands,
         ...stage!.commands({
-          gates: { ...review!.gates, ...land!.gates },
+          gates: review!.gates,
           approvals: [...review!.approvals, ...land!.approvals],
           args: review!.approveArgs,
           leave: land!.leave,

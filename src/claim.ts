@@ -1,11 +1,11 @@
 import * as C from './contracts.js';
+import { refuse, refusal, Refusal, type Command } from './contracts.js';
 
 import { z } from 'zod';
 import { type Tracker, createTracker } from './tracker/index.js';
 
 import { mkdir, readdir } from 'node:fs/promises';
 import { dirname } from 'node:path';
-import { refuse, refusal, Refusal, type Command } from './contracts.js';
 
 import { type Config, worktreePath, command } from './config.js';
 
@@ -86,74 +86,6 @@ async function workspace(git: Git, config: Config, key: string) {
     attach: async () => existing ?? git.exec(['worktree', 'add', path, `adlc/${key}`]),
   };
 }
-async function start(
-  git: Git,
-  config: Config,
-  tracker: Tracker,
-  ticket: Ticket,
-  human: Session['human'],
-  allowOverlap: boolean,
-  spawn: boolean,
-) {
-  const key = ticket.key;
-  return lock(git, key, async () => {
-    const preflight = C.readiness(ticket).join(),
-      edit = `adlc ticket edit ${key}`,
-      // `--label=` form: PowerShell drops an empty quoted argument.
-      labels = ticket.labels
-        .filter((l) => l !== 'needs-review')
-        .map((l) => `--label=${/[\s,;]/.test(l) ? `"${l}"` : l}`);
-    refuse(!preflight.includes('size'), 'start.unsized', `${edit} --size xs`);
-    const gaps = preflight.match(/missing [A-Z][a-z ]+/g)?.join(', ');
-    refuse(!gaps, 'start.no-verification', `${edit} --body -`, gaps);
-    refuse(
-      !preflight.includes('needs-review'),
-      'start.needs-review',
-      `${edit} ${labels.join(' ') || '--label='}`,
-    );
-    for (const blocker of ticket.blocked_by)
-      refuse(await tracker.done(blocker), 'start.blocked', `adlc status ${blocker}`, blocker);
-    const ref = `adlc/${key}`;
-    refuse(!(await git.tip(`origin/${ref}`)), 'start.exists', `adlc take ${key}`);
-    refuse(!allowOverlap || !C.isAgent(), 'start.overlap-human', `adlc start ${key}`);
-    const { path, attach } = await workspace(git, config, key);
-    await admit(git, config, tracker, ticket, [], allowOverlap, 'adlc status');
-    const launch = spawn ? await agent(git, config, key) : null;
-    if (config.concurrency.gate.length) {
-      const r = await proc(command(config.concurrency.gate, key, git.root), {
-        cwd: git.root,
-        timeoutMs: 30_000,
-      });
-      refuse(r.code === 0, 'start.queued', `adlc start ${key}`, r.stderr.slice(-2000));
-    }
-    const base = (await git.tip(`origin/${git.branch}`))!;
-    const meta: Session = {
-      adlc: 1,
-      key,
-      ticket: { ref: key, kind: ticket.kind, rev: revision(ticket) },
-      base: { branch: git.branch, sha: base },
-      stage: 'office-hours',
-      state: 'running',
-      wait: null,
-      human: [...new Set([...config.human, ...human])],
-      claim: { holder: await identity(git), epoch: 1, at: now() },
-      brief_hash: null,
-      scope: [],
-      gates: {},
-      rounds: { repair: 0, plan: 0, cap: config.rounds.cap, rung: 0, red: {} },
-      proof: {},
-      review: null,
-      findings: [],
-    };
-    const sha = await commitSession(git, { meta, body: C.putSection('', 'Brief', '') }, base);
-    if (!(await git.accepted(sha, ref, true)))
-      throw refusal('start.exists', 'adlc next', 'Another clone started this ticket');
-    await git.update(ref, sha);
-    await attach();
-    await launch?.(path);
-    return { ...meta, worktree: path };
-  });
-}
 async function take(git: Git, config: Config, key: string, steal: boolean) {
   refuse(!steal || !C.isAgent(), 'take.human', `adlc take ${key}`);
   const ref = `adlc/${key}`,
@@ -190,25 +122,6 @@ async function take(git: Git, config: Config, key: string, steal: boolean) {
   await attach();
   return { ...doc.meta, worktree: path };
 }
-async function handoff(git: Git, doc: Document, message: string) {
-  const key = doc.meta.key,
-    cwd = await git.worktree(`adlc/${key}`);
-  refuse(
-    message.trim() && message.split(/\r?\n/).length <= 30 && !C.hasHeading(message),
-    'handoff.note',
-    `adlc handoff ${key} --input -`,
-  );
-  refuse(!cwd || (await git.clean(cwd)), 'handoff.dirty', 'git commit');
-  refuse(!C.terminal(doc.meta), 'session.terminal', 'adlc status --ready');
-  const { holder, epoch } = doc.meta.claim;
-  const release = (d: Document) => {
-    const same = d.meta.claim.holder === holder && d.meta.claim.epoch === epoch;
-    refuse(same, 'claim.lost', `adlc status ${key}`);
-    d.body = C.putSection(d.body, 'Handoff', message);
-    d.meta.claim.holder = null;
-  };
-  return pushFirst(git, key, release, false);
-}
 
 function attached(data: { worktree: string; key: string }, config: Config) {
   const { create, ready } = config.env.hooks,
@@ -234,10 +147,64 @@ export const commands: Command<Git, Config, Document>[] = [
         ticket = await tracker.get(key);
       const gates = C.stringFlag(v, 'human')?.split(',') ?? [];
       const human = z.array(C.humanGates.exclude(['merge'])).parse(gates);
-      return attached(
-        await start(git, config, tracker, ticket, human, !!v['allow-overlap'], !!v.spawn),
-        config,
-      );
+      const data = await lock(git, key, async () => {
+        const preflight = C.readiness(ticket).join(),
+          edit = `adlc ticket edit ${key}`,
+          // `--label=` form: PowerShell drops an empty quoted argument.
+          labels = ticket.labels
+            .filter((l) => l !== 'needs-review')
+            .map((l) => `--label=${/[\s,;]/.test(l) ? `"${l}"` : l}`);
+        refuse(!preflight.includes('size'), 'start.unsized', `${edit} --size xs`);
+        const gaps = preflight.match(/missing [A-Z][a-z ]+/g)?.join(', ');
+        refuse(!gaps, 'start.no-verification', `${edit} --body -`, gaps);
+        refuse(
+          !preflight.includes('needs-review'),
+          'start.needs-review',
+          `${edit} ${labels.join(' ') || '--label='}`,
+        );
+        for (const blocker of ticket.blocked_by)
+          refuse(await tracker.done(blocker), 'start.blocked', `adlc status ${blocker}`, blocker);
+        const ref = `adlc/${key}`;
+        refuse(!(await git.tip(`origin/${ref}`)), 'start.exists', `adlc take ${key}`);
+        refuse(!v['allow-overlap'] || !C.isAgent(), 'start.overlap-human', `adlc start ${key}`);
+        const { path, attach } = await workspace(git, config, key);
+        await admit(git, config, tracker, ticket, [], !!v['allow-overlap'], 'adlc status');
+        const launch = v.spawn ? await agent(git, config, key) : null;
+        if (config.concurrency.gate.length) {
+          const r = await proc(command(config.concurrency.gate, key, git.root), {
+            cwd: git.root,
+            timeoutMs: 30_000,
+          });
+          refuse(r.code === 0, 'start.queued', `adlc start ${key}`, r.stderr.slice(-2000));
+        }
+        const base = (await git.tip(`origin/${git.branch}`))!;
+        const meta: Session = {
+          adlc: 1,
+          key,
+          ticket: { ref: key, kind: ticket.kind, rev: revision(ticket) },
+          base: { branch: git.branch, sha: base },
+          stage: 'office-hours',
+          state: 'running',
+          wait: null,
+          human: [...new Set([...config.human, ...human])],
+          claim: { holder: await identity(git), epoch: 1, at: now() },
+          brief_hash: null,
+          scope: [],
+          gates: {},
+          rounds: { repair: 0, plan: 0, cap: config.rounds.cap, rung: 0, red: {} },
+          proof: {},
+          review: null,
+          findings: [],
+        };
+        const sha = await commitSession(git, { meta, body: C.putSection('', 'Brief', '') }, base);
+        if (!(await git.accepted(sha, ref, true)))
+          throw refusal('start.exists', 'adlc next', 'Another clone started this ticket');
+        await git.update(ref, sha);
+        await attach();
+        await launch?.(path);
+        return { ...meta, worktree: path };
+      });
+      return attached(data, config);
     },
   },
   {
@@ -266,7 +233,23 @@ export const commands: Command<Git, Config, Document>[] = [
         to = C.stringFlag(v, 'to');
       const note = input ? await readInput(input, 'handoff', key) : C.listFlag(v, 'm').join('\n');
       const go = to ? await remote(git, config, key, to) : null; // checked before the release
-      const data = view(await handoff(git, doc, to ? `${note}\nTo: ${to}` : note));
+      const message = to ? `${note}\nTo: ${to}` : note;
+      const cwd = await git.worktree(`adlc/${key}`);
+      refuse(
+        message.trim() && message.split(/\r?\n/).length <= 30 && !C.hasHeading(message),
+        'handoff.note',
+        `adlc handoff ${key} --input -`,
+      );
+      refuse(!cwd || (await git.clean(cwd)), 'handoff.dirty', 'git commit');
+      refuse(!C.terminal(doc.meta), 'session.terminal', 'adlc status --ready');
+      const { holder, epoch } = doc.meta.claim;
+      const release = (d: Document) => {
+        const same = d.meta.claim.holder === holder && d.meta.claim.epoch === epoch;
+        refuse(same, 'claim.lost', `adlc status ${key}`);
+        d.body = C.putSection(d.body, 'Handoff', message);
+        d.meta.claim.holder = null;
+      };
+      const data = view(await pushFirst(git, key, release, false));
       const next = { cmd: `adlc status ${key}`, why: to ? `Taken on ${to}` : 'Claim released' };
       if (!go) return { data, next };
       const first = note.split(/\r?\n/)[0]!;

@@ -135,8 +135,7 @@ export function evidence(text: string) {
     .split('\n')
     .map((l) =>
       l
-        .trim()
-        .replace(/^\|\s*|\s*\|$/g, '')
+        .replace(/^\s*\||\|\s*$/g, '')
         .split('|')
         .map((v) => v.trim()),
     )
@@ -184,9 +183,8 @@ export const literalGlobs = (globs: string[]) =>
     (g) =>
       !g.startsWith('/') &&
       !g.includes('\\') &&
-      !g.split('/').includes('..') &&
       !/\{[^}]*\//.test(g) &&
-      !g.split('/').some((s) => s === '.' || !s) &&
+      g.split('/').every((s) => s && s !== '.' && s !== '..') &&
       g.split('/').some((s) => /^[a-zA-Z0-9_.-]+$/.test(s)),
   );
 export function scope(globs: string[]) {
@@ -259,6 +257,7 @@ export const commandMatches = (text: string, entry: string, at = 0) =>
     .toLowerCase()
     .split('*')
     .every((p) => (at = text.toLowerCase().indexOf(p, at) + p.length) >= p.length);
+export const checkNames = (value: string) => value.split(/[ ,]+/).filter(Boolean);
 export function tasks(text: string, ac: string[], checks: string[], size: string) {
   const rows = text.split('\n').filter((l) => /^- \[[ x]\]/.test(l));
   if (!rows.length || (['xs', 's'].includes(size) && rows.length > 5))
@@ -267,11 +266,7 @@ export function tasks(text: string, ac: string[], checks: string[], size: string
   for (const row of rows) {
     if (!/^- \[[ x]\] T\d+\s+/.test(row) || !/\[AC\d+\]/.test(row))
       throw new Error('Task needs T<n> and [AC<n>]');
-    const selected =
-      row
-        .match(/\(check:\s*([^)]+)\)/)?.[1]
-        .split(/[ ,]+/)
-        .filter(Boolean) ?? [];
+    const selected = checkNames(row.match(/\(check:\s*([^)]+)\)/)?.[1] ?? '');
     if (!selected.length || selected.some((n) => !checks.includes(n)))
       throw new Error('Task needs configured checks');
     selected.forEach((n) => names.add(n));
@@ -408,6 +403,8 @@ export type CommandResult = {
 };
 export type Flags = Record<string, string | boolean | (string | boolean)[] | undefined>;
 type CommandInput = { cwd: string; key: string; arg?: string; rest: string[]; values: Flags };
+type RunInput<G, C, D> = CommandInput & { git: G; config: C; stale: boolean; doc: D };
+type Handler<Input> = (c: Input) => Promise<CommandResult>;
 export type DoctorCheck<G, C> = (git: G, config: C) => Promise<string | void>;
 export type Command<G, C, D = unknown> = {
   name: string;
@@ -421,26 +418,17 @@ export type Command<G, C, D = unknown> = {
   keyPosition?: number;
   session?: 'holder' | 'human' | 'optional';
 } & (
-  | { bootstrap: (c: CommandInput) => Promise<CommandResult>; run?: never }
-  | {
-      bootstrap?: never;
-      run: (
-        c: CommandInput & { git: G; config: C; stale: boolean; doc: D },
-      ) => Promise<CommandResult>;
-    }
+  | { bootstrap: Handler<CommandInput>; run?: never }
+  | { bootstrap?: never; run: Handler<RunInput<G, C, D>> }
 );
 export const stringFlag = (v: Flags, name: string) =>
   typeof v[name] === 'string' ? (v[name] as string) : undefined;
 export const listFlag = (v: Flags, name: string) =>
   Array.isArray(v[name]) ? v[name].filter((s): s is string => typeof s === 'string') : [];
 
-export type CommandGuard<G, C> = (c: {
-  git: G;
-  config: C;
-  key: string;
-  command: string;
-  values: Flags;
-}) => Promise<void>;
+export type CommandGuard<G, C> = (
+  c: Pick<CommandInput, 'key' | 'values'> & { git: G; config: C; command: string },
+) => Promise<void>;
 
 export const flagOptions = (type: 'string' | 'boolean', names: string, multiple = false) =>
   Object.fromEntries(names.split(' ').map((name) => [name, { type, multiple }]));

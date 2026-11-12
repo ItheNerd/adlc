@@ -15,6 +15,7 @@ import { proc } from './proc.js';
 const at = z.string().datetime();
 const sha = z.string().regex(/^[a-f0-9]{40,64}$/);
 const digest = z.string().regex(/^sha256:[a-f0-9]{64}$/);
+const ac = z.string().regex(/^AC\d+$/);
 const skill = z.string().regex(/^.+@[a-f0-9]{8}$/),
   by = z.enum(['cli', 'human']);
 const gate = z.strictObject({ at, sha, by, skill });
@@ -62,9 +63,7 @@ export const sessionSchema = z
         agent: z.string(),
         at,
         stage: z.enum(['plan', 'code']).optional(),
-        ac_confirmed: z
-          .array(z.strictObject({ ac: z.string().regex(/^AC\d+$/), cite: z.string().min(1) }))
-          .optional(),
+        ac_confirmed: z.array(z.strictObject({ ac, cite: z.string().min(1) })).optional(),
       })
       .nullable(),
     findings: z.array(
@@ -75,10 +74,7 @@ export const sessionSchema = z
         title: z.string(),
         impact: z.string().optional(),
         cite: z.string(),
-        ac: z
-          .string()
-          .regex(/^AC\d+$/)
-          .optional(),
+        ac: ac.optional(),
         sha,
         status: z.enum(['open', 'closed', 'withdrawn', 'waived']),
         round: z.number().int().nonnegative(),
@@ -270,20 +266,15 @@ export function badInput(stage: string, key: string, error: unknown) {
   );
 }
 
-export type Gate = (c: {
-  git: Git;
-  config: Config;
-  doc: Document;
-  input: unknown;
-}) => Promise<void>;
-export type Approval = (c: {
-  git: Git;
-  config: Config;
-  doc: Document;
-  no: boolean;
-  values: Flags;
-  wait: NonNullable<Session['wait']>;
-}) => unknown;
+type Context = { git: Git; config: Config; doc: Document };
+export type Gate = (c: Context & { input: unknown }) => Promise<void>;
+export type Approval = (
+  c: Context & {
+    no: boolean;
+    values: Flags;
+    wait: NonNullable<Session['wait']>;
+  },
+) => unknown;
 export type ApprovalRule =
   | { reason?: string; flag?: string; run: Approval }
   | {

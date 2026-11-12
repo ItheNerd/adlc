@@ -10,10 +10,9 @@ const lines = (paths: string[]) =>
         .filter((line) => line.trim()).length,
     0,
   );
-// R60 (ADR 0027): 5,300 for the dogfood-fix pass only; the simplification pass after it must
-// bring the total back to R58's 5,200.
-test('budget.src: at most 5,300 non-blank runtime source lines (R60, ADR 0027)', () => {
-  expect(lines(globSync('src/**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}'))).toBeLessThanOrEqual(5_300);
+// R60: the final simplification restores the 5,200 ceiling (ADR 0028).
+test('budget.src: at most 5,200 non-blank runtime source lines (R60, ADR 0028)', () => {
+  expect(lines(globSync('src/**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}'))).toBeLessThanOrEqual(5_200);
 });
 test('budget.prose: at most 900 non-blank shipped agent prose lines', () => {
   const paths = [
@@ -25,26 +24,24 @@ test('budget.prose: at most 900 non-blank shipped agent prose lines', () => {
   ].filter(existsSync);
   expect(lines(paths)).toBeLessThanOrEqual(900);
 });
-// R58 / ADR 0024: every built module is measured and rounded up to the next ten (ADR 0027 for
-// land and setup); ADR 0021
-// raises config, contracts, host, setup, stages and status for guides, round 5 and M6.
+// ADR 0028: measured sizes rounded up to ten; R60 restores the total ceiling.
 const overrides: Record<string, number> = {
-  'claim.ts': 290,
+  'claim.ts': 270,
   'cli.ts': 200,
-  'config.ts': 210,
-  'contracts.ts': 440,
+  'config.ts': 200,
+  'contracts.ts': 430,
   'env.ts': 320,
   'git.ts': 320,
-  'host.ts': 320,
+  'host.ts': 310,
   'land.ts': 350,
   'proc.ts': 120,
   'proof.ts': 240,
   'review.ts': 220,
-  'session.ts': 310,
+  'session.ts': 300,
   'setup.ts': 540,
   'stages.ts': 540,
-  'status.ts': 380,
-  'tracker/github.ts': 230,
+  'status.ts': 370,
+  'tracker/github.ts': 240,
   'tracker/index.ts': 80,
   'tracker/markdown.ts': 240,
 };

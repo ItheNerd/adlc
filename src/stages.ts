@@ -29,14 +29,14 @@ export function next(doc: Document) {
       why: s.wait.reason,
     };
   const open = s.findings.filter((f) => f.status === 'open').map((f) => `${f.id} ${f.sev}`);
-  if (s.stage === 'verify' || s.stage === 'land')
-    return {
-      cmd: `adlc ${s.stage === 'land' ? 'land' : 'advance'} ${s.key}`,
-      why: `Evaluate stage gate${open.length ? `; open: ${open.join(', ')} (fix or file a ticket)` : ''}`,
-    };
+  const actions: Record<string, string> = { build: 'proof', verify: 'advance', land: 'land' };
+  const command = actions[s.stage];
   return {
-    cmd: s.stage === 'build' ? `adlc proof ${s.key}` : `adlc next ${s.key} --card`,
-    why: `${s.stage}: submit with adlc advance ${s.key}`,
+    cmd: command ? `adlc ${command} ${s.key}` : `adlc next ${s.key} --card`,
+    why:
+      s.stage === 'verify' || s.stage === 'land'
+        ? `Evaluate stage gate${open.length ? `; open: ${open.join(', ')} (fix or file a ticket)` : ''}`
+        : `${s.stage}: submit with adlc advance ${s.key}`,
   };
 }
 
@@ -90,9 +90,55 @@ const briefOf = (doc: Document) =>
   parsed('office-hours', doc.meta.key, () => C.brief(C.section(doc.body, 'Brief')));
 type GateContext = Parameters<Gate>[0];
 const stageGates = {
-  'office-hours': officeHoursGate,
-  gather: gatherGate,
-  grill: grillGate,
+  'office-hours': async ({ git, config, doc, input }: GateContext) => {
+    const key = doc.meta.key,
+      text = (input as { brief: string }).brief,
+      answers = C.section(doc.body, 'Answers');
+    const b = parsed('office-hours', key, () => C.brief(text));
+    const cited = [...text.matchAll(/\bH\d+\b/g)],
+      ask = `adlc wait ${key} --reason reserved -q "What problem, user, demand, wedge and non-goals?"`;
+    const interviewed = cited.length && cited.every((m) => answers.includes(`${m[0]}:`));
+    refuse(!['m', 'l'].includes(b.size) || interviewed, 'brief.human-interview', ask);
+    const ticket = await createTracker(git, config).get(key);
+    refuse(!C.uiTicket(ticket) || b.ui.length, 'brief.ui', `adlc advance ${key} --input -`);
+    const gaps = uncovered(doc, ticket, text).join('; ');
+    refuse(!gaps, 'brief.criteria', `adlc advance ${key} --input -`, gaps);
+    doc.body = C.putSection(doc.body, 'Brief', text);
+    stop(doc, 'approve-brief', [`Approve ${b.disposition} Brief?`]);
+    await writeSession(git, doc);
+    throw refusal('brief.approval', `adlc approve ${key}`);
+  },
+  gather: async ({ git, doc, input }: GateContext) => {
+    const key = doc.meta.key,
+      cmd = `adlc advance ${key} --input -`,
+      b = briefOf(doc),
+      text = (input as { evidence: string }).evidence;
+    const rows = parsed('gather', key, () => C.evidence(text));
+    refuse(rows.length >= (['m', 'l'].includes(b.size) ? 3 : 1), 'gather.depth', cmd);
+    for (const row of rows) refuse(await validCite(git, row.cite), 'gather.cite', cmd, row.cite);
+    const contradicted = rows.some((r) => r.status === 'contradicts-brief');
+    refuse(
+      !contradicted,
+      'gather.contradiction',
+      C.regressCmd(key, 'office-hours', 'Evidence contradicts Brief'),
+    );
+    doc.body = C.putSection(doc.body, 'Evidence', text);
+  },
+  grill: async ({ git, doc, input }: GateContext) => {
+    const key = doc.meta.key,
+      cmd = `adlc advance ${key} --input -`,
+      text = (input as { decisions: string }).decisions;
+    parsed('grill', key, () =>
+      C.decisions(
+        text,
+        C.evidence(C.section(doc.body, 'Evidence')).map((r) => r.id),
+        [...C.section(doc.body, 'Answers').matchAll(/^(H\d+):/gm)].map((m) => m[1]!),
+      ),
+    );
+    for (const m of text.matchAll(/cite:\s*(\S+)/g))
+      refuse(/^[EH]\d+$/.test(m[1]!) || (await validCite(git, m[1]!)), 'grill.cite', cmd);
+    doc.body = C.putSection(doc.body, 'Decisions', text);
+  },
   plan: planGate,
   build: buildGate,
 };
@@ -106,7 +152,7 @@ export async function verifyGate(context: GateContext, review: Gate) {
   await verifyProofs(context.git, context.config, context.doc);
 }
 export const hosts = ['.claude', '.agents'];
-export const currentHosts = () => [hosts[process.env.CLAUDECODE ? 0 : 1]!];
+export const currentHost = () => hosts[process.env.CLAUDECODE ? 0 : 1]!;
 export async function skillFile(root: string, host: string, name: string) {
   const path = `${host}/skills/${name}/SKILL.md`;
   for (const base of [root, homedir()]) {
@@ -131,7 +177,7 @@ export async function guideFile(git: Git, path: string) {
 async function gateStamp(git: Git, config: Config, stage: Stage, sha: string, by: 'cli' | 'human') {
   const slot = config.slots[slotFor(stage)];
   let content = slot === 'builtin' ? await cardText(stage) : '';
-  for (const h of currentHosts()) content ||= (await skillFile(git.root, h, slot))?.text ?? '';
+  content ||= (await skillFile(git.root, currentHost(), slot))?.text ?? '';
   refuse(content, 'skill.missing', `npx skills add ${slot}`, slot);
   return { at: now(), sha, by, skill: `${slot}@${hash(content).slice(7, 15)}` };
 }
@@ -142,55 +188,7 @@ function uncovered(doc: Document, ticket: Ticket, text = C.section(doc.body, 'Br
     cited = [...text.matchAll(/^\s*AC\d+\W.*$/gm), ...dropped].map((m) => m[0]).join('\n');
   return C.criteria(ticket.body).filter((c) => !new RegExp(`\\b${c.split(':')[0]}\\b`).test(cited));
 }
-async function officeHoursGate({ git, config, doc, input }: GateContext) {
-  const key = doc.meta.key,
-    text = (input as { brief: string }).brief,
-    answers = C.section(doc.body, 'Answers');
-  const b = parsed('office-hours', key, () => C.brief(text));
-  const cited = [...text.matchAll(/\bH\d+\b/g)],
-    ask = `adlc wait ${key} --reason reserved -q "What problem, user, demand, wedge and non-goals?"`;
-  const interviewed = cited.length && cited.every((m) => answers.includes(`${m[0]}:`));
-  refuse(!['m', 'l'].includes(b.size) || interviewed, 'brief.human-interview', ask);
-  const ticket = await createTracker(git, config).get(key);
-  refuse(!C.uiTicket(ticket) || b.ui.length, 'brief.ui', `adlc advance ${key} --input -`);
-  const gaps = uncovered(doc, ticket, text).join('; ');
-  refuse(!gaps, 'brief.criteria', `adlc advance ${key} --input -`, gaps);
-  doc.body = C.putSection(doc.body, 'Brief', text);
-  stop(doc, 'approve-brief', [`Approve ${b.disposition} Brief?`]);
-  await writeSession(git, doc);
-  throw refusal('brief.approval', `adlc approve ${key}`);
-}
-async function gatherGate({ git, doc, input }: GateContext) {
-  const key = doc.meta.key,
-    cmd = `adlc advance ${key} --input -`,
-    b = briefOf(doc),
-    text = (input as { evidence: string }).evidence;
-  const rows = parsed('gather', key, () => C.evidence(text));
-  refuse(rows.length >= (['m', 'l'].includes(b.size) ? 3 : 1), 'gather.depth', cmd);
-  for (const row of rows) refuse(await validCite(git, row.cite), 'gather.cite', cmd, row.cite);
-  const contradicted = rows.some((r) => r.status === 'contradicts-brief');
-  refuse(
-    !contradicted,
-    'gather.contradiction',
-    C.regressCmd(key, 'office-hours', 'Evidence contradicts Brief'),
-  );
-  doc.body = C.putSection(doc.body, 'Evidence', text);
-}
-async function grillGate({ git, doc, input }: GateContext) {
-  const key = doc.meta.key,
-    cmd = `adlc advance ${key} --input -`,
-    text = (input as { decisions: string }).decisions;
-  parsed('grill', key, () =>
-    C.decisions(
-      text,
-      C.evidence(C.section(doc.body, 'Evidence')).map((r) => r.id),
-      [...C.section(doc.body, 'Answers').matchAll(/^(H\d+):/gm)].map((m) => m[1]!),
-    ),
-  );
-  for (const m of text.matchAll(/cite:\s*(\S+)/g))
-    refuse(/^[EH]\d+$/.test(m[1]!) || (await validCite(git, m[1]!)), 'grill.cite', cmd);
-  doc.body = C.putSection(doc.body, 'Decisions', text);
-}
+
 async function planTasks(git: Git, config: Config, doc: Document) {
   const key = doc.meta.key,
     b = briefOf(doc),
@@ -300,17 +298,13 @@ const approvalHandlers: Record<string, Approval> = {
     if (!no) doc.meta.rounds.cap++;
   },
 };
-const builtIn: AnswerRule[] = Object.entries(approvalHandlers).map(([reason, run]) => ({
-  reason,
-  run,
-}));
 export async function approve(
   git: Git,
   config: Config,
   doc: Document,
   messages: string[],
   no: boolean,
-  approvals = builtIn,
+  approvals: AnswerRule[] = [],
   values: Flags = {},
 ) {
   const s = doc.meta,
@@ -329,7 +323,8 @@ export async function approve(
   recordAnswers(doc, messages, no);
   s.state = 'running';
   s.wait = null;
-  await action?.run({ git, config, doc, no, values, wait });
+  const apply = action?.run ?? approvalHandlers[wait.reason];
+  await apply?.({ git, config, doc, no, values, wait });
   return s;
 }
 export function regressTo(doc: Document, index: number, kind: string, reason: string) {
@@ -347,6 +342,7 @@ export function drop(doc: Document, reason: string, defer: boolean) {
   refuse(reason.trim(), 'drop.reason', `adlc drop ${s.key} --reason "Abandon session"`);
   s.state = defer ? 'blocked' : 'dropped';
   s.wait = defer ? { reason: 'deferred', q: [reason], at: now() } : null;
+  recordAnswers(doc, [reason], false);
 }
 
 export function commands(
@@ -358,7 +354,7 @@ export function commands(
   } = {},
 ): Command<Git, Config, Document>[] {
   const gates: Record<string, Gate> = { ...stageGates, ...extension.gates },
-    approvalRules = [...(extension.approvals ?? []), ...builtIn];
+    approvalRules = extension.approvals ?? [];
   const output = (doc: Document, code = doc.meta.wait ? 4 : 0) => ({
     data: view(doc),
     code,
@@ -503,13 +499,19 @@ export function commands(
       key: 'required',
       session: 'human',
       args: { reason: { type: 'string' }, defer: { type: 'boolean' } },
-      async run({ git, key, values: v }) {
-        const reason = C.stringFlag(v, 'reason') ?? '';
+      async run({ git, config, key, values: v }) {
+        const reason = C.stringFlag(v, 'reason') ?? '',
+          tracker = createTracker(git, config),
+          ticket = await tracker.get(key);
+        const body = `${ticket.body}\n\n## Cancellation\nReason: ${reason.replace(/[\r\n]/g, ' ')}`;
         const change = async (d: Document) => {
           drop(d, reason, !!v.defer);
           await extension.leave?.(git, d);
         };
-        return output(await pushFirst(git, key, change, true), 0);
+        const doc = await pushFirst(git, key, change, true);
+        const status = v.defer ? 'open' : 'dropped';
+        await tracker.write(key, { status }, v.defer ? undefined : body);
+        return output(doc, 0);
       },
     },
     {

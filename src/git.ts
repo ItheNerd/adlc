@@ -91,10 +91,8 @@ export class Git {
   }
 
   async syncAge() {
-    return fs
-      .stat(join(this.common, 'FETCH_HEAD'))
-      .then((s) => Math.max(0, Date.now() - s.mtimeMs))
-      .catch(() => null);
+    const stamp = await fs.stat(join(this.common, 'FETCH_HEAD')).catch(() => null);
+    return stamp ? Math.max(0, Date.now() - stamp.mtimeMs) : null;
   }
   async ancestor(a: string, b: string) {
     return (await this.run(['merge-base', '--is-ancestor', a, b])).code === 0;
@@ -187,10 +185,7 @@ export class Git {
 export const commitMessage = (key: string, epoch: number, human = false) =>
   `adlc: ${key}\n\nAdlc-Key: ${key}\nAdlc-Epoch: ${epoch}\nAdlc-By: ${human ? 'human' : 'cli'}\n`;
 export async function repository(cwd: string, empty = false) {
-  const directory = await fs.stat(cwd).then(
-    (s) => s.isDirectory(),
-    () => false,
-  );
+  const directory = (await fs.stat(cwd).catch(() => null))?.isDirectory();
   refuse(directory, 'git.repository', 'git status');
   const ask = '--show-toplevel --path-format=absolute --git-common-dir --symbolic-full-name';
   const location = await proc(

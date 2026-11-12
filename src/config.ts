@@ -79,13 +79,9 @@ const configObject = z.strictObject({
     repo: z.string().optional(),
   }),
   slots: z
-    .strictObject(
-      Object.fromEntries(
-        ['intake', 'verify-ui', 'triage', ...stages.slice(0, 5), 'debug', 'review'].map((name) => [
-          name,
-          z.string().default('builtin'),
-        ]),
-      ),
+    .record(
+      z.enum(['intake', 'verify-ui', 'triage', ...stages.slice(0, 5), 'debug', 'review']),
+      z.string().default('builtin'),
     )
     .prefault({}),
   intake: z.strictObject({ sources: strings }).default({ sources: [] }),

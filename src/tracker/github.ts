@@ -222,6 +222,8 @@ export class GithubTracker extends MarkdownTracker {
         const dropped = before.filter((l) => !labels.includes(l)),
           edit = [...flags('add-label', added), ...flags('remove-label', dropped)];
         sent(await this.run(['issue', 'edit', number(old.key), ...content, ...edit], body));
+        const action = ticket.status === 'open' ? 'reopen' : 'close';
+        if (ticket.status !== old.status) sent(await this.run(['issue', action, number(old.key)]));
       } else {
         const create = ['issue', 'create', ...content, ...flags('label', labels)];
         const url = sent(await this.run(create, body));

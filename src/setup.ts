@@ -1,7 +1,7 @@
 import doctorRows from '../templates/doctor.json' with { type: 'json' };
 import { z } from 'zod';
 import { readFile, readdir, writeFile, stat, mkdtemp, rmdir } from 'node:fs/promises';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { parse, stringify } from 'yaml';
 import { type Config, configSchema, loadConfig, slotFor, worktreePath } from './config.js';
@@ -14,7 +14,7 @@ import { quote } from './env.js';
 import { gh, repoView, required } from './tracker/github.js';
 import { adapters } from './tracker/index.js';
 import { owned } from './host.js';
-import { currentHosts, guideFile, hosts, skillFile } from './stages.js';
+import { currentHost, guideFile, hosts, skillFile } from './stages.js';
 import { type Command, type DoctorCheck, refuse, refusal, Refusal } from './contracts.js';
 import { commandMatches, stringFlag } from './contracts.js';
 
@@ -110,6 +110,14 @@ async function generate(git: Git, config: Config, fix: boolean) {
 const squash = (text: string) => text.replace(/\s+/g, ' ').trim(); // formatters only move whitespace
 const installed = (root: string, name: string) =>
   Promise.all(hosts.map((host) => skillFile(root, host, name)));
+async function trackerBranch(git: Git, { kind, branch }: Config['tracker'], fix: boolean) {
+  const exists = kind !== 'markdown' || !!(await git.tip(`origin/${branch}`));
+  if (!exists && fix) {
+    if (!(await git.tip(branch))) await git.exec(['branch', branch, `origin/${git.branch}`]);
+    await git.exec(['push', 'origin', branch]);
+  }
+  return exists || fix;
+}
 async function fallback(git: Git, fix: boolean) {
   const custom = (await git.run(['config', '--get', 'core.hooksPath'])).stdout.trim();
   if (custom) return `skipped: core.hooksPath=${custom}`;
@@ -228,7 +236,7 @@ export function commands(
           return warn(!config.env.hooks.create.length && locked);
         },
         tracker: async () => {
-          if (config.tracker.kind === 'markdown') return !!(await git.tip(`origin/${tracker}`));
+          if (config.tracker.kind === 'markdown') return trackerBranch(git, config.tracker, fix);
           const auth = await gh(git, ['auth', 'status']);
           if (auth.code !== 0) return ['unknown', auth.stderr, 'gh auth login'];
           await repoView(git);
@@ -342,7 +350,7 @@ export function commands(
           return each([...names], async (name) => {
             const found = await installed(git.root, name),
               hit = found.find(Boolean),
-              model = found[hosts.indexOf(currentHosts()[0]!)]?.text ?? '',
+              model = found[hosts.indexOf(currentHost())]?.text ?? '',
               absent = wanted.filter((host) => !found[hosts.indexOf(host)]).join(', '),
               local = found.some((f) => f && !f.path.startsWith('~')),
               optional = !slots.includes(name),
@@ -507,11 +515,6 @@ export function commands(
           'git restore -- adlc.yaml',
         );
         if (!existing) await writeFile(path, stringify(config), { flag: 'wx' });
-        const tip = await git.tip('HEAD');
-        if (tip && config.tracker.kind === 'markdown' && !(await git.tip(config.tracker.branch))) {
-          await git.exec(['branch', config.tracker.branch, tip]);
-          await git.exec(['push', 'origin', config.tracker.branch]);
-        }
         // With machines configured the clone id waits for adlc.machine, so both name one machine.
         if (!Object.keys(config.machines).length || (await machineName(git))) await identity(git);
         const wrote = [...(existing ? [] : [owned.config]), ...(await generate(git, config, true))];
@@ -521,15 +524,12 @@ export function commands(
             data: { wrote, guides, precommit },
             code: 3,
             next: {
-              cmd: 'git add -A && git commit -m "Configure ADLC" && git push -u origin HEAD && adlc init --yes',
+              cmd: 'git add -A && git commit -m "Configure ADLC" && git push -u origin HEAD && adlc doctor --fix',
               why: 'Publish generated config for gates, then run adlc doctor',
             },
           };
-        const result = await doctor.bootstrap!({
-          ...c,
-          values: { fix: false },
-          cwd: resolve(c.cwd),
-        });
+        await trackerBranch(git, config.tracker, true);
+        const result = await doctor.bootstrap!({ ...c, values: { fix: false } });
         return { ...result, data: { ...(result.data as object), precommit } };
       },
     },

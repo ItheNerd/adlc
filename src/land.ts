@@ -11,7 +11,7 @@ import { type Git, commitMessage } from './git.js';
 import { proc } from './proc.js';
 import { blocking, hash, loadSession, sessionPath, pushFirst } from './session.js';
 import { recordAnswers, view, writeSession } from './session.js';
-import type { ApprovalRule, Document, Gate } from './session.js';
+import type { ApprovalRule, Document } from './session.js';
 import { integrity, landing, next, regressTo, verifyGate } from './stages.js';
 import { gates as reviewGates } from './review.js';
 import { taskFile, unchanged, verifyProofs } from './proof.js';
@@ -252,7 +252,6 @@ export const commands: Command<Git, Config, Document>[] = [
     },
   },
 ];
-export const gates: Record<string, Gate> = { land: () => Promise.resolve() };
 export async function leave(git: Git, doc: Document) {
   if (!landing(doc)) return;
   for (const pr of await github.openPrs(git, doc.meta.key, `adlc next ${doc.meta.key}`))

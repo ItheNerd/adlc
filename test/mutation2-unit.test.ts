@@ -30,7 +30,7 @@ const config = (edits: Record<string, unknown> = {}) =>
   );
 const scratch = () => mkdtempSync(join(process.env.ADLC_TEST_TMPDIR ?? tmpdir(), 'adlc-m2-'));
 const stages = stageCommands(),
-  statuses = statusCommands();
+  statuses = statusCommands;
 const brief = (text = briefText) => putSection('', 'Brief', text);
 const mBrief = briefText.replace('Size: xs', 'Size: m');
 const uiBrief = briefText.replace('exports `hello`', 'exports `hello` [ui]');

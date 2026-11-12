@@ -261,8 +261,7 @@ test('status.merge-prompt-needs-a-human-merge-gate-and-passed-ci', async () => {
     const protection = { required_status_checks: { contexts: ['ci'] } };
     await github({ prs: [pr(1)], checks: [{ name: 'ci', bucket }], protection });
     const config = configSchema.parse(edited(rawConfig, 'human', configured));
-    const rows = (await run(statusCommands(), 'status', { git: repo, config, values: {} })).data
-      .rows;
+    const rows = (await run(statusCommands, 'status', { git: repo, config, values: {} })).data.rows;
     return [rows[0].state, rows[0].wait?.reason ?? null, rows[0].next.cmd];
   };
   expect(await row(['merge'], ['merge'], 'pass')).toEqual([

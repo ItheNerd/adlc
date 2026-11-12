@@ -210,6 +210,11 @@ export const commands: Command<Git, Config>[] = [
         const editable =
           !config.protect.main_checkout ||
           (/^adlc\/t-[1-9]\d*$/.test(head(git)) && resolve(git.root, '.git') !== git.common);
+        const guardEdit = (name: string, next = 'adlc next') => {
+          guard(!inScope(name, Object.values(owned).map(fold)), 'hook.managed');
+          guard(!inScope(name, config.protect.paths.map(fold)), 'hook.protected');
+          guard(editable, 'hook.main-checkout', next);
+        };
         if (event === 'SessionStart') {
           const r = await proc([process.execPath, process.argv[1]!, 'next'], { cwd });
           const lines = r.stdout.split('\n'),
@@ -252,13 +257,8 @@ export const commands: Command<Git, Config>[] = [
             );
             for (const target of writes) {
               const name = fold(relative(git.root, resolve(cwd, target)).replaceAll('\\', '/'));
-              guard(
-                !inScope(name, Object.values(owned).map(fold)) &&
-                  !new RegExp(policy.managedShell, 'i').test(target),
-                'hook.managed',
-              );
-              guard(!inScope(name, config.protect.paths.map(fold)), 'hook.protected');
-              guard(editable, 'hook.main-checkout');
+              guard(!new RegExp(policy.managedShell, 'i').test(target), 'hook.managed');
+              guardEdit(name);
             }
           }
           for (const push of text.matchAll(/\bgit push\b([^\r\n;&|]*)/gi))
@@ -296,9 +296,7 @@ export const commands: Command<Git, Config>[] = [
         } else {
           const name = fold(relative(git.root, path).replaceAll('\\', '/'));
           guard(within(git.root, path), 'hook.outside');
-          guard(!inScope(name, Object.values(owned).map(fold)), 'hook.managed');
-          guard(!inScope(name, config.protect.paths.map(fold)), 'hook.protected');
-          guard(editable, 'hook.main-checkout', 'adlc status --ready');
+          guardEdit(name, 'adlc status --ready');
         }
         return passed;
       } catch (error) {

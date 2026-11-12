@@ -1,4 +1,5 @@
 import * as C from './contracts.js';
+import { refuse, refusal, Refusal, type Command } from './contracts.js';
 
 import { createTracker } from './tracker/index.js';
 import type { Git } from './git.js';
@@ -9,10 +10,8 @@ import { type Document, loadSession, sessionPath } from './session.js';
 import { type Ticket, ranked } from './tracker/markdown.js';
 
 import { sessionPrs, openPr, ciRead } from './tracker/github.js';
-import { next, integrity, cardText, landing, currentHosts, skillFile } from './stages.js';
+import { next, integrity, cardText, landing, currentHost, skillFile } from './stages.js';
 import { guideFile } from './stages.js';
-
-import { refuse, refusal, Refusal, type Command } from './contracts.js';
 
 type Filter = { key?: string; ready?: boolean; human?: boolean; released?: boolean };
 type Ranked = { key: string; state: string; wait?: { at: string } | null };
@@ -71,8 +70,7 @@ async function status(git: Git, config: Config, filter: Filter) {
       warnings.length ||
       done ||
       ended ||
-      t.status !== 'open' ||
-      (doc && !(released && !doc.meta.claim.holder));
+      (doc && doc.meta.wait?.reason !== 'deferred' && !(released && !doc.meta.claim.holder));
     const pr =
       !done &&
       !ended &&
@@ -119,10 +117,10 @@ async function status(git: Git, config: Config, filter: Filter) {
   const since = new Map(
     live.map((d) => [
       d.meta.key,
-      Object.values(d.meta.gates)
-        .map((gate) => gate!.at)
-        .sort()
-        .at(-1) ?? d.meta.claim.at,
+      Object.values(d.meta.gates).reduce(
+        (latest, gate) => (gate.at > latest ? gate.at : latest),
+        '',
+      ) || d.meta.claim.at,
     ]),
   );
   const rank = (row: Ranked) => (row.wait ? 0 : row.state === 'running' ? 1 : 2);
@@ -146,56 +144,50 @@ async function roleCard(config: Config, role: string) {
   const text = await cardText(role === 'orchestrator' ? 'orchestrate' : role);
   return `${text}\nintake sources: ${config.intake.sources.join(', ')}`;
 }
-async function triage(config: Config, ticket: Ticket) {
-  const explorer = config.roles.explorer;
-  const packet = [
-    `key: ${ticket.key}`,
-    'stage: triage',
-    `size: ${ticket.size ?? 'unsized'}`,
-    `slot: ${config.slots.triage}`,
-    `role: explorer; rung: 0; model: ${explorer.models[0]}; effort: ${explorer.effort}`,
-    `ticket: adlc ticket show ${ticket.key} --json`,
-  ];
-  return `${await cardText('triage')}\n${packet.join('\n')}`;
-}
 const reviews = (stage: string) => stage === 'verify' || stage === 'land';
-async function card(git: Git, config: Config, doc: Document, ticket: Ticket, role: string) {
+async function card(git: Git, config: Config, ticket: Ticket, role: string, doc?: Document) {
   refuse(
     Object.hasOwn(config.roles, role),
     'role.unknown',
-    `adlc next ${doc.meta.key} --card --role builder`,
+    `adlc next ${ticket.key} --card --role builder`,
     'Unknown role',
   );
-  const s = doc.meta,
+  const s = doc?.meta,
+    stage = s?.stage ?? 'triage',
     r = config.roles[role as keyof Config['roles']],
-    size = C.section(doc.body, 'Brief').match(/^Size:\s*(\S+)/m)?.[1] ?? ticket.size ?? 'unsized',
-    at = Math.max(s.rounds.rung, r.start[size as 'xs'] ?? 0),
+    size =
+      C.section(doc?.body ?? '', 'Brief').match(/^Size:\s*(\S+)/m)?.[1] ?? ticket.size ?? 'unsized',
+    at = s ? Math.max(s.rounds.rung, r.start[size as 'xs'] ?? 0) : 0,
     rung = r.escalate[at - 1] ?? { model: r.models[0], effort: r.effort };
   const packet = [
-    ...C.criteria(ticket.body).map((c) => `criterion ${c}`),
-    `key: ${s.key}`,
-    `stage: ${s.stage}`,
+    ...(s ? C.criteria(ticket.body).map((c) => `criterion ${c}`) : []),
+    `key: ${ticket.key}`,
+    `stage: ${stage}`,
     `size: ${size}`,
-    `slot: ${config.slots[slotFor(s.stage)]}`,
+    `slot: ${config.slots[s ? slotFor(s.stage) : 'triage']}`,
     `role: ${role}; rung: ${at}; model: ${rung.model}; effort: ${rung.effort}`,
-    `session: .adlc/sessions/${s.key}.md`,
-    `tasks: ${template(config.plan.tasks, s.key, git.root)}`,
-    `scope: ${s.scope.join(', ')}`,
-    `findings: ${s.findings
-      .filter((f) => f.status === 'open')
-      .map((f) => f.id)
-      .join(', ')}`,
-    `answers: .adlc/sessions/${s.key}.md#answers`,
-    ...((role === 'reviewer' || s.stage === 'verify') && s.stage !== 'land'
-      ? [`axes: ${config.review.axes.join(', ')}`]
-      : []),
+    ...(!s
+      ? [`ticket: adlc ticket show ${ticket.key} --json`]
+      : [
+          `session: .adlc/sessions/${s.key}.md`,
+          `tasks: ${template(config.plan.tasks, s.key, git.root)}`,
+          `scope: ${s.scope.join(', ')}`,
+          `findings: ${s.findings
+            .filter((f) => f.status === 'open')
+            .map((f) => f.id)
+            .join(', ')}`,
+          `answers: .adlc/sessions/${s.key}.md#answers`,
+          ...((role === 'reviewer' || s.stage === 'verify') && s.stage !== 'land'
+            ? [`axes: ${config.review.axes.join(', ')}`]
+            : []),
+        ]),
   ];
-  return `${await cardText(s.stage)}\n${packet.join('\n')}`;
+  return `${await cardText(stage)}\n${packet.join('\n')}`;
 }
 async function guide(git: Git, config: Config, key: string, name: string) {
   const cmd = `adlc next ${key ? `${key} ` : ''}--card`,
     g = Object.hasOwn(config.guides, name) && config.guides[name],
-    host = currentHosts()[0]!;
+    host = currentHost();
   if (!g) throw refusal('guide.unknown', cmd, name, Object.keys(config.guides).join(', ') || cmd);
   const found = g.skill && (await skillFile(git.root, host, g.skill)),
     where = `${g.skill} at ${host}/skills/${g.skill}/SKILL.md`;
@@ -291,91 +283,89 @@ async function metrics(git: Git, config: Config) {
   };
 }
 
-export function commands(): Command<Git, Config, Document>[] {
-  return [
-    {
-      name: 'status',
-      synopsis: '[key] [--ready] [--human] [--metrics] [--sync]',
-      purpose: 'List tickets and session state',
-      key: 'optional',
-      args: C.flagOptions('boolean', 'ready human metrics sync'),
-      async run({ git, config, key, stale, values: v }) {
-        if (v.metrics) return metrics(git, config);
-        const filter = { key, ready: !!v.ready, human: !!v.human };
-        return {
-          data: { stale, rows: await status(git, config, filter) },
-          next: { cmd: 'adlc next', why: 'Choose work' },
-        };
-      },
+export const commands: Command<Git, Config, Document>[] = [
+  {
+    name: 'status',
+    synopsis: '[key] [--ready] [--human] [--metrics] [--sync]',
+    purpose: 'List tickets and session state',
+    key: 'optional',
+    args: C.flagOptions('boolean', 'ready human metrics sync'),
+    async run({ git, config, key, stale, values: v }) {
+      if (v.metrics) return metrics(git, config);
+      const filter = { key, ready: !!v.ready, human: !!v.human };
+      return {
+        data: { stale, rows: await status(git, config, filter) },
+        next: { cmd: 'adlc next', why: 'Choose work' },
+      };
     },
-    {
-      name: 'next',
-      synopsis:
-        '[key] [--card] [--role orchestrator|intake|triage|explorer|builder|reviewer] [--guide name]',
-      purpose: 'Show the next action, the stage card or a guide',
-      key: 'cwd',
-      session: 'optional',
-      args: { card: { type: 'boolean' }, role: { type: 'string' }, guide: { type: 'string' } },
-      async run({ git, config, key, doc, stale, values: v }) {
-        const flag = C.stringFlag(v, 'role'),
-          name = C.stringFlag(v, 'guide');
-        if (name !== undefined) return guide(git, config, key, name);
+  },
+  {
+    name: 'next',
+    synopsis:
+      '[key] [--card] [--role orchestrator|intake|triage|explorer|builder|reviewer] [--guide name]',
+    purpose: 'Show the next action, the stage card or a guide',
+    key: 'cwd',
+    session: 'optional',
+    args: { card: { type: 'boolean' }, role: { type: 'string' }, guide: { type: 'string' } },
+    async run({ git, config, key, doc, stale, values: v }) {
+      const flag = C.stringFlag(v, 'role'),
+        name = C.stringFlag(v, 'guide');
+      if (name !== undefined) return guide(git, config, key, name);
 
-        const tracker = createTracker(git, config),
-          ticket = key ? await tracker.get(key) : undefined,
-          stage = doc?.meta.stage,
-          work = stage === 'plan' || stage === 'build' ? 'builder' : 'explorer',
-          own = !stage ? 'orchestrator' : reviews(stage) ? 'reviewer' : work,
-          role = ticket && !stage ? 'triage' : (flag ?? own);
-        const why = '--role needs --card and a role of this context (triage before start)';
-        refuse(
-          !flag || (v.card && flag === role),
-          'role.unknown',
-          `adlc next ${key} --card`.replace('  ', ' '),
-          why,
-        );
-        const ui =
-          doc && (C.uiTicket(ticket!) || /^\s*AC\d+\W.*\[ui\]/m.test(C.section(doc.body, 'Brief')));
-        const list = C.guideList(config.guides, {
-          labels: ticket && [...ticket.labels, ...(ui ? ['ui'] : [])],
-          paths: doc?.meta.scope.length ? doc.meta.scope : ticket?.files,
-          stages: stage ? [stage] : [],
-          roles: [role],
-        });
-        const more = list.length ? { guides: list } : {},
-          page = (text: string) => (list.length ? `${text}\n${C.guideBlock(list, key)}` : text);
-        if (!ticket)
-          return {
-            data: v.card
-              ? page(await roleCard(config, role))
-              : {
-                  stale,
-                  rows: await status(git, config, { ready: true, released: true }),
-                  ...more,
-                },
-            next: { cmd: 'adlc status --ready', why: 'Choose work' },
-          };
-        if (!doc)
-          return {
-            data: v.card ? page(await triage(config, ticket)) : { ...ticket, ...more },
-            next: {
-              cmd: ticket.size ? `adlc start ${key}` : `adlc ticket edit ${key} --size xs`,
-              why: 'Triage the ticket before start',
-            },
-          };
-        if (!stale && !C.terminal(doc.meta)) await integrity(git, config, doc, tracker, true);
-        if (await tracker.done(key)) doc.meta.state = 'done'; // landed: the session file is not rewritten
+      const tracker = createTracker(git, config),
+        ticket = key ? await tracker.get(key) : undefined,
+        stage = doc?.meta.stage,
+        work = stage === 'plan' || stage === 'build' ? 'builder' : 'explorer',
+        own = !stage ? 'orchestrator' : reviews(stage) ? 'reviewer' : work,
+        role = ticket && !stage ? 'triage' : (flag ?? own);
+      const why = '--role needs --card and a role of this context (triage before start)';
+      refuse(
+        !flag || (v.card && flag === role),
+        'role.unknown',
+        `adlc next ${key} --card`.replace('  ', ' '),
+        why,
+      );
+      const ui =
+        doc && (C.uiTicket(ticket!) || /^\s*AC\d+\W.*\[ui\]/m.test(C.section(doc.body, 'Brief')));
+      const list = C.guideList(config.guides, {
+        labels: ticket && [...ticket.labels, ...(ui ? ['ui'] : [])],
+        paths: doc?.meta.scope.length ? doc.meta.scope : ticket?.files,
+        stages: stage ? [stage] : [],
+        roles: [role],
+      });
+      const more = list.length ? { guides: list } : {},
+        page = (text: string) => (list.length ? `${text}\n${C.guideBlock(list, key)}` : text);
+      if (!ticket)
         return {
           data: v.card
-            ? page(await card(git, config, doc, ticket, role))
-            : { ...doc.meta, stale, ...more },
-          code: doc.meta.wait ? 4 : 0,
-          next:
-            !C.terminal(doc.meta) && (!doc.meta.claim.holder || !(await git.tip(`adlc/${key}`)))
-              ? { cmd: `adlc take ${key}`, why: 'Attach the published session' }
-              : next(doc),
+            ? page(await roleCard(config, role))
+            : {
+                stale,
+                rows: await status(git, config, { ready: true, released: true }),
+                ...more,
+              },
+          next: { cmd: 'adlc status --ready', why: 'Choose work' },
         };
-      },
+      if (!doc)
+        return {
+          data: v.card ? page(await card(git, config, ticket, 'explorer')) : { ...ticket, ...more },
+          next: {
+            cmd: ticket.size ? `adlc start ${key}` : `adlc ticket edit ${key} --size xs`,
+            why: 'Triage the ticket before start',
+          },
+        };
+      if (!stale && !C.terminal(doc.meta)) await integrity(git, config, doc, tracker, true);
+      if (await tracker.done(key)) doc.meta.state = 'done'; // landed: the session file is not rewritten
+      return {
+        data: v.card
+          ? page(await card(git, config, ticket, role, doc))
+          : { ...doc.meta, stale, ...more },
+        code: doc.meta.wait ? 4 : 0,
+        next:
+          !C.terminal(doc.meta) && (!doc.meta.claim.holder || !(await git.tip(`adlc/${key}`)))
+            ? { cmd: `adlc take ${key}`, why: 'Attach the published session' }
+            : next(doc),
+      };
     },
-  ];
-}
+  },
+];

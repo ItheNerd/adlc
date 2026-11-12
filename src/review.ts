@@ -19,8 +19,7 @@ export const reviewInput = z.strictObject({
   findings: z.array(
     session.sessionSchema.shape.findings.element
       .pick({ id: true, sev: true, axis: true, title: true, cite: true, impact: true, ac: true })
-      .extend({ id: id.optional() })
-      .partial({ axis: true }),
+      .partial({ id: true, axis: true }),
   ),
   closed: z.array(id).default([]),
   withdrawn: z

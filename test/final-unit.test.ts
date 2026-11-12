@@ -83,7 +83,7 @@ test('status.metrics-ignores-withdrawn (F2): a withdrawn finding is not tallied 
     ['closed', 'finding 1x: [spec] Not real'],
   ] as const) {
     const git = memoryGit([ticket({ key: 't-1' })], { 't-1': doc(status) }, ['t-1']);
-    const r = await run(statusCommands(), 'status', { git, config, values: { metrics: true } });
+    const r = await run(statusCommands, 'status', { git, config, values: { metrics: true } });
     expect(r.data.metrics.find((m: string) => m.startsWith('finding'))).toBe(line);
   }
 });

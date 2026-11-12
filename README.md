@@ -59,7 +59,7 @@ sed -i.bak 's/attest: hook/attest: self/' adlc.yaml && rm adlc.yaml.bak
 Then publish the generated configuration:
 
 ```sh
-git add -A && git commit -m "Configure ADLC" && git push -u origin HEAD && adlc init --yes
+git add -A && git commit -m "Configure ADLC" && git push -u origin HEAD && adlc doctor --fix
 ```
 
 The first `init` drafts `adlc.yaml` (checks from the `lint`, `test`, `typecheck`, `build` and `e2e`
@@ -67,7 +67,7 @@ scripts in `package.json`, a `secrets` check if `gitleaks` is installed, guides 
 installed in this repository's `.claude/skills` or `.agents/skills`), the skill, the agent files,
 hooks, the `AGENTS.md` block, a git pre-commit fallback and the two CI workflows (base witness and configured checks), and prints what it
 wrote (`wrote:`, `guides:`, `pre-commit:`). The second line is the NEXT it prints: gates read the config from the default
-branch, so it must be published. Then `init` runs `adlc doctor`, the readiness audit. Each row
+branch, so it must be published. Then `doctor --fix` creates the tickets branch from the published config and runs the readiness audit. Each row
 has an area, a state (`ok`, `warning`, `gap`, `unknown`), an effort estimate (`minutes`, `hours`, `days`) and its fix; the table at the end gives
 each area's worst state and whether `adlc doctor --fix` repairs it (`auto`) or you do (`manual`).
 

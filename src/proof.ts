@@ -4,7 +4,7 @@ import { createWriteStream } from 'node:fs';
 import { finished } from 'node:stream/promises';
 import { join } from 'node:path';
 import { type Command, archivePath, inScope, onlyBoxFlips, product, refuse } from './contracts.js';
-import { refusal } from './contracts.js';
+import { checkNames, refusal } from './contracts.js';
 
 import { type Config, command, template } from './config.js';
 
@@ -38,10 +38,7 @@ async function selected(git: Git, config: Config, doc: session.Document) {
   const names = new Set(profiles.flatMap((p) => verify.profiles[p]!));
   const { text } = await taskFile(git, config, doc);
   for (const m of (text ?? '').matchAll(/\(check:\s*([^)]+)\)/g))
-    m[1]!
-      .split(/[ ,]+/)
-      .filter(Boolean)
-      .forEach((n) => names.add(n));
+    for (const name of checkNames(m[1]!)) names.add(name);
   return [...names];
 }
 function stamp(config: Config, name: string, git: Git, key = '', base = '') {

@@ -351,6 +351,8 @@ against `requires` in the base `adlc.yaml` (mismatch: exit 7, `NEXT: npm i -g ad
 <!-- END GENERATED COMMANDS -->
 
 Human-only flags: `start --allow-overlap`, `take --steal`, `env --force`.
+
+`drop --defer --reason` returns the open ticket to the ready backlog unless its readiness, blockers or admission prevent it. The preserved blocked session resumes through its human `approve` NEXT; holder, epoch and existing admission reservations stay intact. Cancelling `drop --reason` marks the ticket dropped (closes the GitHub issue), records the reason in ticket Cancellation entries and session answers, using a prefixed data line so Verification and the other ticket sections stay unchanged, and keeps the terminal session branch. The session push precedes the tracker edit; a tracker conflict is reported and rerunning drop reconciles it (ADR 0028, F20).
 Ticket policy: removing a blocker or `needs-review` is human-only.
 
 Twenty commands (`update` added by ADR 0027); this table and `--help` are generated from the command definitions, and `adlc <command> --help` prints the command's synopsis, flags, exit classes and an example generated from its command-table row (ADR 0023). Human-only commands and fields refuse with exit 8 when
@@ -662,9 +664,9 @@ required witness before merge (B28).
 `npm i -g adlc-loop && adlc init` (two questions: tracker and human/agent merge; `--yes` takes defaults): detect git, remote, default branch, `gh` auth,
 `openspec`, `gitleaks`, agent hosts, package scripts → ask tracker, merge (human/agent) → write `adlc.yaml` (`requires`
 = this version; checks drafted from scripts `lint`, `test`, `typecheck`, `build`, `e2e`, plus `secrets` when gitleaks
-is found; none found → an empty profile and doctor refuses until checks are configured; unresolved slots → `builtin`) → push
-`adlc/tickets` (markdown) → set `adlc.id` → generate skill copies, subagents, hooks, the git fallback (R40), `AGENTS.md`
-block, `.gitignore` lines → `doctor` → `NEXT: adlc ticket new "<first thing>"`. It installs no third-party skill; it
+is found; none found → an empty profile and doctor refuses until checks are configured; unresolved slots → `builtin`) → set `adlc.id` when the machine is known → generate skill copies, subagents, hooks, the git fallback (R40), `AGENTS.md`
+block and ignore-file lines → print the commit/push/doctor --fix NEXT → publish the config on the default branch → create and push
+`adlc/tickets` (markdown) → `doctor` → `NEXT: adlc ticket new "<first thing>"`. It installs no third-party skill; it
 prints `npx skills add …` per suggested slot. The README gives host-scheduler recipes (cron, a Claude routine, a CI
 `schedule:` job) for intake and the weekly review (§13), and an adoption order, each step useful alone (B31): `init` +
 hand-written tickets → hooks and `protect` → CI and branch protection → checks at three levels → `verify-ui` →
@@ -698,7 +700,7 @@ and ends `ok`, `warning`, `gap` or `unknown` (could not check, e.g. offline; nev
 | 19 | parallel | A known lockfile at the root with an empty `env.hooks.create` warns: new worktrees have no dependencies (ADR 0027) | warn |
 | `--ci` | — | Runs 2, 3, 8, 11 without network, then the session checks in §9; never 15 or 17 (the runner has no `gh` token) | — |
 
-Init refuses a tracker kind different from the published base configuration before generating files (ADR 0018); a human must use a fresh repository to avoid reusing the session key namespace. Fresh origins with no commits use the local symbolic branch while drafting. With a pushed initial commit, init creates the tickets branch while drafting, then prints the actual configure commit/push/init sequence; follow the printed NEXT commands until doctor is green. The static config template protects `.env` and `.env.local`; broader secret patterns remain a human config choice under the literal-segment rule. Absent `.github/workflows/adlc.yml` and `adlc-checks.yml` are drafted from the shipped templates; an existing file is preserved. Doctor checks bash availability and refuses unsafe or malformed local settings overrides; manual dependency/model choices are printed as manual instructions.
+Init refuses a tracker kind different from the published base configuration before generating files (ADR 0018); a human must use a fresh repository to avoid reusing the session key namespace. Fresh origins with no commits use the local symbolic branch while drafting. Init drafts the files, then prints the configure commit/push/doctor --fix sequence. Only after the default branch contains the config does doctor --fix create and push a missing markdown tickets branch (ADR 0028, F6); follow the printed NEXT commands until doctor is green. The static config template protects `.env` and `.env.local`; broader secret patterns remain a human config choice under the literal-segment rule. Absent `.github/workflows/adlc.yml` and `adlc-checks.yml` are drafted from the shipped templates; an existing file is preserved. Doctor checks bash availability and refuses unsafe or malformed local settings overrides; manual dependency/model choices are printed as manual instructions.
 
 ## 11. Repository tree and module budgets
 
@@ -719,35 +721,35 @@ adlc/
 | Module | Purpose | Lines |
 |---|---|---|
 | `proc.ts` | cross-spawn wrapper: argv, cwd, env, timeout with tree kill, tail capture, stdin; executable lookup; `spawnDetached` | 120 |
-| `contracts.ts` | Pure parsers/validators: Brief (+`Measure:`, `[ui]`), Evidence, Decisions, tasks + box-flip diff, cites, sections, scope/`files` globs, size table; `Refusal` and the problem catalogue lookup (`refuse`, `refusal`); the shared predicates (`terminal`, `hasHeading`, `within`, `isAgent`); admission and readiness; envelope text; the `Command` definition types | 440 |
+| `contracts.ts` | Pure parsers/validators: Brief (+`Measure:`, `[ui]`), Evidence, Decisions, tasks + box-flip diff, cites, sections, scope/`files` globs, size table; `Refusal` and the problem catalogue lookup (`refuse`, `refusal`); the shared predicates (`terminal`, `hasHeading`, `within`, `isAgent`); admission and readiness; envelope text; the `Command` definition types | 430 |
 | `git.ts` | git exec, plumbing write (one or more files), fetch/push classification, worktrees and clean-worktree adoption, diff, ls-tree, lock, atomic file write, the ref and object snapshot (one `for-each-ref`, one `cat-file --batch`) | 320 |
-| `config.ts` | zod schema (`version`, `x-*`), load from `origin/<default>`, version check, templating, stage → slot | 210 |
-| `session.ts` | Session schema, read/serialise, clone identity, holder and push-first writes, the claim fence (`holds`), park, human stops and answers, the review bar, gate and approval types | 310 |
-| `claim.ts` | sync-in; commands `start` (readiness, admission, cap, usage gate, `--spawn`), `take`, `handoff` (`--to` via env, ADR 0011) | 290 |
+| `config.ts` | zod schema (`version`, `x-*`), load from `origin/<default>`, version check, templating, stage → slot | 200 |
+| `session.ts` | Session schema, read/serialise, clone identity, holder and push-first writes, the claim fence (`holds`), park, human stops and answers, the review bar, gate and approval types | 300 |
+| `claim.ts` | sync-in; commands `start` (readiness, admission, cap, usage gate, `--spawn`), `take`, `handoff` (`--to` via env, ADR 0011) | 270 |
 | `proof.ts` | Command `proof`: check runner with before/after guard, selection, freshness, platform labels; M3 adds AC and `[ui]` coverage | 240 |
 | `review.ts` | M3. Command `review`: findings merge, closure and withdrawal-cite rules, waiver, bar, attestation; the verify gate | 220 |
 | `tracker/index.ts` | Adapter interface and factory; command `ticket` | 80 |
 | `tracker/markdown.ts` | Markdown adapter: ticket schema, ranking, `ticket.rev`, source dedupe, skeleton, idempotent split, corrupt-ticket isolation | 240 |
-| `tracker/github.ts` | M4. GitHub adapter: labels and body lines, zod `gh` parsing | 230 |
+| `tracker/github.ts` | M4. GitHub adapter: labels and body lines, zod `gh` parsing | 240 |
 | `stages.ts` | Gates office-hours → build and skill stamps; commands `advance`, `regress`, `wait`, `approve`, `drop`, `split`; approval rules; `next`; card text | 540 |
 | `env.ts` | M5. Command `env`: ports, `.adlc.env`, env hooks, disposable-file removal; ssh handoff; agent spawn | 320 |
 | `land.ts` | M4. Archive and evidence removal, base merge, verify re-entry, protection read, PR, one CI read, merge, measure follow-up; command `update` (base merge before land, ADR 0027) | 350 |
-| `status.ts` | Commands `status` and `next`: ready queue, ranking, preflight problems, `--human`, ticket-level and stage cards; metrics and raw session facts | 380 |
-| `host.ts` | M3. Hook handlers (deny list, `protect`, main checkout, post-edit, pre-commit), attestation rewrite, generated files | 320 |
+| `status.ts` | Commands `status` and `next`: ready queue, ranking, preflight problems, `--human`, ticket-level and stage cards; metrics and raw session facts | 370 |
+| `host.ts` | M3. Hook handlers (deny list, `protect`, main checkout, post-edit, pre-commit), attestation rewrite, generated files | 310 |
 | `setup.ts` | M3/M6. init (+ pre-commit install), 19 doctor table rows with areas, `unknown` and audit table, `--ci` | 540 |
 | `cli.ts` | Static composition of the owners' `commands`; argument parsing, bootstrap dispatch, human-only policy, pre-sync guards, envelope, exit codes, help | 200 |
-| **Total** | Hard cap **5,300** for the dogfood-fix pass (R60; R58's 5,200 returns after its simplification pass); measured **5258** at ADR 0027. Per-module caps are measured size rounded up to ten | **5,300** |
+| **Total** | Hard cap **5,200** restored by R60 and ADR 0028; measured **5,198**. Per-module caps are measured size rounded up to ten | **5,200** |
 
 Shipped agent prose remains under the 900-line hard cap; ADR 0024 records final measurements. The refusal catalogue has its own 303-line cap (ADR 0027). Both caps are tests (`budget.test.ts` counts non-blank lines), and so is every module: a built module's cap is its
 measured size rounded up to ten (the override table in `budget.test.ts`, ADR 0007); an unbuilt module's cap is its
 number above. The total binds independently of the module caps. Raising any of them takes an ADR.
-R58 fixes the hard total. ADRs 0009–0021 retain historical measurements; ADR 0022 records this integration. The problem catalogue is separately counted and capped at its measured size rounded up to ten, so moving a refusal into data does not make its size disappear.
+R60 restores R58's 5,200 hard total. ADRs 0009–0021 retain historical measurements; ADR 0022 records this integration. The problem catalogue is separately counted and capped at its measured size rounded up to ten, so moving a refusal into data does not make its size disappear.
 
 **Composition** (ADR 0006). Each owner module exports `commands`: plain definitions (name, synopsis, purpose,
 `humanOnly`, args, positional count, key and session requirements, handler). `cli.ts` only composes them: it parses
 with the definition's own args, enforces human-only once, syncs the session the definition asks for and prints the
-envelope; `--help` is generated from the definitions. `review` and `land` also export `gates` (keyed by stage),
-`approvals` and `approveArgs`, which `stages` composes into `advance`, `approve`, `next` and `status`; `land` exports
+envelope; `--help` is generated from the definitions. `review` exports `gates` (keyed by stage) and `approveArgs`; `review` and `land` export
+`approvals`, which `stages` composes into `advance`, `approve`, `next` and `status`; `land` exports
 `doctorChecks` (`local` and `ci` lists, handed to `setup`), `beforeCommands` (guards run before session sync) and
 `leave` (run by `regress` and `drop` after validation, before their write); `tracker/index` holds the `adapters`
 registry. Adding a command, gate, approval rule, doctor check or adapter edits only its owner, never `cli.ts`,

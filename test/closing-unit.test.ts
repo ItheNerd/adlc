@@ -199,7 +199,7 @@ test('brief.approval-rechecks-criteria: a changed draft cannot omit a ticket cri
   });
 });
 
-const next = statusCommands();
+const next = statusCommands;
 async function packet(size: 'xs' | 'l', roles: unknown, verification = '- unit: it works') {
   const t = ticket({ size, body: body(verification) }),
     rev = { ref: 't-1' as const, kind: 'change' as const, rev: revision(t) },
