@@ -278,8 +278,7 @@ test.concurrent('push-first.accepted-write-parks-concurrent-local-commit-and-war
   await w.stubs.script('git', {
     rules: [{ match: ['push'], times: 1, builtin: true, pause: 'approve-push' }],
   });
-  const pending = a.run(['approve', 't-1', '--input', '-'], {
-    input: 'approved',
+  const pending = a.run(['approve', 't-1', '-m', 'approved'], {
     timeoutMs: task.timeout,
   });
   let saved = '';

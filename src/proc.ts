@@ -10,11 +10,12 @@ type Options = {
   tailChars?: number;
   onOutput?: (chunk: string) => void;
   input?: string;
+  terminal?: boolean;
 };
 type Result = { code: number | null; stdout: string; stderr: string; timedOut: boolean };
 export function proc(
   argv: [string, ...string[]],
-  { cwd, env, timeoutMs = 600_000, tailChars = 65_536, onOutput, input }: Options = {},
+  { cwd, env, timeoutMs = 600_000, tailChars = 65_536, onOutput, input, terminal }: Options = {},
 ) {
   return new Promise<Result>((resolve, reject) => {
     const child = spawn(argv[0], argv.slice(1), {
@@ -22,13 +23,15 @@ export function proc(
       env: { ...process.env, ...env },
       shell: false,
       windowsHide: true,
-      stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'],
+      stdio: terminal
+        ? ['inherit', 'pipe', 'inherit']
+        : [input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'],
     });
     if (input !== undefined) child.stdin!.end(input);
     const tail = { stdout: '', stderr: '' };
     let timedOut = false;
     for (const stream of ['stdout', 'stderr'] as const)
-      child[stream]!.setEncoding('utf8').on('data', (chunk: string) => {
+      child[stream]?.setEncoding('utf8').on('data', (chunk: string) => {
         onOutput?.(chunk);
         tail[stream] = (tail[stream] + chunk).slice(-tailChars);
       });

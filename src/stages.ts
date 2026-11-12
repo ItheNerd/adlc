@@ -1,3 +1,4 @@
+import { confirmApproval, approval } from './approval.js';
 import { createTracker } from './tracker/index.js';
 import { parse } from 'yaml';
 import { readFile } from 'node:fs/promises';
@@ -25,7 +26,7 @@ export function next(doc: Document) {
   if (C.terminal(s)) return { cmd: 'adlc status --ready', why: 'Choose new work' };
   if (s.wait)
     return {
-      cmd: `adlc approve ${s.key}${C.answerReasons.includes(s.wait.reason) ? ' --input -' : ''}`,
+      cmd: `adlc approve ${s.key}${C.answerReasons.includes(s.wait.reason) ? ' -m "Answer"' : ''}`,
       why: s.wait.reason,
     };
   const open = s.findings.filter((f) => f.status === 'open').map((f) => `${f.id} ${f.sev}`);
@@ -71,6 +72,7 @@ export async function integrity(
     const cmd = frozen ? out : `adlc ${inspect ? 'advance' : 'approve'} ${s.key}`;
     throw refusal('scope.changed', cmd);
   }
+  if (s.stage !== 'office-hours' && !s.wait) await approval(git, config, doc, doc.tip!, 'brief');
   for (const key of ticket.blocked_by)
     refuse(await tracker.done(key), 'ticket.blocked', `adlc status ${key}`, key);
 }
@@ -312,9 +314,9 @@ export async function approve(
     (!needsAnswer || messages.length >= Math.max(1, wait.q.length)) &&
       messages.every((m) => m.trim()),
     'approve.answer',
-    `adlc approve ${key} --input -`,
+    `adlc approve ${key} -m "Answer"`,
   );
-  refuse(!no || messages.length, 'approve.no-answer', `adlc approve ${key} --no --input -`);
+  refuse(!no || messages.length, 'approve.no-answer', `adlc approve ${key} --no -m "Answer"`);
   recordAnswers(doc, messages, no);
   s.state = 'running';
   s.wait = null;
@@ -451,7 +453,7 @@ export function commands(
     },
     {
       name: 'approve',
-      synopsis: 'key [-m "answer" | --input -] [--no]',
+      synopsis: 'key [-m "answer" | --input file] [--no]',
       purpose: 'Answer or approve a human stop',
       humanOnly: true,
       key: 'required',
@@ -465,7 +467,11 @@ export function commands(
       async run({ git, config, doc, key, stale, values }) {
         refuse(!stale, 'approve.offline', `adlc approve ${key}`);
         const input = C.stringFlag(values, 'input'),
-          no = !!values.no,
+          approvingBrief =
+            ['approve-brief', 'scope-change'].includes(doc.meta.wait?.reason ?? '') && !values.no;
+        C.refuse(input !== '-', 'usage.args', `adlc approve ${key} -m "Answer"`);
+        if (!approvingBrief) await confirmApproval(git, doc);
+        const no = !!values.no,
           messages = input
             ? (await readInput(input, 'approve', key)).trim().split(/\r?\n/)
             : C.listFlag(values, 'm');
@@ -483,7 +489,13 @@ export function commands(
             throw refusal('scope.changed', `adlc advance ${key}`);
           await approve(git, config, d, messages, no, answers, values);
         };
-        return output(await pushFirst(git, key, change, true));
+        const approved = await pushFirst(git, key, change, true, async (candidate, sha) => {
+          if (!approvingBrief) return;
+          await confirmApproval(git, candidate, sha);
+          if (candidate.meta.brief_hash)
+            await approval(git, config, candidate, sha, 'brief', 'sign');
+        });
+        return output(approved);
       },
     },
     {

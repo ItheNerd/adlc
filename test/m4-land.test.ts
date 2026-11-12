@@ -387,7 +387,7 @@ test.concurrent('land.agent-merge: exit 8 without strict checks or a merge queue
   const s = await ready({
     witness: true,
     config: (c) => {
-      c.human = [];
+      c.human = { gates: [], unsigned: true };
     },
     session: (doc) => {
       doc.meta.human = [];

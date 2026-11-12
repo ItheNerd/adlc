@@ -34,31 +34,12 @@ async function verified() {
     at = await toStage(r, 'verify');
   return { r, at };
 }
-test.concurrent('review.self-attested-refused', async () => {
+test.concurrent('review.independence-is-advisory: the signature is the human authority', async () => {
   const { r, at } = await verified();
-  const bad = await review(r, at, { findings: [] }, []);
-  expect(bad.code).toBe(8);
-  expect(bad.problems[0].id).toBe('review.attestation');
-  expect((await review(r, at, { findings: [] })).ok).toBe(true);
-  const advanced = await r.run(['advance', 't-1'], at);
-  expect(advanced.ok, JSON.stringify(advanced)).toBe(true);
-  expect(advanced.data.stage).toBe('land');
+  expect((await review(r, at, { findings: [] }, [])).data.review.attested).toBe('self');
+  expect((await r.run(['advance', 't-1'], at)).data.stage).toBe('land');
 });
-test.concurrent('F2 review.agent-cannot-supply-or-replay-hook-attestation', async () => {
-  const { r, at } = await verified(),
-    file = join(r.dir, 'review.yaml');
-  await writeFile(file, 'findings: []\n');
-  const run = (token: string) =>
-    r.run(['review', 't-1', '--stage', 'code', '--input', file, '--attest', token], at, {
-      ADLC_AGENT: '1',
-    });
-  const forged = await run('adlc-reviewer');
-  expect([forged.code, forged.problems[0]?.id]).toEqual([8, 'review.attestation']);
-  const token = await attest(at);
-  expect((await run(token)).ok).toBe(true);
-  const replay = await run(token);
-  expect([replay.code, replay.problems[0]?.id]).toEqual([8, 'review.attestation']);
-});
+
 test.concurrent('review.close-needs-change', async () => {
   const { r, at } = await verified();
   expect((await review(r, at, { findings: [finding] })).data.findings[0].id).toBe('R1');
@@ -124,7 +105,7 @@ test.concurrent('approve.waive-human-only', async () => {
   await review(r, at, { findings: [finding] });
   await r.run(['wait', 't-1', '--reason', 'reserved', '-q', 'Accept risk?'], at);
   const stopped = await review(r, at, { findings: [{ ...finding, id: 'R1' }] });
-  expect([stopped.code, stopped.next.cmd]).toEqual([4, 'adlc approve t-1 --input -']);
+  expect([stopped.code, stopped.next.cmd]).toEqual([4, 'adlc approve t-1 -m "Answer"']);
   const args = ['approve', 't-1', '--waive', 'R1', '-m', 'Accepted output risk'];
   const bad = await r.run(args, at, { ADLC_AGENT: '1' });
   expect(bad.code).toBe(8);

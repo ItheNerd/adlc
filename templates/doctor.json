@@ -40,6 +40,12 @@
   ],
   "identity": ["parallel", "clone identity set", "adlc doctor --fix", "minutes"],
   "author": ["codebase", "git author identity set", "", "minutes"],
+  "signing": [
+    "codebase",
+    "Base signers protected; Git verifies an SSH test signature",
+    "ssh-keygen -t ed25519 -f ~/.ssh/adlc_approve",
+    "minutes"
+  ],
   "deps": [
     "parallel",
     "env.hooks.create installs dependencies when a lockfile exists",
@@ -99,18 +105,6 @@
     "Call adlc hook pre-commit from your own pre-commit hook; rerun adlc doctor"
   ],
   "executable": ["codebase", "executable", "", "minutes"],
-  "local": [
-    "hooks",
-    "settings.local.json must preserve agent guards",
-    "Edit .claude/settings.local.json to preserve ADLC_AGENT=1 and hooks; rerun adlc doctor",
-    "minutes"
-  ],
-  "self": [
-    "parallel",
-    "Claude is available; reviewer attestation is self-reported",
-    "Set roles.reviewer.attest: hook in adlc.yaml; commit and publish",
-    "minutes"
-  ],
   "skill": [
     "codebase",
     "skill resolves",
@@ -123,13 +117,6 @@
     "guide file resolves on the default branch",
     "Commit the guide file (text, at most 16 KiB) to the default branch or remove the guide; rerun adlc doctor",
     "minutes"
-  ],
-  "commands": [
-    "hooks",
-    "protect.commands entries never match (quote, backslash, extra space or ./ path) or block the loop",
-    "Edit protect.commands in adlc.yaml; commit and publish",
-    "minutes",
-    "adlc next t-1 --card; adlc advance t-1 --input -; adlc proof t-1; adlc review t-1 --stage code --input -; adlc land t-1; adlc ticket new x; git commit -am work; git push origin adlc/t-1"
   ],
   "parallel": [
     "parallel",

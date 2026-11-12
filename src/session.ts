@@ -1,3 +1,5 @@
+import { PNG } from 'pngjs';
+import { decode } from 'jpeg-js';
 import type { Config } from './config.js';
 import { readFile, realpath, stat } from 'node:fs/promises';
 import { resolve } from 'node:path';
@@ -173,7 +175,7 @@ export async function writeSession(
       const bytes = await readFile(file).catch(() => Buffer.alloc(0));
       const regular = (await stat(file).catch(() => null))?.isFile();
       const real = (await realpath(file).catch(() => '')) === file;
-      const image = real && regular && C.realImage(bytes);
+      const image = real && regular && realImage(bytes);
       refuse(image, 'review.evidence', `adlc next ${s.key} --card`);
       blobs[path] = await git.exec(['hash-object', '-w', '--', path]);
     }
@@ -208,6 +210,7 @@ export async function pushFirst(
   key: string,
   change: (doc: Document) => unknown,
   human: boolean,
+  authorize?: (doc: Document, sha: string) => Promise<void>,
 ) {
   return lock(git, key, async () => {
     const ref = `adlc/${key}`,
@@ -218,6 +221,7 @@ export async function pushFirst(
       await git.guardFile(ref, sessionPath(key));
       await change(doc);
       const sha = await commitSession(git, doc, doc.tip, human);
+      await authorize?.(doc, sha);
       if (await git.accepted(sha, ref)) {
         const local = (await git.tip(ref)) ? await git.exec(['rev-parse', '--verify', ref]) : null;
         if (local) {
@@ -292,9 +296,23 @@ export function recordAnswers(doc: Document, messages: string[], no: boolean) {
   return `H${n}`;
 }
 export function refuseIfWaiting(doc: Document, command: 'proof' | 'review') {
-  refuse(!doc.meta.wait, `${command}.wait`, `adlc approve ${doc.meta.key} --input -`);
+  refuse(!doc.meta.wait, `${command}.wait`, `adlc approve ${doc.meta.key} -m "Answer"`);
 }
 export function stop(doc: Document, reason: NonNullable<Session['wait']>['reason'], q: string[]) {
   doc.meta.state = 'awaiting-human';
   doc.meta.wait = { reason, q, at: now() };
+}
+
+export function realImage(b: Buffer) {
+  if (b.length < 1024 || b.length > 20 * 1024 * 1024) return false;
+  try {
+    const png = b.toString('hex', 0, 8) === '89504e470d0a1a0a';
+    if (png && b.readUInt32BE(16) * b.readUInt32BE(20) > 32_000_000) return false;
+    const { width, height, data } = png
+      ? PNG.sync.read(b, { checkCRC: true })
+      : decode(b, { tolerantDecoding: false, maxResolutionInMP: 32, maxMemoryUsageInMB: 256 });
+    return [width, height].every((n) => n >= 32 && n <= 16_384) && data.length > 0;
+  } catch {
+    return false;
+  }
 }

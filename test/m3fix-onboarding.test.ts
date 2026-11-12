@@ -1,3 +1,4 @@
+import { unsigned } from './helpers/fresh.js';
 import { mkdir, writeFile, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect, test } from 'vite-plus/test';
@@ -28,6 +29,7 @@ test('F1 F3 M1 init.fresh-empty-repo-follows-every-next-to-green-doctor', async 
   );
   const shell = await posixShell();
   let result = await a.run(['init', '--yes'], { at: cwd });
+  await unsigned(cwd);
   expect(result.json?.problems, result.stdout + result.stderr).toEqual([]);
   expect([0, 3]).toContain(result.code);
   for (let step = 0; result.code !== 0 && step < 6; step++) {
@@ -53,24 +55,4 @@ test('F19 doctor.malformed-hook-groups-refuse-before-writing', async () => {
   expect(result.code).toBe(2);
   expect(result.json.problems[0].id).toBe('hooks.settings');
   expect(await readFile(file, 'utf8')).toBe(raw);
-});
-
-test('F6 doctor.local-settings-override-is-a-gap', async () => {
-  const w = await world(),
-    a = w.machines[0]!;
-  await w.stubs.script('gh', { ...(await w.stubs.read('gh')), ...green });
-  await mkdir(join(a.cwd, '.claude'));
-  await writeFile(
-    join(a.cwd, '.claude/settings.local.json'),
-    '{"disableAllHooks":true,"env":{"ADLC_AGENT":"0"}}',
-  );
-  const result = await a.run(['doctor', '--fix']);
-  expect(result.code).toBe(3);
-  expect(result.json.data.rows).toContainEqual(
-    expect.objectContaining({
-      area: 'hooks',
-      state: 'gap',
-      detail: expect.stringContaining('settings.local.json'),
-    }),
-  );
 });

@@ -2,7 +2,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { parseDocument } from 'yaml';
 import { expect, test } from 'vite-plus/test';
-import { green, ready, rewrite } from './m4-ready.js';
+import { green, ready } from './m4-ready.js';
 import { exec, pathKey } from './helpers/stubs.js';
 
 test.concurrent.each(['spaces', 'reordered YAML'])(
@@ -45,30 +45,6 @@ test.concurrent.each(['spaces', 'reordered YAML'])(
     expect((await s.gh()).filter((a) => a[1] === 'merge')).toEqual([]);
   },
 );
-
-test.concurrent('land.repointed-shas-refused', async () => {
-  const s = await ready();
-  await s.github(green);
-  expect((await s.run(['land', 't-1'])).problems[0].id).toBe('land.merge');
-  await writeFile(join(s.at, 'src/app.ts'), 'export const hello = "UNREVIEWED";\n');
-  await s.r.commit(s.at, 'unreviewed');
-  const head = await s.r.git(['rev-parse', 'HEAD'], s.at);
-  await rewrite(s.r, s.at, 'forge both shas', (d) => {
-    d.meta.gates.verify!.sha = head;
-    d.meta.review!.sha = head;
-  });
-  const ci = await s.run(['doctor', '--ci']);
-  expect(ci.data.rows).toContainEqual(
-    expect.objectContaining({
-      state: 'gap',
-      detail: expect.stringContaining('Gates office-hours'),
-    }),
-  );
-  const approved = await s.run(['approve', 't-1']);
-  expect([approved.code, approved.problems[0]?.id]).toEqual([3, 'land.head-moved']);
-  expect(await s.origin('main')).not.toBe(await s.origin('adlc/t-1'));
-  expect((await s.gh()).filter((a) => a[1] === 'merge')).toEqual([]);
-});
 
 test.concurrent('land.agent-opened-pr-redone-and-take-recovers', async () => {
   const s = await ready();

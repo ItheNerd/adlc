@@ -16,7 +16,8 @@ import { adapters } from './tracker/index.js';
 import { owned } from './host.js';
 import { currentHost, guideFile, hosts, skillFile } from './stages.js';
 import { type Command, type DoctorCheck, refuse, refusal, Refusal } from './contracts.js';
-import { commandMatches, stringFlag } from './contracts.js';
+import { stringFlag } from './contracts.js';
+import { checkSigning } from './approval.js';
 
 const hookEntry = z.looseObject({
   hooks: z.array(z.looseObject({ type: z.string(), command: z.string().optional() })),
@@ -40,6 +41,8 @@ const read = (path: string) =>
     .catch(() => '');
 async function generate(git: Git, config: Config, fix: boolean) {
   const files: Record<string, string> = {};
+  if (!(await read(join(git.root, '.adlc/allowed_signers'))))
+    files['.adlc/allowed_signers'] = '# email namespaces="git" ssh-ed25519 ...\n';
   const skill = await readFile(new URL('../skills/adlc/SKILL.md', import.meta.url), 'utf8');
   for (const pattern of [owned.claudeSkill, owned.codexSkill])
     files[pattern.replace('**', 'SKILL.md')] = skill;
@@ -149,7 +152,7 @@ const warn = (bad: unknown, detail?: string, fix?: string): Result => [
   detail,
   fix,
 ];
-const onCi = ['origin', 'version', 'checks', 'models', 'generated', 'ci'];
+const onCi = ['origin', 'version', 'checks', 'models', 'ci'];
 export function commands(
   checks: Record<'local' | 'ci', DoctorCheck<Git, Config>[]>,
 ): Command<Git, Config>[] {
@@ -162,6 +165,7 @@ export function commands(
       const git = await repository(cwd),
         ci = !!values.ci,
         fix = !!values.fix && !ci;
+      if (ci) await snapshot(git, 'adlc/tickets');
       const config = ci
         ? configSchema.parse(parse((await git.show(`origin/${git.branch}`, 'adlc.yaml')) ?? ''))
         : (await loadConfig(git, pkg.version, pkg.name, !!values.fix)).config;
@@ -230,6 +234,7 @@ export function commands(
           undefined,
           setIdentity,
         ],
+        signing: () => checkSigning(git, config).then((warning) => warn(warning, warning)),
         deps: async () => {
           const files = await readdir(git.root);
           const locked = doctorRows.deps[4]!.split(' ').some((f) => files.includes(f));
@@ -323,22 +328,6 @@ export function commands(
             `executable ${name}`,
             `Install ${name} on PATH; rerun adlc doctor`,
           ]),
-        local: async () => {
-          const local = await read(join(git.root, '.claude/settings.local.json'));
-          if (!local) return undefined;
-          let safe = false;
-          try {
-            const s = settingsSchema.parse(JSON.parse(local));
-            safe = !s.disableAllHooks && !s.hooks && [undefined, '1'].includes(s.env?.ADLC_AGENT);
-          } catch {
-            /* malformed overrides must be repaired by the human */
-          }
-          return [safe];
-        },
-        self: async () =>
-          config.roles.reviewer.attest === 'self' && (await proc.available('claude', git.root))
-            ? ['warning']
-            : undefined,
         skill: async () => {
           const lock = await read(join(git.root, 'skills-lock.json')),
             guided = Object.entries(config.guides),
@@ -378,15 +367,6 @@ export function commands(
                 (e): Result => [settled(e)[0], `guide ${name}: ${e.message}`, doctorRows.guide[2]],
               ),
           ),
-        commands: async () => {
-          const loop = doctorRows.commands[4]!.split('; '),
-            dead = (e: string) =>
-              /["'`^\\]|\s\s|\/\/|(?:^|[\s/])\.\.?\//.test(e) ||
-              e !== e.trim() ||
-              loop.some((c) => commandMatches(c, e)),
-            broken = config.protect.commands.filter(dead).join(', ');
-          return broken ? [false, `${doctorRows.commands[1]}: ${broken}`] : undefined;
-        },
         parallel: async () => {
           const tags = Object.entries(config.risk).map(([t, r]) => `${t} (${r.paths.join(', ')})`),
             sequenced = tags.length && doctorRows.parallel[4]!.replace('{}', tags.join(', '));
@@ -487,7 +467,6 @@ export function commands(
           const substitutions = {
             requires: JSON.stringify(pkg.version),
             tracker: JSON.stringify(tracker),
-            attest: (await proc.available('claude', git.root)) ? 'hook' : 'self',
             checks: JSON.stringify({
               checks: selected,
               profiles: { full: Object.keys(selected) },
@@ -497,7 +476,8 @@ export function commands(
           };
           const draft = parse(await template('adlc.yaml', substitutions)),
             proposed: Config['guides'] = parse(await template('guides.yaml'));
-          draft.human = merge === 'human' ? ['merge'] : [];
+          draft.human.gates = merge === 'human' ? ['merge'] : [];
+          draft.approval_repository = await git.exec(['remote', 'get-url', 'origin']);
           draft.guides = {};
           for (const [name, g] of Object.entries(proposed))
             if (

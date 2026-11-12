@@ -1,6 +1,6 @@
 import { readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { parse } from 'yaml';
+import { parse, stringify } from 'yaml';
 import { expect, test } from 'vite-plus/test';
 import { bothHosts, fresh, onboard, put } from './helpers/fresh.js';
 import { world } from './helpers/machine.js';
@@ -126,10 +126,15 @@ test.concurrent('doctor.each-check-has-fix and doctor.audit-table-areas: every r
   expect(text.at(-2)).toMatch(/^NEXT: adlc doctor --fix {2}# Regenerate/);
   expect((await a.run(['doctor', '--fix'], { at: cwd, env })).code).toBe(0);
   // A gap only a human can repair is manual.
-  await put(cwd, { '.claude/settings.local.json': '{"disableAllHooks":true}' });
+  const signed = parse(await readFile(join(cwd, 'adlc.yaml'), 'utf8'));
+  signed.human.unsigned = false;
+  await put(cwd, { 'adlc.yaml': stringify(signed) });
+  await a.git(['add', 'adlc.yaml'], cwd);
+  await a.git(['commit', '-m', 'Require signing'], cwd);
+  await a.git(['push', 'origin', 'HEAD'], cwd);
   const manual = await a.run(['doctor'], { at: cwd, env });
   expect(manual.json.data.areas).toContainEqual({
-    area: 'hooks',
+    area: 'codebase',
     state: 'gap',
     fix: 'manual',
     effort: 'minutes',

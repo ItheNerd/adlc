@@ -19,7 +19,7 @@ roles:
   explorer: { models: [gpt-6.1-sol], effort: low }
   builder: { models: [gpt-6.1-sol], effort: medium }
   reviewer: { models: [opus], effort: high, attest: hook }
-human: [merge]
+human: { gates: [merge], unsigned: true }
 risk: {}
 intake: { sources: [] }
 protect: { paths: [], main_checkout: true }

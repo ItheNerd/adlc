@@ -13,7 +13,7 @@ slots:
   review: builtin
   verify-ui: builtin
 protect:
-  paths: [.env, .env.local, migrations/**, .github/workflows/**]
+  paths: [.env, .env.local, migrations/**, .github/workflows/**, .adlc/allowed_signers]
   main_checkout: true
 plan:
   tasks: openspec/changes/{key}/tasks.md
@@ -21,8 +21,8 @@ plan:
 roles:
   explorer: { models: [haiku], effort: low }
   builder: { models: [sonnet], effort: medium }
-  reviewer: { models: [opus], effort: high, attest: __attest__ }
-human: [merge]
+  reviewer: { models: [opus], effort: high }
+human: { gates: [merge], key: ~/.ssh/adlc_approve }
 rounds: { cap: 2 }
 concurrency: { max_live_sessions: 6 }
 env:

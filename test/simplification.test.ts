@@ -1,7 +1,7 @@
 import { rm, utimes, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect, test } from 'vite-plus/test';
-import { fresh } from './helpers/fresh.js';
+import { fresh, unsigned } from './helpers/fresh.js';
 import { world } from './helpers/machine.js';
 import { posixShell } from './helpers/stubs.js';
 import { section } from '../src/contracts.js';
@@ -15,6 +15,7 @@ test('init.publish-before-tracker (F6): one init and its NEXT commands finish wi
   await a.git(['commit', '-m', 'Initial application'], cwd);
   await a.git(['push', '-u', 'origin', 'HEAD'], cwd);
   const init = await a.run(['init', '--yes'], { at: cwd, env });
+  await unsigned(cwd);
   expect(init.code).toBe(3);
   expect(await a.git(['ls-remote', '--heads', 'origin', 'adlc/tickets'], cwd)).toBe('');
   expect(init.json.next.cmd).not.toContain('adlc init');

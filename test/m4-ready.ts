@@ -8,6 +8,7 @@ import type { z } from 'zod';
 import { packedCli } from './helpers/cli.js';
 import { built, repo, toStage, type Repo } from './helpers/repo.js';
 import { exec, installStubs, launcher, pathKey } from './helpers/stubs.js';
+import { terminalArgs } from './helpers/terminal.js';
 
 /** Branch protection and CI as a repository ready to land has them. */
 export const green = {
@@ -18,6 +19,8 @@ export const green = {
   ],
 };
 type Options = {
+  base?: (r: Repo) => Promise<void>;
+  prepare?: (r: Repo, at: string) => Promise<void>;
   /** Edits the adlc.yaml on main; the session is rebased onto it with plain git. */
   // oxlint-disable-next-line typescript/no-explicit-any
   config?: (config: any) => void;
@@ -57,7 +60,7 @@ export async function ready(o: Options = {}) {
     stubs = await installStubs(join(r.dir, 'stubs'));
   // As in world(): the generated host hooks call `adlc` from PATH, and doctor checks it (ADR 0027).
   await launcher(stubs.bin, 'adlc', [process.execPath.replaceAll('\\', '/'), bin]);
-  if (o.config || o.witness) {
+  if (o.config || o.witness || o.base) {
     // The snapshot's session started from the old base: merge the new config in and start there.
     const config = parse(await readFile(join(r.cwd, 'adlc.yaml'), 'utf8'));
     o.config?.(config);
@@ -67,6 +70,7 @@ export async function ready(o: Options = {}) {
       const flow = await readFile('templates/ci.yml', 'utf8');
       await writeFile(join(r.cwd, '.github/workflows/adlc.yml'), flow);
     }
+    await o.base?.(r);
     await writeFile(join(r.cwd, 'adlc.yaml'), stringify(config));
     await r.commit(r.cwd, 'config');
     await r.git(['fetch', '-q', 'origin'], at);
@@ -76,6 +80,7 @@ export async function ready(o: Options = {}) {
       doc.meta.base.sha = base;
     });
   }
+  await o.prepare?.(r, at);
   if (o.brief) {
     for (const [result, code] of [
       [
@@ -125,11 +130,14 @@ export async function ready(o: Options = {}) {
     /** The CLI with the stubs first on PATH; returns the JSON envelope. */
     async run(args: string[], { at: cwd = at, env, input }: Run = {}) {
       const all = { ADLC_AGENT: '0', [pathKey]: stubs.path(), ...env };
-      const result = await exec([process.execPath, bin, ...args, '--json'], {
-        cwd,
-        env: all,
-        input,
-      });
+      const result = await exec(
+        [process.execPath, ...terminalArgs(args, env), bin, ...args, '--json'],
+        {
+          cwd,
+          env: all,
+          input,
+        },
+      );
       try {
         return JSON.parse(result.stdout);
       } catch {

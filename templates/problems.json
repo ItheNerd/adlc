@@ -20,10 +20,9 @@
   "build.size": [3, "Size budget exceeded: {}"],
   "build.tasks": [3, "Tasks remain unchecked"],
   "build.unpublished": [3, "Publish product commits"],
-  "ci.approval": [3, "brief_hash was not written by a human approval"],
+  "ci.approval": [3, "A valid signed approval is required: {}"],
   "ci.brief-hash": [3, "The Brief differs from its approval"],
   "ci.gates": [3, "Gates office-hours to verify must be recorded and hold at the head"],
-  "ci.label": [3, "The change needs the {} label"],
   "ci.ui-cite": [3, "Each [ui] AC needs its image at review.sha"],
   "claim.held": [5, "Another clone holds this session: {}"],
   "claim.lost": [5, "This clone lost the claim: {}"],
@@ -84,11 +83,9 @@
   ],
   "handoff.spawn": [7, "Starting the remote agent failed: {}"],
   "handoff.ssh": [7, "ssh is missing from PATH"],
-  "hook.attestation": [2, "Dispatch adlc-reviewer"],
   "hook.check": [2, "Check failed: {}"],
   "hook.command": [2, "Shell payload needs command"],
   "hook.config": [2, "Publish adlc.yaml on the default branch"],
-  "hook.default": [2, "Push only the session branch"],
   "hook.deny": [2, "The guard denied this command: {}"],
   "hook.event": [2, "Unknown hook event"],
   "hook.feedback": [2, "Edit feedback failed; fix before continuing: {}"],
@@ -98,7 +95,6 @@
   "hook.path": [2, "Edit payload needs a path"],
   "hook.payload": [2, "Invalid or oversized hook payload"],
   "hook.protected": [2, "protected: ask a human"],
-  "hook.review-command": [2, "Use one anchored review command with an optional literal stdin pipe"],
   "hook.symlink": [2, "Edit through the canonical path"],
   "hook.tool": [2, "Unsupported tool payload"],
   "hook.version": [2, "Install required CLI"],
@@ -153,13 +149,6 @@
     "narrow targets build; material targets office-hours through plan; reason required"
   ],
   "review.ac": [2, "Unknown acceptance criterion"],
-  "review.attestation": [
-    3,
-    "Independent reviewer required",
-    {
-      "8": "Review denied: {}"
-    }
-  ],
   "review.axis": [2, "A new finding needs axis, one of: {}"],
   "review.cite": [2, "Finding cite must resolve"],
   "review.cwd": [3, "Run in the session worktree"],
@@ -279,7 +268,7 @@
   "plan.input": [2, "Plan input is invalid: {}"],
   "handoff.input": [2, "Handoff input is unreadable: {}"],
   "approve.input": [2, "Approval input is unreadable: {}"],
-  "approve.human": [8, "approve is human-only: {}"],
+  "approve.human": [8, "Run approve yourself in a terminal and type yes"],
   "drop.human": [8, "drop is human-only: {}"],
   "input.invalid": [
     2,

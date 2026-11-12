@@ -710,7 +710,7 @@ test('status.rows-name-state-and-next-command', async () => {
     ['t-4', 'done'],
   ]);
   expect(['t-5', 't-2', 't-1', 't-3'].map((key) => row(key).next.cmd)).toEqual([
-    'adlc approve t-5 --input -',
+    'adlc approve t-5 -m "Answer"',
     'adlc take t-2',
     'adlc start t-1',
     'adlc status --ready',

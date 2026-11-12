@@ -8,7 +8,7 @@ import { loadConfig, type Config } from './config.js';
 import { type Command, type ProblemId, parseKey, human, isAgent } from './contracts.js';
 import { reason, refusal, refuse, flagOptions } from './contracts.js';
 
-import { loadSession, type Document } from './session.js';
+import type { Document } from './session.js';
 import { commands as hostCommands } from './host.js';
 
 const owners =
@@ -137,6 +137,7 @@ async function main() {
     emit(result.code ?? 0, result.next);
     return;
   }
+  const { loadSession } = await import('./session.js');
   const git = await repository(cwd);
   const readOnly =
     command.name === 'next' ||

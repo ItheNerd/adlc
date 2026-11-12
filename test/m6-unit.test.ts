@@ -149,7 +149,7 @@ test('status.metrics-human-touches: answers, human gates and a human merge polic
   const tie = await run(status, 'status', { git: world(1), config, values: { metrics: true } });
   expect(tie.data.metrics.at(-1)).toBe('human touches per done session: mean 4, max 4 (t-1)');
   // With `merge` out of the human gates the merge is not a human touch.
-  const agent = configSchema.parse(edited(rawConfig, 'human', []));
+  const agent = configSchema.parse(edited(rawConfig, 'human.gates', []));
   const policy = await run(status, 'status', {
     git: world(),
     config: agent,

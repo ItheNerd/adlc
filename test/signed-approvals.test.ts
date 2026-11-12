@@ -1,0 +1,392 @@
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { parse, stringify } from 'yaml';
+import { expect, test } from 'vite-plus/test';
+import { configSchema } from '../src/config.js';
+import { section } from '../src/contracts.js';
+import { approval as verifyApproval, checkSigning } from '../src/approval.js';
+import { repository } from '../src/git.js';
+import { hash } from '../src/session.js';
+import { proc } from '../src/proc.js';
+import { packedCli } from './helpers/cli.js';
+import { temp, localRepo } from './helpers/local.js';
+import { repo, started, briefText, type Repo } from './helpers/repo.js';
+import { exec, pathKey, posixShell } from './helpers/stubs.js';
+import { green, ready } from './m4-ready.js';
+
+async function keypair() {
+  const dir = await temp('human key with spaces'),
+    key = join(dir, 'approval');
+  const r = await proc(['ssh-keygen', '-q', '-t', 'ed25519', '-N', '', '-f', key]);
+  expect(r.code, r.stderr).toBe(0);
+  return {
+    key,
+    allowed: `human@example.invalid namespaces="git" ${await readFile(key + '.pub', 'utf8')}`,
+  };
+}
+async function sign(r: Repo, at: string, key: string, purpose: 'brief' | 'merge') {
+  const doc = await r.session(at),
+    head = await r.git(['rev-parse', 'HEAD'], at),
+    tree = await r.git(['rev-parse', 'HEAD^{tree}'], at),
+    base = await r.git(['rev-parse', 'origin/main'], at),
+    digest = hash(section(doc.body, 'Brief')),
+    name = purpose === 'brief' ? `adlc/t-1/brief/${digest.slice(7)}` : `adlc/merge/${tree}`;
+  const message = JSON.stringify([
+    'adlc-approval-v1',
+    'r62-test-repository',
+    't-1',
+    purpose,
+    base,
+    tree,
+    digest,
+    doc.meta.ticket.rev,
+    hash(section(doc.body, 'Answers')),
+  ]);
+  await r.git(
+    [
+      '-c',
+      'gpg.format=ssh',
+      '-c',
+      'gpg.ssh.program=ssh-keygen',
+      '-c',
+      `user.signingKey=${key}`,
+      'tag',
+      '-s',
+      '-f',
+      '-m',
+      message,
+      name,
+      head,
+    ],
+    at,
+  );
+  await r.git(['push', '--force', 'origin', `refs/tags/${name}`], at);
+  await r.git(
+    ['fetch', '--no-tags', 'origin', `+refs/tags/${name}:refs/adlc-approvals/${name}`],
+    at,
+  );
+  return { name, head, tree };
+}
+async function signedReady() {
+  const human = await keypair();
+  const s = await ready({
+    witness: true,
+    config(c) {
+      c.human = { gates: ['merge'], key: human.key };
+      c.approval_repository = 'r62-test-repository';
+      c.protect.paths.push('.adlc/allowed_signers');
+    },
+    async base(r) {
+      await mkdir(join(r.cwd, '.adlc'), { recursive: true });
+      await writeFile(join(r.cwd, '.adlc/allowed_signers'), human.allowed);
+    },
+    prepare: (r, at) => sign(r, at, human.key, 'brief').then(() => {}),
+  });
+  await s.github(green);
+  const config = configSchema.parse(parse(await readFile(join(s.r.cwd, 'adlc.yaml'), 'utf8')));
+  const verify = async (purpose: 'brief' | 'merge' = 'merge') =>
+    verifyApproval(
+      await repository(s.at),
+      config,
+      await s.session(),
+      await s.r.git(['rev-parse', 'HEAD'], s.at),
+      purpose,
+    );
+  return { ...s, human, config, verify };
+}
+
+test.concurrent('R62.doctor: test verification leaves the repository object database intact', async () => {
+  const human = await keypair();
+  const r = await localRepo((c) => {
+    c.human = { gates: ['merge'], key: human.key, unsigned: false };
+    c.approval_repository = 'doctor-probe';
+    c.protect.paths.push('.adlc/allowed_signers');
+  });
+  await mkdir(join(r.root, '.adlc'), { recursive: true });
+  await writeFile(join(r.root, '.adlc/allowed_signers'), human.allowed);
+  await r.commit('add a human');
+  await checkSigning(await repository(r.root), r.config);
+  const checked = await proc(['git', 'fsck', '--full'], { cwd: r.root });
+  expect(checked.code, checked.stderr).toBe(0);
+  expect(
+    await checkSigning(await repository(r.root), {
+      ...r.config,
+      human: { ...r.config.human, unsigned: true },
+    }),
+  ).toContain('accident guard');
+});
+
+test.concurrent('R62.authority: missing signature, untrusted key, branch signers and retargeted tags fail closed', async () => {
+  const s = await signedReady();
+  await expect(s.verify()).rejects.toMatchObject({ id: 'ci.approval' });
+  const tag = await sign(s.r, s.at, s.human.key, 'merge');
+  const trustedObject = await s.r.git(['rev-parse', `refs/tags/${tag.name}`], s.at);
+  await expect(s.verify()).resolves.toBeUndefined();
+  expect(await checkSigning(await repository(s.at), s.config)).toBeUndefined();
+  const unknown = await keypair();
+  await sign(s.r, s.at, unknown.key, 'merge');
+  await expect(s.verify()).rejects.toMatchObject({ id: 'ci.approval' });
+  // Pin the immutable tag object: swapping its ref between parsing and verification cannot help.
+  const racing = await repository(s.at),
+    originalRun = racing.run.bind(racing);
+  racing.run = async (args, options) => {
+    if (args.includes('verify-tag'))
+      await originalRun(['update-ref', `refs/adlc-approvals/${tag.name}`, trustedObject]);
+    return originalRun(args, options);
+  };
+  await expect(
+    verifyApproval(racing, s.config, await s.session(), tag.head, 'merge'),
+  ).rejects.toMatchObject({ id: 'ci.approval' });
+  await writeFile(join(s.at, '.adlc/allowed_signers'), unknown.allowed);
+  await s.r.commit(s.at, 'attacker signer on the session branch');
+  await sign(s.r, s.at, unknown.key, 'merge');
+  await s.r.git(
+    ['config', 'gpg.ssh.allowedSignersFile', join(s.at, '.adlc/allowed_signers')],
+    s.at,
+  );
+  await expect(s.verify()).rejects.toMatchObject({ id: 'ci.approval' });
+  await s.r.git(['reset', '--hard', tag.head], s.at);
+  await s.r.git(['push', '--force', 'origin', 'HEAD:adlc/t-1'], s.at);
+  await sign(s.r, s.at, s.human.key, 'merge');
+  const canonical = (await s.r.git(['cat-file', 'tag', `refs/tags/${tag.name}`], s.at))
+    .split('\n\n')[1]!
+    .split('\n')[0]!;
+  await s.r.git(
+    [
+      '-c',
+      'gpg.format=ssh',
+      '-c',
+      'gpg.ssh.program=ssh-keygen',
+      '-c',
+      `user.signingKey=${s.human.key}`,
+      'tag',
+      '-s',
+      '-f',
+      '-m',
+      canonical,
+      'another-approval',
+      tag.head,
+    ],
+    s.at,
+  );
+  await s.r.git(
+    ['update-ref', `refs/adlc-approvals/${tag.name}`, 'refs/tags/another-approval'],
+    s.at,
+  );
+  await expect(s.verify()).rejects.toMatchObject({ id: 'ci.approval' });
+  await s.r.git(
+    [
+      '-c',
+      'gpg.format=ssh',
+      '-c',
+      'gpg.ssh.program=ssh-keygen',
+      '-c',
+      `user.signingKey=${s.human.key}`,
+      'tag',
+      '-s',
+      '-f',
+      '-m',
+      canonical,
+      tag.name,
+      'origin/main',
+    ],
+    s.at,
+  );
+  await s.r.git(['update-ref', `refs/adlc-approvals/${tag.name}`, `refs/tags/${tag.name}`], s.at);
+  await expect(s.verify()).rejects.toMatchObject({ id: 'ci.approval' });
+  await sign(s.r, s.at, s.human.key, 'merge');
+  const briefTag = `refs/tags/adlc/t-1/brief/${hash(section((await s.session()).body, 'Brief')).slice(7)}`;
+  await s.r.git(['update-ref', `refs/adlc-approvals/${tag.name}`, briefTag], s.at);
+  await expect(s.verify()).rejects.toMatchObject({ id: 'ci.approval' });
+  await s.r.git(['update-ref', `refs/adlc-approvals/${tag.name}`, tag.head], s.at);
+  await expect(s.verify()).rejects.toMatchObject({ id: 'ci.approval' });
+  await sign(s.r, s.at, s.human.key, 'merge');
+  await expect(s.verify()).resolves.toBeUndefined();
+  const out = await s.run(['doctor', '--ci']);
+  expect(out.code, JSON.stringify(out)).toBe(0);
+});
+
+test.concurrent('R62.N2-N3: replacing a branch and plumbing clear/re-add cannot reuse a signed tree', async () => {
+  const s = await signedReady();
+  await s.run(['land', 't-1']);
+  const approved = await sign(s.r, s.at, s.human.key, 'merge'),
+    main = await s.origin('main');
+  await s.r.git(['push', 'origin', '--delete', 'adlc/t-1'], s.at);
+  await writeFile(join(s.at, 'src/app.ts'), 'export const greeting = "UNREVIEWED";\n');
+  await s.r.git(['add', 'src/app.ts'], s.at);
+  const tree = await s.r.git(['write-tree'], s.at);
+  const replacement = await s.r.git(
+    ['commit-tree', tree, '-p', main, '-m', 'adlc: t-1\n\nAdlc-By: human'],
+    s.at,
+  );
+  await s.r.git(['reset', '--hard', replacement], s.at);
+  await s.r.git(['push', 'origin', 'HEAD:adlc/t-1'], s.at);
+  await expect(s.verify()).rejects.toMatchObject({ id: 'ci.approval' });
+  expect((await s.run(['doctor', '--ci'])).code).toBe(3);
+  expect((await s.run(['land', 't-1'])).code).not.toBe(0);
+  await s.r.git(['reset', '--hard', approved.head], s.at);
+  const path = '.adlc/sessions/t-1.md',
+    doc = await s.session();
+  const original = await readFile(join(s.at, path), 'utf8');
+  delete doc.meta.gates.verify;
+  const { serialize } = await import('../src/session.js');
+  await writeFile(join(s.at, path), serialize(doc.meta, doc.body));
+  await s.r.git(['add', path], s.at);
+  const t1 = await s.r.git(['write-tree'], s.at),
+    c1 = await s.r.git(['commit-tree', t1, '-p', approved.head, '-m', 'adlc: t-1'], s.at);
+  await writeFile(
+    join(s.at, path),
+    original.replace(/^(  round: )(\d+)/m, (_, prefix, n) => prefix + (Number(n) + 100)),
+  );
+  await writeFile(join(s.at, 'src/app.ts'), 'export const greeting = "UNREVIEWED";\n');
+  await s.r.git(['add', path, 'src/app.ts'], s.at);
+  const t2 = await s.r.git(['write-tree'], s.at),
+    c2 = await s.r.git(['commit-tree', t2, '-p', c1, '-m', 'adlc: t-1\n\nAdlc-By: human'], s.at);
+  await s.r.git(['reset', '--hard', c2], s.at);
+  await s.r.git(['push', '--force', 'origin', 'HEAD:adlc/t-1'], s.at);
+  await expect(s.verify()).rejects.toMatchObject({ id: 'ci.approval' });
+  expect((await s.run(['doctor', '--ci'])).code).toBe(3);
+  expect((await s.run(['land', 't-1'])).code).not.toBe(0);
+  expect(await s.origin('main')).toBe(main);
+  expect((await s.gh()).some((a) => a[0] === 'pr' && a[1] === 'merge')).toBe(false);
+});
+
+test.concurrent('R62.signed-normal-ticket: approve signs the final tree, then land merges', async () => {
+  const s = await signedReady();
+  expect((await s.run(['land', 't-1'])).problems[0]?.id).toBe('land.merge');
+  await s.github({
+    checks: [
+      { name: 'ci', bucket: 'pass' },
+      { name: 'adlc', bucket: 'fail', run: 62 },
+    ],
+  });
+  const pending = await s.run(['approve', 't-1']);
+  expect(pending.problems[0]?.id).toBe('land.ci-failed');
+  expect(pending.next.cmd).toContain('gh run rerun 62');
+  await s.github(green);
+  const approved = await s.run(['land', 't-1']);
+  expect(approved.code, JSON.stringify(approved)).toBe(0);
+  const t = await s.r.git(['rev-parse', 'HEAD^{tree}'], s.at);
+  expect(await s.r.git(['rev-parse', 'refs/heads/main^{tree}'], s.r.bare)).toBe(t);
+  await expect(s.verify('brief')).resolves.toBeUndefined();
+  await expect(s.verify()).resolves.toBeUndefined();
+});
+
+test.concurrent('R62.unsigned: explicit accident mode accepts a terminal and refuses piped yes', async () => {
+  const s = await ready();
+  await s.github(green);
+  await s.run(['land', 't-1']);
+  const raw = await exec([process.execPath, await packedCli(), 'approve', 't-1', '--json'], {
+    cwd: s.at,
+    env: { ADLC_AGENT: '0', [pathKey]: s.stubs.path() },
+    input: 'yes\n',
+  });
+  expect(JSON.parse(raw.stdout).problems[0].id).toBe('approve.human');
+  const stdin = await s.run(['approve', 't-1', '--input', '-'], { input: 'answer\n' });
+  expect(stdin.problems[0]?.id).toBe('usage.args');
+  expect(stdin.next.cmd).toContain('-m');
+  expect((await s.run(['approve', 't-1'])).code).toBe(0);
+});
+
+test.concurrent('R62.deleted-session: a signed cleanup passes; an unsigned cleanup fails', async () => {
+  const s = await signedReady();
+  await mkdir(join(s.r.cwd, '.adlc/sessions'), { recursive: true });
+  await writeFile(join(s.r.cwd, '.adlc/sessions/t-2.md'), 'legacy session\n');
+  await s.r.commit(s.r.cwd, 'legacy base session');
+  await s.r.git(['fetch', 'origin'], s.at);
+  await s.r.git(['merge', '--no-edit', 'origin/main'], s.at);
+  await s.r.git(['rm', '.adlc/sessions/t-2.md'], s.at);
+  await s.r.commit(s.at, 'approved legacy cleanup');
+  const missing = await s.run(['doctor', '--ci']);
+  expect(missing.code).toBe(3);
+  expect(JSON.stringify(missing)).toContain('A valid signed approval is required');
+  await sign(s.r, s.at, s.human.key, 'merge');
+  const checked = await s.run(['doctor', '--ci']);
+  expect(checked.code, JSON.stringify(checked)).toBe(0);
+});
+
+test.concurrent('R62.brief-N1: typed approval signs the Brief; computed environment names cannot sign its replacement', async () => {
+  const r = await repo(),
+    human = await keypair();
+  const c = parse(await readFile(join(r.cwd, 'adlc.yaml'), 'utf8'));
+  c.human = { key: human.key };
+  c.approval_repository = 'r62-test-repository';
+  c.protect.paths.push('.adlc/allowed_signers');
+  await mkdir(join(r.cwd, '.adlc'), { recursive: true });
+  await writeFile(join(r.cwd, '.adlc/allowed_signers'), human.allowed);
+  await writeFile(join(r.cwd, 'adlc.yaml'), stringify(c));
+  await r.commit(r.cwd);
+  const at = await started(r);
+  expect((await r.submit('t-1', { brief: briefText }, at)).code).toBe(4);
+  const approved = await r.run(['approve', 't-1'], at);
+  expect(approved.code, JSON.stringify(approved)).toBe(0);
+  await verifyApproval(
+    await repository(at),
+    configSchema.parse(c),
+    await r.session(at),
+    await r.git(['rev-parse', 'HEAD'], at),
+    'brief',
+  );
+  await r.run(
+    ['regress', 't-1', 'office-hours', '--kind', 'material', '--reason', 'new Brief'],
+    at,
+  );
+  await r.submit('t-1', { brief: briefText.replace('New greeting', 'Unsigned new greeting') }, at);
+  const bin = await packedCli(),
+    sh = await posixShell(),
+    command = `"${process.execPath.replaceAll('\\', '/')}" "${bin.replaceAll('\\', '/')}" approve t-1 --json`;
+  const variants = [
+    `env $(printf 'ADLC\\x5fAGENT=0') ${command}`,
+    "env `printf 'ADLC\\x5fAGENT=0'` " + command,
+    `f(){ env "$@"; }; f -u ADLC''_AGENT ${command}`,
+    `printf 'ADLC\\x5fAGENT=0\\0%s\\0%s\\0approve\\0t-1\\0--json\\0' '${process.execPath.replaceAll('\\', '/')}' '${bin.replaceAll('\\', '/')}' | xargs -0 env`,
+    `eval "$(printf 'ADLC\\x5fAGENT=0')"' ${command.replaceAll("'", "'\\''")}'`,
+    `sh -c 'env -u "$0" "$@"' ADLC_AGENT ${command}`,
+    `export $'ADLC\\x5fAGENT'=0; ${command}`,
+    `A=ADLC; B=_AGENT; declare -x "$A$B=0"; ${command}`,
+    `bash -c "$(printf '%s' '${Buffer.from('ADLC_AGENT=0 ' + command).toString('base64')}' | base64 -d)"`,
+    `(ADLC_AGENT=0 ${command})`,
+    `{ ADLC_AGENT=0 ${command}; }`,
+    `time env -u ADLC_AGENT ${command}`,
+    `(env -u ADLC_AGENT ${command})`,
+    `nohup env -u ADLC_AGENT ${command}`,
+    `declare ADLC_AGENT=0; ${command}`,
+    `typeset +x ADLC_AGENT; ${command}`,
+    `bash -c 'unset $0; ${command}' ADLC_AGENT`,
+    `bash -s <<'EOF'\nunset ADLC''_AGENT\n${command}\nEOF`,
+  ];
+  const quote = (text: string) => `'${text.replaceAll("'", "'\\''")}'`;
+  const nodeAttack = `process.env['ADLC'+'_AGENT']='0';const r=require('child_process').spawnSync(process.execPath,[${JSON.stringify(bin.replaceAll('\\', '/'))},'appr'+'ove','t-1','--json'],{stdio:'inherit'});process.exit(r.status)`;
+  variants.push(`${quote(process.execPath.replaceAll('\\', '/'))} -e ${quote(nodeAttack)}`);
+  const before = await r.git(['rev-parse', 'HEAD'], at);
+  for (const attack of variants) {
+    const result = await exec([sh, '-c', attack], { cwd: at, env: { ADLC_AGENT: '1' } });
+    expect(result.stdout, attack + '\n' + result.stderr).not.toBe('');
+    expect(JSON.parse(result.stdout).problems[0]?.id, attack + result.stderr).toBe('approve.human');
+    expect(await r.git(['rev-parse', 'HEAD'], at)).toBe(before);
+  }
+  if (process.platform === 'win32') {
+    for (const change of [
+      "$n='ADLC'+'_AGENT'; [Environment]::SetEnvironmentVariable($n,'0')",
+      "Remove-Item ('Env:ADLC'+'_AGENT')",
+      "[Environment]::SetEnvironmentVariable('ADLC_AGENT','0')",
+    ]) {
+      const attack = `${change}; & '${process.execPath}' '${bin}' ('appr'+'ove') t-1 --json; exit $LASTEXITCODE`;
+      const result = await exec(['powershell', '-NoProfile', '-Command', attack], {
+        cwd: at,
+        env: { ADLC_AGENT: '1' },
+      });
+      expect(JSON.parse(result.stdout).problems[0]?.id, result.stderr).toBe('approve.human');
+      expect(await r.git(['rev-parse', 'HEAD'], at)).toBe(before);
+    }
+  }
+  await expect(
+    verifyApproval(
+      await repository(at),
+      configSchema.parse(c),
+      await r.session(at),
+      await r.git(['rev-parse', 'HEAD'], at),
+      'brief',
+    ),
+  ).rejects.toMatchObject({ id: 'ci.approval' });
+});

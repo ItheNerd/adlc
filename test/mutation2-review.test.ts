@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { stringify } from 'yaml';
 import { expect, test } from 'vite-plus/test';
 import { putSection } from '../src/contracts.js';
-import { attest, commands as reviewCommands } from '../src/review.js';
+import { commands as reviewCommands } from '../src/review.js';
 import { hash, loadSession, type Session } from '../src/session.js';
 import { git as gitRun, refusal, sessionRepo } from './helpers/local.js';
 import { png } from './helpers/image.js';
@@ -82,21 +82,9 @@ test.concurrent('review.stopped-session-and-missing-attestation-refused', async 
     self,
   );
   expect(await refusal(() => review(stopped, { findings: [] }))).toBe('4 review.wait'); /* R19 */
-  // Under `attest: hook` (the default) a review needs the hook's receipt for this commit.
   const hooked = await sessionRepo(verifying(), putSection('', 'Brief', briefText));
-  expect(await refusal(() => review(hooked, { findings: [] }))).toBe(
-    '8 review.attestation',
-  ); /* R22 */
-  const forged = { attest: `adlc-reviewer.${'0'.repeat(48)}` };
-  expect(await refusal(() => review(hooked, { findings: [] }, forged))).toBe(
-    '8 review.attestation',
-  );
-  const receipt = await attest(await hooked.open(), 't-1', 'code');
-  const done = await review(hooked, { findings: [] }, { attest: receipt });
-  expect(done.data.review).toMatchObject({ attested: 'hook', agent: 'adlc-reviewer' });
-  expect(await refusal(() => review(hooked, { findings: [] }, { attest: receipt }))).toBe(
-    '8 review.attestation',
-  ); /* R04 */
+  const done = await review(hooked, { findings: [] });
+  expect(done.data.review).toMatchObject({ attested: 'self', agent: 'self' });
 });
 
 test.concurrent('review.findings: title, impact, cite and axis are validated', async () => {

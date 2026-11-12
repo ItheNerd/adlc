@@ -49,7 +49,7 @@ test.concurrent.each(['reserved', 'deferred'])(
     expect([stopped.code, stopped.problems[0]?.id, stopped.next.cmd]).toEqual([
       4,
       'human.wait',
-      `adlc approve t-1${stop === 'reserved' ? ' --input -' : ''}`,
+      `adlc approve t-1${stop === 'reserved' ? ' -m "Answer"' : ''}`,
     ]);
     expect(await r.git(['rev-parse', 'HEAD'], at)).toBe(before);
     expect((await r.run(['approve', 't-1', '-m', 'Proceed'], at)).code).toBe(0);

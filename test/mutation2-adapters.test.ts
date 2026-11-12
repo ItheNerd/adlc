@@ -76,7 +76,7 @@ test.each<[string, object[], 'required' | string[], string, string]>([
     'a failed check among passes',
     [
       { name: 'ci', bucket: 'pass' },
-      { name: 'lint', bucket: 'fail' },
+      { name: 'lint', bucket: 'fail', run: 78 },
     ],
     'required',
     'failed',
@@ -113,7 +113,7 @@ test.each<[string, object[], 'required' | string[], string, string]>([
   const read = await ciRead(git, 1, ci);
   expect(read.state).toBe(state);
   if (state === 'cancelled') expect(read.wait).toBe('gh run rerun 77 && ');
-  if (state === 'failed') expect(read.wait).toBe('');
+  if (state === 'failed') expect(read.wait).toBe('gh run rerun 78 && ');
 });
 
 test('protection.required-checks-and-the-agent-merge-policy', async () => {
@@ -260,7 +260,7 @@ test('status.merge-prompt-needs-a-human-merge-gate-and-passed-ci', async () => {
     repo.root = git.root;
     const protection = { required_status_checks: { contexts: ['ci'] } };
     await github({ prs: [pr(1)], checks: [{ name: 'ci', bucket }], protection });
-    const config = configSchema.parse(edited(rawConfig, 'human', configured));
+    const config = configSchema.parse(edited(rawConfig, 'human.gates', configured));
     const rows = (await run(statusCommands, 'status', { git: repo, config, values: {} })).data.rows;
     return [rows[0].state, rows[0].wait?.reason ?? null, rows[0].next.cmd];
   };

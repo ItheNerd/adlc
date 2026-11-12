@@ -187,7 +187,7 @@ export const commands: Command<Git, Config, Document>[] = [
           stage: 'office-hours',
           state: 'running',
           wait: null,
-          human: [...new Set([...config.human, ...human])],
+          human: [...new Set([...config.human.gates, ...human])],
           claim: { holder: await identity(git), epoch: 1, at: now() },
           brief_hash: null,
           scope: [],

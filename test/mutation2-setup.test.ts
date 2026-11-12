@@ -88,23 +88,11 @@ test.concurrent('doctor.rows: unwritable env.root, missing executable, local set
     fix: 'Install no-such-tool-for-adlc-tests on PATH; rerun adlc doctor',
   }); /* U37 */
   expect(first.row('executable npm')?.state).toBe('ok');
-  const guards = 'settings.local.json must preserve agent guards';
-  expect(first.row(guards)?.state).toBe('gap'); /* U39 */
   expect(first.code).toBe(3);
-  await local({ env: { ADLC_AGENT: '0' } });
-  expect((await rows(r)).row(guards)?.state).toBe('gap'); /* U40 */
-  // A file that cannot be read cannot be vouched for.
-  await writeFile(join(r.root, '.claude/settings.local.json'), '{ "env": ');
-  expect((await rows(r)).row(guards)?.state).toBe('gap'); /* U41 */
-  await local({
-    env: { ADLC_AGENT: '1', EDITOR: 'vi' },
-    permissions: { allow: ['Bash(npm test)'] },
-  });
-  const benign = await rows(r);
-  expect(benign.row(guards)?.state).toBe('ok');
+  expect(first.row('settings.local.json must preserve agent guards')).toBeUndefined();
   // Without --fix, doctor reports and writes nothing.
-  expect(benign.row('Regenerate:')?.state).toBe('gap');
-  expect(benign.row('missing')).toMatchObject({ area: 'hooks', state: 'gap' });
+  expect(first.row('Regenerate:')?.state).toBe('gap');
+  expect(first.row('missing')).toMatchObject({ area: 'hooks', state: 'gap' });
   for (const file of ['AGENTS.md', 'CLAUDE.md', '.claude/settings.json', '.git/hooks/pre-commit'])
     expect(existsSync(join(r.root, file)), file).toBe(false); /* U12 U15 */
 });
@@ -163,8 +151,8 @@ test.concurrent('init.draft: human merge by default, hook attestation with claud
     true,
   ]);
   const config = parse(await readFile(join(first, 'adlc.yaml'), 'utf8'));
-  expect(config.human).toEqual(['merge']); /* U61 */
-  expect(config.roles.reviewer.attest).toBe('hook'); /* U65 */
+  expect(config.human.gates).toEqual(['merge']); /* U61 */
+  expect(config.roles.reviewer.attest).toBeUndefined(); /* U65 */
   expect(config.tracker.kind).toBe('markdown');
   expect(Object.keys(config.verify.checks)).toEqual(['test']);
   // A second init keeps the file as the human left it, comments included.

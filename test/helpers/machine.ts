@@ -24,6 +24,7 @@ import {
   type Stubs,
 } from './stubs.js';
 import { once, packedCli, scratch } from './cli.js';
+import { terminalArgs } from './terminal.js';
 
 const repoRoot = resolve(import.meta.dirname, '../..');
 export { scratch };
@@ -96,7 +97,16 @@ function machine(
     /** Run the built CLI here: `{ code, stdout, stderr, json, killed }`. */
     run: (args: string[], o: RunOptions = {}) =>
       replay.run(name, args, o, async () =>
-        finish(await exec(argv(args, o.json ?? true), options(o))),
+        finish(
+          await exec(
+            [
+              process.execPath,
+              ...terminalArgs(args, o.env),
+              ...argv(args, o.json ?? true).slice(1),
+            ],
+            options(o),
+          ),
+        ),
       ),
     /**
      * Run the CLI and SIGKILL its process tree when a stub rule's `hang: <point>` is reached.

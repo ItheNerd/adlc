@@ -90,17 +90,7 @@ test.concurrent.each([
     ok(await submit());
     await stage('verify');
     const command = 'adlc review t-1 --stage code --input -';
-    const attested = ok(
-      await a.run(['hook', 'PreToolUse'], {
-        at,
-        input: JSON.stringify({
-          tool_name: 'Bash',
-          tool_input: { command },
-          agent_type: 'adlc-reviewer',
-        }),
-      }),
-    );
-    const argv = attested.hookSpecificOutput.updatedInput.command.split(' ').slice(1);
+    const argv = command.split(' ').slice(1);
     ok(
       await a.run(argv, {
         at,

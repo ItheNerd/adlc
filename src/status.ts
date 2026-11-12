@@ -77,7 +77,7 @@ async function status(git: Git, config: Config, filter: Filter) {
       !doc?.meta.wait &&
       doc &&
       landing(doc) &&
-      [...config.human, ...doc.meta.human].includes('merge') &&
+      [...config.human.gates, ...doc.meta.human].includes('merge') &&
       (await openPr(git, t.key).catch(() => null));
     const ci = pr ? await ciRead(git, pr.number, config.land.ci).catch(() => null) : null;
     const merge = pr && ci?.state === 'passed';
@@ -217,7 +217,7 @@ function fact(config: Config, t: Ticket, { meta: s, body }: Document, done: bool
     answers: C.section(body, 'Answers').match(/^H\d+:/gm)?.length ?? 0,
     human_gates: Object.values(s.gates).filter((gate) => gate.by === 'human').length,
     merge_policy_human:
-      done && s.ticket.kind === 'change' && [...config.human, ...s.human].includes('merge'),
+      done && s.ticket.kind === 'change' && [...config.human.gates, ...s.human].includes('merge'),
   };
 }
 type Fact = ReturnType<typeof fact>;

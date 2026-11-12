@@ -4,7 +4,9 @@ import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { expect, test } from 'vite-plus/test';
 import { fresh, put } from './helpers/fresh.js';
-import { posixShell } from './helpers/stubs.js';
+import { packedCli } from './helpers/cli.js';
+import { terminalArgs } from './helpers/terminal.js';
+import { posixShell, launcher } from './helpers/stubs.js';
 import { green } from './m4-ready.js';
 
 test(
@@ -30,6 +32,11 @@ test(
       ...green,
       origin: `${cwd}.git`.replaceAll('\\', '/'),
     });
+    await launcher(w.stubs.bin, 'adlc', [
+      process.execPath,
+      ...terminalArgs(['approve']),
+      await packedCli(),
+    ]);
     const readme = await readFile('README.md', 'utf8'),
       quickstart = readme.split('### 2. Set up a repository')[1]!.split('## Adoption order')[0]!,
       blocks = [...quickstart.matchAll(/```sh\n([\s\S]*?)\n```/g)].map((m) => m[1]);
@@ -40,7 +47,7 @@ adlc() {
   command adlc "$@" && code=0 || code=$?
   case "$code" in 0|4) return 0 ;; 3) test "$1" = init ;; *) return "$code" ;; esac
 }
-${blocks.join('\n')}
+${blocks.join('\n').replace('ssh-keygen -t', "ssh-keygen -N '' -t")}
 adlc status --json
 `;
     const file = join(w.dir, 'readme.sh');

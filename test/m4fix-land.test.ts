@@ -225,7 +225,7 @@ test.concurrent('land.agent-merge-needs-witness (F8, F11): unattended merge only
   const s = await ready({
     witness: true,
     config: (c) => {
-      c.human = [];
+      c.human = { gates: [], unsigned: true };
     },
     session: (doc) => {
       doc.meta.human = [];
@@ -251,7 +251,7 @@ test.concurrent('land.agent-merge-needs-witness (F8, F11): unattended merge only
 test.concurrent('land.agent-merge-needs-witness (F8): no base-run witness workflow is exit 8', async () => {
   const s = await ready({
     config: (c) => {
-      c.human = [];
+      c.human = { gates: [], unsigned: true };
     },
     session: (doc) => {
       doc.meta.human = [];

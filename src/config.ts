@@ -99,7 +99,14 @@ const configObject = z.strictObject({
     .refine((guides) => Object.keys(guides).length <= 16, 'At most 16 guides')
     .default({}),
   roles: z.strictObject({ explorer: role, builder: role, reviewer: role }),
-  human: z.array(humanGates).default(['merge']),
+  approval_repository: z.string().default(''),
+  human: z
+    .strictObject({
+      gates: z.array(humanGates).default(['merge']),
+      key: z.string().min(1).optional(),
+      unsigned: z.boolean().default(false),
+    })
+    .prefault({}),
   risk: z
     .record(
       z.string(),
@@ -142,6 +149,8 @@ export const configSchema = configObject.catchall(z.unknown()).superRefine((c, c
     if (!Object.hasOwn(configObject.shape, key) && !key.startsWith('x-'))
       bad(`Unknown key: ${key}`);
   if (!literalGlobs(c.protect.paths)) bad('Protected paths need a literal segment');
+  if (!c.human.unsigned && c.land.method === 'rebase')
+    bad('Signed approvals require squash or merge');
   for (const names of Object.values(c.verify.profiles))
     if (names.some((n) => !c.verify.checks[n])) bad('Profile names unknown check');
   if (c.verify.fallback && !c.verify.profiles[c.verify.fallback]) bad('Unknown fallback');

@@ -75,11 +75,11 @@ export async function ciRead(git: Git, pr: number, ci: Config['land']['ci'], ret
     named = expected.map((name) => rows.find((c) => c.name === name));
   const has = (bucket: string) => named.find((c) => c?.bucket === bucket),
     stopped = has('cancel') ?? has('skipping'), // gh buckets skipped and neutral as `skipping`
-    run = stopped?.link.match(/\/runs\/(\d+)/)?.[1],
+    run = (stopped ?? has('fail'))?.link.match(/\/runs\/(\d+)/)?.[1],
     passed = named.length && named.every((c) => c?.bucket === 'pass');
-  if (has('fail')) return { state: 'failed', wait: '' };
   const wait = rows.length ? `gh ${args.join(' ')} --watch && ` : '';
   const rerun = run ? `gh run rerun ${run} && ` : wait;
+  if (has('fail')) return { state: 'failed', wait: run ? rerun : '' };
   if (stopped) return { state: has('cancel') ? 'cancelled' : 'skipped', wait: rerun };
   return { state: passed ? 'passed' : 'pending', wait };
 }
@@ -97,12 +97,17 @@ export async function required(git: Git) {
 }
 const flag = z.object({ strict: z.boolean() }),
   rules = z.array(z.object({ type: text }));
-export async function unattended(git: Git, contexts: string[], witness: string[]) {
+export async function unattended(
+  git: Git,
+  contexts: string[],
+  witness: string[],
+  allowQueue = true,
+) {
   const strict = await api(git, `branches/${git.branch}/protection/required_status_checks`),
     witnessed = witness.some((job) => contexts.includes(job)),
     human = 'adlc status --human';
   let safe = !strict.code && reply(strict, flag).strict;
-  if (!safe) {
+  if (!safe && allowQueue) {
     const queue = await api(git, `rules/branches/${git.branch}`);
     safe = !queue.code && reply(queue, rules).some((rule) => rule.type === 'merge_queue');
   }

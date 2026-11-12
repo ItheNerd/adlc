@@ -1,3 +1,4 @@
+import { unsigned } from './helpers/fresh.js';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect, test } from 'vite-plus/test';
@@ -26,6 +27,7 @@ test('init.history-before-config-commit-runs-real-hook', async () => {
   await a.commit('history without config', cwd);
   const init = await a.run(['init', '--yes'], { at: cwd });
   expect(init.code, init.stdout).toBe(3);
+  await unsigned(cwd);
   // Follow the actual installed hook through git commit; origin/main exists but has no config.
   await a.git(['add', '-A'], cwd);
   const commit = await a.exec(['git', 'commit', '-m', 'Configure ADLC'], { at: cwd });

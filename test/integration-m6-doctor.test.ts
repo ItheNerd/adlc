@@ -38,7 +38,7 @@ test.concurrent('init.questions: tracker and merge answers are used; --yes takes
   expect(r.code, r.stdout).toBe(3);
   const c = parse(await readFile(join(f.cwd, 'adlc.yaml'), 'utf8'));
   expect(c.tracker.kind).toBe('github');
-  expect(c.human).toEqual([]);
+  expect(c.human.gates).toEqual([]);
   expect(r.stderr).toContain('Tracker');
   expect(r.stderr).toContain('Merge');
   const bad = await fresh();

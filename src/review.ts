@@ -1,8 +1,5 @@
 import { parse } from 'yaml';
 import { z } from 'zod';
-import { mkdir, writeFile, readFile, rename, unlink } from 'node:fs/promises';
-import { join } from 'node:path';
-import { randomBytes } from 'node:crypto';
 import * as C from './contracts.js';
 import { refuse, refusal, type Command, type ProblemId } from './contracts.js';
 
@@ -26,30 +23,6 @@ export const reviewInput = z.strictObject({
     .default([]),
   ac_confirmed: session.sessionSchema.shape.review.unwrap().shape.ac_confirmed.unwrap().default([]),
 });
-export async function attest(git: Git, key: string, stage: string, token?: string) {
-  const prefix = join(git.common, 'adlc', 'attest');
-  const binding = JSON.stringify([git.root, key, stage, await git.tip('HEAD')]);
-  if (!token) {
-    const nonce = randomBytes(24).toString('hex');
-    await mkdir(prefix, { recursive: true });
-    await writeFile(join(prefix, nonce), JSON.stringify({ binding, until: Date.now() + 60_000 }), {
-      flag: 'wx',
-    });
-    return `adlc-reviewer.${nonce}`;
-  }
-  if (!/^adlc-reviewer\.[a-f0-9]{48}$/.test(token)) return '';
-  const file = join(prefix, token.slice(14)),
-    used = `${file}.${process.pid}.used`;
-  try {
-    await rename(file, used);
-    const row = JSON.parse(await readFile(used, 'utf8'));
-    return row.binding === binding && row.until >= Date.now() ? 'adlc-reviewer' : '';
-  } catch {
-    return '';
-  } finally {
-    await unlink(used).catch(() => {});
-  }
-}
 const current = (git: Git, config: Config, doc: session.Document) =>
   unchanged(git, doc.meta.review!.sha, template(config.plan.tasks, doc.meta.key, git.root));
 export const gates: Record<string, session.Gate> = {
@@ -59,9 +32,6 @@ export const gates: Record<string, session.Gate> = {
       row = s.review;
     refuse(!session.blocking(s), 'review.repair', `adlc next ${s.key} --card`);
     refuse(row?.stage === 'code' && (await current(git, config, doc)), 'review.stale', cmd);
-    const attested = row.attested === 'hook' && row.agent === 'adlc-reviewer';
-    const independent = config.roles.reviewer.attest === 'self' || attested;
-    refuse(independent, 'review.attestation', `adlc next ${s.key} --card`);
     for (const ac of C.brief(C.section(doc.body, 'Brief')).ui) {
       const cite = row.ac_confirmed?.find((p) => p.ac === ac)?.cite ?? '';
       const shown = C.evidenceImage(s.key, cite) && (await git.files(row.sha)).includes(cite);
@@ -93,13 +63,8 @@ export const commands: Command<Git, Config, session.Document>[] = [
       check(stage === 'plan' || stage === 'code', 'review.stage');
       session.refuseIfWaiting(doc, 'review');
       const cwd = await git.worktree(`adlc/${key}`);
-      const token = C.stringFlag(values, 'attest');
-      const agent = token ? await attest(git, key, stage!, token) : '';
       refuse(cwd === git.root, 'review.cwd', cwd ? `cd "${cwd}"` : `adlc take ${key}`);
       refuse(await git.clean(), 'review.dirty', 'git add -A && git commit -m "Finish changes"');
-      const dispatch = 'Dispatch adlc-reviewer for hook attestation';
-      if (config.roles.reviewer.attest !== 'self' && agent !== 'adlc-reviewer')
-        throw refusal('review.attestation', `adlc next ${key} --card`, dispatch, 8);
       let input;
       try {
         input = reviewInput.parse(
@@ -168,8 +133,8 @@ export const commands: Command<Git, Config, session.Document>[] = [
         round,
         sha: head,
         stage: stage as 'plan' | 'code',
-        agent: agent || 'self',
-        attested: agent === 'adlc-reviewer' ? 'hook' : 'self',
+        agent: 'self',
+        attested: 'self',
         at: session.now(),
         ac_confirmed: input.ac_confirmed,
       };

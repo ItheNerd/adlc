@@ -161,38 +161,6 @@ test.concurrent('doctor.parallel-areas-from-risk: the audit reports what the ris
   ]);
 });
 
-test.concurrent('config.protect-commands-shape: doctor refuses an entry that can never match or that blocks the loop', async () => {
-  const w = await world({
-      config: (c) => {
-        c.protect.commands = [
-          'migrate deploy',
-          'adlc',
-          "it's",
-          'git * origin',
-          'adlc review',
-          'adlc land',
-          'git  push',
-          './x',
-        ];
-      },
-    }),
-    a = w.machines[0]!;
-  const r = await a.run(['doctor']);
-  expect(r.code).toBe(3);
-  expect(
-    (r.json.data.rows as Row[]).filter((row) => row.detail.includes('protect.commands')),
-  ).toEqual([
-    {
-      area: 'hooks',
-      state: 'gap',
-      detail:
-        "protect.commands entries never match (quote, backslash, extra space or ./ path) or block the loop: adlc, it's, git * origin, adlc review, adlc land, git  push, ./x",
-      fix: 'Edit protect.commands in adlc.yaml; commit and publish',
-      effort: 'minutes',
-    },
-  ]);
-});
-
 test.concurrent('hook.protect-commands-denied / hook.deny.protected-command: configured commands extend built-in denies', async () => {
   const w = await world({
       config: (c) => {
@@ -207,7 +175,7 @@ test.concurrent('hook.protect-commands-denied / hook.deny.protected-command: con
     });
   for (const command of [
     'npx prisma migrate deploy',
-    'npx prisma MIGRATE "deploy"',
+    'npx prisma MIGRATE deploy',
     'terraform -chdir=infra apply',
     'git push --force origin adlc/t-1',
   ]) {

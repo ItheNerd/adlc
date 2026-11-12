@@ -49,18 +49,36 @@ In a clone with an `origin` remote and at least one pushed commit:
 adlc init --yes
 ```
 
-For the manual walkthrough below, choose self-attestation before publishing (the normal agent
-workflow keeps hook attestation):
+Set up human signing before publishing. Use a passphrase and keep this private key and the signing
+profile outside agent access; never load it with `ssh-add`. Git 2.40+ and OpenSSH with SSH signing
+are required (Git for Windows includes them). In Git Bash, including on Windows:
 
 ```sh
-sed -i.bak 's/attest: hook/attest: self/' adlc.yaml && rm adlc.yaml.bak
+ssh-keygen -t ed25519 -f ~/.ssh/adlc_approve
+printf '%s namespaces="git" %s\n' 'you@example.com' "$(cat ~/.ssh/adlc_approve.pub)" >> .adlc/allowed_signers
 ```
 
-Then publish the generated configuration:
+`init` drafts `human: {key: ~/.ssh/adlc_approve, gates: [merge]}` and a stable `approval_repository`
+from origin. Keep `.adlc/allowed_signers` in `protect.paths`; add one public-key line per human in a
+human-controlled base PR. Each teammate creates the same private-key filename in their own profile.
+Existing configs replace the old `human: [merge]` array with this object; legacy arrays are rejected.
+Approval answers use `-m "Answer"` or `--input answers.txt`; terminal stdin is reserved for typed `yes`.
+PowerShell can run `ssh-keygen -t ed25519 -f "$HOME/.ssh/adlc_approve"`; append the public key as
+`you@example.com namespaces="git" ssh-ed25519 AAAA...` using an editor. Paths with spaces work.
+Publish the generated configuration:
 
 ```sh
 git add -A && git commit -m "Configure ADLC" && git push -u origin HEAD && adlc doctor --fix
 ```
+
+`approve` displays the full head/tree, Brief and diff stat, asks for typed `yes` in your terminal,
+then signs and pushes an approval tag with the SSH agent socket removed. Piped input is refused.
+After the merge tag is pushed, rerun the existing base witness with `gh run rerun RUN_ID`, wait for
+green checks, and run `adlc land t-1`. Any later tree change needs a new signature. Require the base
+witness workflow with an empty bypass list and strict up-to-date checks; disable rebase and merge
+queues. Labels and trailers grant no authority. A team explicitly choosing
+`human: {unsigned: true, gates: [merge]}` gets TTY confirmation only: an accident guard, warned by
+doctor, with no cryptographic approval guarantee. Reviewer independence is advisory on both hosts.
 
 The first `init` drafts `adlc.yaml` (checks from the `lint`, `test`, `typecheck`, `build` and `e2e`
 scripts in `package.json`, a `secrets` check if `gitleaks` is installed, guides for design skills
@@ -115,9 +133,7 @@ agent follows `adlc next`; you are needed at the human stops, which exit 4:
 
 The demo repository this assumes: `package.json` with `{ "scripts": { "test": "node --test" } }`,
 `src/greeting.mjs` exporting `greeting = "hi"`, and a test importing it. With Claude Code
-installed, `init` drafts `roles.reviewer.attest: hook`, which only the reviewer subagent can
-satisfy; step 2 already set it to `self` before the "Configure ADLC" commit. If you skipped that,
-run the same `sed`, then `git commit -am "Self attestation" && git push`.
+installed, its reviewer role is advisory; the detached human signatures supply approval authority.
 
 ```sh
 cd ../app.wt/t-1                       # the worktree `adlc start t-1` printed
@@ -179,7 +195,7 @@ adlc advance t-1                       # verify gate
 ```sh
 adlc land t-1        # merges a moved base, opens the pull request, reads the required checks once
 # While CI is pending, run the exact NEXT printed by land; it contains the real PR number.
-adlc approve t-1     # human merge (default); with `human: []` land merges once CI is green
+adlc approve t-1     # human merge (default); land consumes a valid signature once CI is green
 cd "$(git rev-parse --path-format=absolute --git-common-dir)/.."
 # Run from the primary checkout; on Windows close shells/tools holding the worktree first.
 adlc env down t-1 --rm                 # remove the worktree after landing
@@ -222,8 +238,8 @@ globs with at least one literal segment. Commands are argv arrays, never shell s
 | `slots`               | The skill for each judgement step: `intake`, `triage`, `office-hours`, `gather`, `grill`, `plan`, `build`, `debug`, `review`, `verify-ui` | Missing slots default to `builtin`, which uses the stage card as the method                                                                                         |
 | `intake.sources`      | Hints printed on the intake card                                                                                                          | Never executed                                                                                                                                                      |
 | `plan`                | `tasks`: where the plan slot writes tasks; `validate`: argv that must exit 0 at the plan gate                                             | `[]` for none                                                                                                                                                       |
-| `roles`               | `explorer`, `builder`, `reviewer`: `models` (allowlist, first is rung 0), `effort`, `escalate`; reviewer `attest: hook\|self`             | Builder and reviewer models must differ                                                                                                                             |
-| `human`               | Human gates ⊆ `plan`, `verify`, `merge`                                                                                                   | Default `[merge]`; Brief approval is always on                                                                                                                      |
+| `roles`               | `explorer`, `builder`, `reviewer`: `models` (allowlist, first is rung 0), `effort`, `escalate`; reviewer independence is advisory         | Builder and reviewer models must differ                                                                                                                             |
+| `human`               | `key`: private signing file, or explicit `unsigned: true`; `gates`: plan/verify/merge                                                     | Brief approval always applies; unsigned mode is an accident guard                                                                                                   |
 | `risk`                | Tags `{ paths, human }`                                                                                                                   | Touching a tag adds its human gates; two tickets on one tag never run together                                                                                      |
 | `protect`             | `paths` agents may not edit; `main_checkout: true` denies edits outside a session worktree; `commands` denies shell commands              | `commands` entries are substrings or `*` globs, e.g. `'migrate deploy'`; a guard against accidents, not a security boundary                                         |
 | `review.axes`         | The axes a new finding must name                                                                                                          | Default `spec, standards, architecture, simplicity, security`                                                                                                       |
@@ -233,7 +249,7 @@ globs with at least one literal segment. Commands are argv arrays, never shell s
 | `env`                 | `root` for worktrees (outside the repository), `include`, `disposable`, `hooks: { create, ready, stop }`                                  | `adlc env up <key>` reserves a port block, runs `create` then `ready`, and records a readiness receipt in `.adlc.env`; a check with `env: ready` needs that receipt |
 | `machines`            | Named machines: `labels`, `ssh`, `path`, `agent` argv                                                                                     | For `adlc handoff --to` and `start --spawn`                                                                                                                         |
 | `verify`              | `checks` (the only commands `adlc proof` runs), `profiles`, `rules` by path, `fallback`, `on_edit`                                        | A check may need `env: ready` or `machines: [label]`                                                                                                                |
-| `land`                | `method`: squash, merge or rebase; `ci`: `required` or a list of check names; `archive` argv                                              |                                                                                                                                                                     |
+| `land`                | `method`: squash or merge (rebase only in unsigned mode); `ci`: `required` or a list of check names; `archive` argv                       |                                                                                                                                                                     |
 
 The full annotated example is in [DESIGN.md §6](docs/design/DESIGN.md).
 
@@ -432,11 +448,9 @@ Ticket criteria have `V<n>` ids; cite them on Brief AC lines (`AC1: [V1, V2] ...
 
 The full list with what still catches each case is [DESIGN.md §15](docs/design/DESIGN.md).
 
-- **A fence, not identity.** Human-only commands rest on `ADLC_AGENT=1` plus the deny hook. An
-  agent with a raw shell can get around both; every state change is still a visible commit, CI
-  re-checks the session from the base config, and human merge is the default.
+- **Human authority uses signatures.** SSH-signed tags bind the Brief and exact merge tree to base-owned keys. An unlocked key, signing oracle, modified local CLI or admin token is outside this protection. Keep signing separate and require the base witness workflow with an empty bypass list. Explicit unsigned mode is only a TTY accident guard.
 - **Hooks are Claude Code only.** Codex gets the `AGENTS.md` block, the skill and the git
-  pre-commit fallback; bootstrap its agent shells with `ADLC_AGENT=1` yourself; there reviewer independence is self-reported (`attest: self`).
+  pre-commit fallback; bootstrap its agent shells with `ADLC_AGENT=1` yourself; reviewer independence is advisory on both hosts.
 - **`protect.commands` and the deny list match command text.** Wrappers, variables and scripts
   evade them. Protect branches on the host.
 - **Guides are instructed, not enforced.** Loading one is unobservable. Put an obligation in a

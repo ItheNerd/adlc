@@ -10,7 +10,7 @@ import type { Git } from '../src/git.js';
 import { approvals as landApprovals, commands as landCommands, doctorChecks } from '../src/land.js';
 import { proc } from '../src/proc.js';
 import { verifyProofs } from '../src/proof.js';
-import { approvals as reviewApprovals, attest, gates as reviewGates } from '../src/review.js';
+import { approvals as reviewApprovals, gates as reviewGates } from '../src/review.js';
 import { serialize, sessionPath, validCite, type Document, type Session } from '../src/session.js';
 import { approve, commands as stageCommands, verifyGate } from '../src/stages.js';
 import { commands as statusCommands } from '../src/status.js';
@@ -34,7 +34,6 @@ const stages = stageCommands(),
 const brief = (text = briefText) => putSection('', 'Brief', text);
 const mBrief = briefText.replace('Size: xs', 'Size: m');
 const uiBrief = briefText.replace('exports `hello`', 'exports `hello` [ui]');
-const other = 'b'.repeat(40);
 /** A memory git whose lock directory exists and whose worktree list is known (no git spawn). */
 function writable(...args: Parameters<typeof memoryGit>) {
   const git = memoryGit(...args);
@@ -47,38 +46,6 @@ function writable(...args: Parameters<typeof memoryGit>) {
 const attached = (git: Git, at = git.root) => {
   git.worktrees = Promise.resolve(`worktree ${at}\nHEAD ${sha}\nbranch refs/heads/adlc/t-1`);
 };
-
-// ---- review: attestation receipts
-test('attest.receipt-is-bound-to-repository-key-stage-and-head-once-for-a-minute', async () => {
-  const common = scratch();
-  let head = sha;
-  const plain = { common, root: '/repo', tip: async () => head },
-    git = plain as unknown as Git;
-  const issue = () => attest(git, 't-1', 'code');
-  expect(await attest(git, 't-1', 'code', await issue())).toBe('adlc-reviewer');
-  expect(await attest(git, 't-1', 'plan', await issue())).toBe(''); /* R02: stage */
-  expect(await attest(git, 't-2', 'code', await issue())).toBe(''); /* R02: key */
-  const moved = await issue();
-  head = other;
-  expect(await attest(git, 't-1', 'code', moved)).toBe(''); /* R02: HEAD */
-  head = sha;
-  const elsewhere = { ...plain, root: '/other' } as unknown as Git;
-  expect(await attest(elsewhere, 't-1', 'code', await issue())).toBe(''); /* R02: root */
-  const used = await issue();
-  expect(await attest(git, 't-1', 'code', used)).toBe('adlc-reviewer');
-  expect(await attest(git, 't-1', 'code', used)).toBe(''); /* R04: one use */
-  const old = await issue(),
-    file = join(common, 'adlc/attest', old.slice(14)),
-    row = JSON.parse(readFileSync(file, 'utf8'));
-  expect(row.until - Date.now()).toBeLessThanOrEqual(60_000);
-  writeFileSync(file, JSON.stringify({ ...row, until: Date.now() - 1 }));
-  expect(await attest(git, 't-1', 'code', old)).toBe(''); /* R03: expiry */
-  // A receipt is a file name under the attest directory, never a path out of it.
-  const outside = join(common, 'adlc/planted');
-  writeFileSync(outside, JSON.stringify(row));
-  expect(await attest(git, 't-1', 'code', 'adlc-reviewer.../planted')).toBe(''); /* R01 */
-  expect(readFileSync(outside, 'utf8')).toContain('binding');
-});
 
 // ---- review: the verify and plan gates over a recorded review row
 const reviewed = (over: Partial<NonNullable<Session['review']>> = {}): Session['review'] => ({
@@ -133,13 +100,13 @@ test.each<[string, Session['review'], Fake, string, string]>([
     briefText,
     'no refusal',
   ],
-  ['a self-attested row', reviewed({ attested: 'self' }), {}, briefText, '3 review.attestation'],
+  ['a self-attested row', reviewed({ attested: 'self' }), {}, briefText, 'no refusal'],
   [
     'a hook row from another agent',
     reviewed({ agent: 'self' }),
     {},
     briefText,
-    '3 review.attestation' /* R09 */,
+    'no refusal' /* R09 */,
   ],
   ['a [ui] AC with no cite', reviewed({ ac_confirmed: [] }), {}, uiBrief, '3 review.ui'],
   [
@@ -187,7 +154,7 @@ test('verify-gate.open-blocking-finding-is-a-repair-and-self-attest-is-a-config-
     session({ stage: 'verify', review: reviewed({ attested: 'self', agent: 'self' }) }),
     brief(),
   );
-  expect(await gate('verify', fake(), self)).toBe('3 review.attestation'); /* R10 */
+  expect(await gate('verify', fake(), self)).toBe('no refusal'); /* R10 */
   expect(await gate('verify', fake(), self, { 'roles.reviewer.attest': 'self' })).toBe(
     'no refusal',
   );
@@ -508,7 +475,7 @@ test('metrics.a-human-merge-is-counted-only-for-a-merged-change-under-a-human-me
   );
   const r = await run(statuses, 'status', {
     git,
-    config: config({ human: [] }),
+    config: config({ human: { gates: [], unsigned: true } }),
     values: { metrics: true },
   });
   const merged = Object.fromEntries(

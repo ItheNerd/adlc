@@ -11,6 +11,7 @@ const layers: Record<string, number> = {
   config: 1,
   session: 2,
   tracker: 2,
+  approval: 3,
   claim: 3,
   proof: 3,
   review: 3,

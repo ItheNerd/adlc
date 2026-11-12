@@ -24,22 +24,23 @@ test('budget.prose: at most 900 non-blank shipped agent prose lines', () => {
   ].filter(existsSync);
   expect(lines(paths)).toBeLessThanOrEqual(900);
 });
-// ADR 0029: measured sizes rounded up to ten; the total ceiling stays at 5,200.
+// ADR 0030: remeasured sizes rounded up to ten; the total ceiling stays at 5,200.
 const overrides: Record<string, number> = {
+  'approval.ts': 160,
   'claim.ts': 270,
   'cli.ts': 190,
   'config.ts': 200,
-  'contracts.ts': 420,
+  'contracts.ts': 410,
   'env.ts': 320,
-  'git.ts': 320,
-  'host.ts': 320,
-  'land.ts': 370,
+  'git.ts': 330,
+  'host.ts': 190,
+  'land.ts': 360,
   'proc.ts': 120,
   'proof.ts': 230,
-  'review.ts': 220,
-  'session.ts': 300,
-  'setup.ts': 540,
-  'stages.ts': 530,
+  'review.ts': 180,
+  'session.ts': 320,
+  'setup.ts': 520,
+  'stages.ts': 540,
   'status.ts': 370,
   'tracker/github.ts': 240,
   'tracker/index.ts': 80,

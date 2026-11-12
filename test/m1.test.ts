@@ -44,7 +44,7 @@ test.concurrent.each([
   const expected = {
     usage: ['usage.command', 'adlc status'],
     gate: ['start.unsized', 'adlc ticket edit t-2 --size xs'],
-    human: [null, 'adlc approve t-1 --input -'],
+    human: [null, 'adlc approve t-1 -m "Answer"'],
     conflict: ['start.exists', 'adlc take t-1'],
     external: ['proof.unavailable', 'adlc proof t-1 missing-tool'],
     policy: ['approve.human', 'adlc next t-1'],

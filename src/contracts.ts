@@ -1,8 +1,6 @@
 import type { ParseArgsConfig } from 'node:util';
 import { z } from 'zod';
 import { isAbsolute, matchesGlob, relative } from 'node:path';
-import { PNG } from 'pngjs';
-import { decode } from 'jpeg-js';
 import exampleInputs from '../templates/examples.json' with { type: 'json' };
 import problems from '../templates/problems.json' with { type: 'json' };
 
@@ -298,19 +296,6 @@ export const evidenceImage = (key: string, path: string) =>
   path.startsWith(`.adlc/evidence/${key}/`) &&
   !/[\\]|(?:^|\/)\.\.?(?:\/|$)/.test(path) &&
   imageExtensions.includes(path.split('.').at(-1)!.toLowerCase());
-export function realImage(b: Buffer) {
-  if (b.length < 1024 || b.length > 20 * 1024 * 1024) return false;
-  try {
-    const png = b.toString('hex', 0, 8) === '89504e470d0a1a0a';
-    if (png && b.readUInt32BE(16) * b.readUInt32BE(20) > 32_000_000) return false;
-    const { width, height, data } = png
-      ? PNG.sync.read(b, { checkCRC: true })
-      : decode(b, { tolerantDecoding: false, maxResolutionInMP: 32, maxMemoryUsageInMB: 256 });
-    return [width, height].every((n) => n >= 32 && n <= 16_384) && data.length > 0;
-  } catch {
-    return false;
-  }
-}
 export function human(value: unknown): string {
   if (typeof value === 'string') return value;
   if (!value || typeof value !== 'object') return 'No state';

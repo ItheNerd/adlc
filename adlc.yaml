@@ -19,11 +19,19 @@ roles:
   explorer: { models: [opus], effort: low }
   builder: { models: [opus], effort: medium }
   reviewer: { models: [sonnet], effort: high, attest: self }
-human: [merge]
+approval_repository: 'github.com/jayanthponnada-caw/adlc'
+human: { gates: [merge], key: ~/.ssh/adlc_approve }
 risk: {}
 intake: { sources: [] }
 protect:
-  paths: [test/budget.test.ts, test/layers.test.ts, test/guardrails.test.ts, adlc.yaml]
+  paths:
+    [
+      test/budget.test.ts,
+      test/layers.test.ts,
+      test/guardrails.test.ts,
+      adlc.yaml,
+      .adlc/allowed_signers,
+    ]
   main_checkout: true
 rounds: { cap: 2 }
 concurrency: { max_live_sessions: 6 }

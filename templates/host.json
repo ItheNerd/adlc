@@ -12,61 +12,17 @@
   },
   "denies": [
     [
-      "^git$",
-      "^push\\b.*(?:--force(?:\\b|-)|(?:^| )-[a-z]*f[a-z]*(?: |$)|(?:^| )\\+\\S+)",
-      "Force pushes and force overrides are human-only"
+      "git",
+      "push\\b[^\\r\\n;&|]*(?:--force|-f\\b|\\+\\S+|--delete|--prune)",
+      "Force pushes and branch deletion are human-only"
     ],
     [
-      "^git$",
-      "^commit\\b.*(?:--no-ve(?:r(?:i(?:f(?:y)?)?)?)?(?: |$)|(?:^| )-[a-z]*n[a-z]*(?: |$))|(?:^| )-c (?:core\\.hookspath|alias\\.)|^config (?!.*--(?:get|list))[^;]*core\\.hookspath",
-      "Keep commit feedback enabled"
+      "adlc",
+      "(?:approve|drop)\\b|take\\b[^\\r\\n;&|]*--steal|env\\b[^\\r\\n;&|]*--force",
+      "Run human-only commands yourself"
     ],
-    [
-      "^(?:gh|adlc)$",
-      "^(?:pr (?:-\\S+ \\S+ )*merge|approve|drop|hook)(?: |$)|^api\\b.*(?:pulls/[^/ ]+/merge\\b|mergePullRequest|enablePullRequestAutoMerge)|(?:^| )--(?:steal|allow-overlap|attest|force)(?: |$)",
-      "Human-only command or supplied attestation"
-    ],
-    [".*", "(?:^| )--attest(?: |$)|(?:^| )GIT_(?:DIR|CONFIG_[^ =]*)=", "Preserve agent identity"],
-    [
-      "^(?:env|unset|export|set|Remove-Item|Set-Item|Set-Variable)$",
-      "(?:^| )(?:--ignore-env\\S*|-[a-z]*i)(?: |$)|ADLC_|Env:[^ ]*[*?]",
-      "Preserve the agent environment"
-    ],
-    ["^(?:ADLC_[^=]*|\\$?\\{?env:ADLC_[^=]*)=", ".*", "Preserve the agent environment"],
-    [
-      "^git$",
-      "^config (?!.*--(?:get|list))[^;]*adlc\\.|^worktree (?:add|remove)(?: |$)|^(?:update-ref|symbolic-ref)(?: |$)|^branch .*-[a-z]*f",
-      "Use CLI session commands"
-    ],
-    [
-      "^(?:node|.*cli\\.[cm]?js|(?:.*/)?adlc\\.(?:exe|cmd|bat|ps1))$",
-      "(?:^| )review(?: |$)",
-      "Use reviewer commands"
-    ],
-    ["^\\$?\\{?env:ADLC_AGENT\\}?$", "^=", "Preserve the agent environment"],
-    [
-      ".*",
-      "\\bADLC_AGENT\\}?\\s*(?:(?:[-+*/%&|^]|<<|>>)?=|\\+\\+|--)|(?:\\+\\+|--)\\s*ADLC_AGENT\\b|\\b(?:unset|declare|typeset|export|readonly|local|read|mapfile|readarray|Remove-Item|Set-Item|Clear-Item|Set-Variable|Remove-Variable|Clear-Variable)\\b.*\\bADLC_AGENT\\b|\\benv\\s+[^;&|\\r\\n]*?(?:-u\\s*|--unset[=\\s]+)ADLC_AGENT\\b|\\bprintf\\b[^;&|\\r\\n]*?\\s-v\\s*ADLC_AGENT\\b|SetEnvironmentVariable\\s*\\(\\s*ADLC_AGENT\\b",
-      "Preserve the agent environment"
-    ]
+    ["gh", "pr merge\\b", "Use adlc land"]
   ],
-  "normalize": [
-    ["\\^", "g", ""],
-    ["\\\\(?=[\\w-])", "g", "/"],
-    ["\\\\(?=\\s)", "g", ""],
-    ["(?:[^\\s;&|]*/)?git(?:\\.exe|\\.cmd)?\\b", "gi", "git"],
-    ["\\bStart-Process\\s+(?:-FilePath\\s+)?(\\S+)\\s+-ArgumentList\\s+", "gi", "$1 "],
-    [",", "g", " "],
-    [
-      "\\bgit\\s+(?:(?:-[cC]\\s+(?!(?:alias\\.|core\\.hooksPath))\\S+|--(?:git-dir|work-tree)\\s+\\S+|--[\\w-]+(?:=\\S+)?)\\s+)*",
-      "gi",
-      "git "
-    ],
-    ["[^\\S\\r\\n]+", "g", " "]
-  ],
-  "wrappers": "^(?:(?:.*/)?(?:command|exec|builtin|env|time|declare|typeset|export|nohup|xargs)(?:\\.(?:exe|cmd|bat|ps1))?|&|\\.|[\\w.]+=.*)$",
-  "writes": "(?:>{1,2}\\s*|\\b(?:tee|Set-Content|Add-Content|Out-File|Remove-Item)\\s+(?:-\\w+\\s+)*)(\\S+)|\\b(?:cp|mv|copy|move|Copy-Item|Move-Item)\\s+(?:-[\\w-]+\\s+)*\\S+\\s+(?:-[\\w-]+\\s+)*(\\S+)|\\b(?:sed|perl)\\s+(?=(?:-[\\w.=-]+\\s+)*-[\\w.-]*i)(?:-[\\w.=-]+\\s+)+(?:\"[^\"]*\"|'[^']*'|\\S+)\\s+(.+)",
-  "managedShell": "\\.git/|(?:^|/)\\.claude/(?:$|settings[^/]*\\.json)",
-  "unavailable": "ADLC feedback unavailable until config is published and the required CLI installed; gates and CI still apply.\n",
-  "wrapperValues": "(?:^|/)(?:env(?:\\.(?:exe|cmd|bat|ps1))?:(?:-[uCa]|--(?:unset|chdir|argv0))|exec(?:\\.(?:exe|cmd|bat|ps1))?:-a|time(?:\\.(?:exe|cmd|bat|ps1))?:(?:-[fo]|--(?:format|output))|xargs(?:\\.(?:exe|cmd|bat|ps1))?:(?:-[aEILnPsd]|--(?:arg-file|eof|replace|max-lines|max-args|max-procs|max-chars|delimiter)))$"
+  "writes": "(?:>{1,2}\\s*|\\b(?:tee|Set-Content|Add-Content|Out-File|Remove-Item)\\s+)(\\S+)|\\b(?:cp|mv|copy|move)\\s+\\S+\\s+(\\S+)",
+  "unavailable": "ADLC feedback unavailable until config is published and the required CLI installed; gates and CI still apply.\n"
 }

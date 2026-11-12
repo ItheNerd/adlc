@@ -21,11 +21,13 @@ export class Git {
   constructor(root: string, common: string, branch: string) {
     Object.assign(this, { root, common, branch });
   }
-  async run(
-    args: string[],
-    options: { env?: NodeJS.ProcessEnv; cwd?: string; input?: string } = {},
-  ) {
-    return proc(['git', ...args], { cwd: this.root, tailChars: 16_000_000, ...options });
+  async run(args: string[], options: NonNullable<Parameters<typeof proc>[1]> = {}) {
+    return proc(['git', ...args], {
+      cwd: this.root,
+      tailChars: 16_000_000,
+      ...options,
+      env: { ...options.env, GIT_NO_REPLACE_OBJECTS: '1' },
+    });
   }
   async exec(args: string[], options?: Parameters<Git['run']>[1]) {
     const r = await this.run(args, options);
@@ -77,7 +79,16 @@ export class Git {
     this.trees.clear();
     this.refsLoaded = false;
     this.stale =
-      (await this.run(['fetch', 'origin', '+refs/heads/*:refs/remotes/origin/*'])).code !== 0;
+      (
+        await this.run([
+          'fetch',
+          'origin',
+          '--prune',
+          '--no-tags',
+          '+refs/heads/*:refs/remotes/origin/*',
+          '+refs/tags/adlc/*:refs/adlc-approvals/adlc/*',
+        ])
+      ).code !== 0;
     if (
       !this.stale &&
       !(await fs.stat(join(this.common, 'refs/remotes/origin/HEAD')).catch(() => false))

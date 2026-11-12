@@ -6,8 +6,9 @@ import { refuse, refusal, type Refusal } from './contracts.js';
 import type { Command, CommandGuard, DoctorCheck, ProblemId } from './contracts.js';
 import { type Config, command, template } from './config.js';
 
-import { type Git, commitMessage, snapshot } from './git.js';
+import { type Git, commitMessage } from './git.js';
 
+import { approval } from './approval.js';
 import { proc } from './proc.js';
 import { blocking, hash, loadSession, sessionPath, pushFirst } from './session.js';
 import { recordAnswers, view, writeSession } from './session.js';
@@ -23,32 +24,9 @@ const again = (key: string) => `adlc land ${key}`;
 const narrow = (key: string, why: string) => C.regressCmd(key, 'build', why);
 async function verified(git: Git, config: Config, doc: Document, head: string) {
   if (!doc.meta.gates.verify || !doc.meta.review) return false;
-  // Bind to parsed absent -> present transitions, never the last textual touch of a field.
-  const path = sessionPath(doc.meta.key),
-    log = await git.exec([
-      'log',
-      '--first-parent',
-      '--full-history',
-      '--format=%H',
-      head,
-      '--',
-      path,
-    ]),
-    writers = ['', ''],
-    pending = new Set([0, 1]);
-  const shas = log.split('\n').filter(Boolean),
-    objects = shas.map((sha) => `${sha}:${path}`);
-  await snapshot(git, config.tracker.branch, objects);
-  for (const sha of shas) {
-    const { meta } = await loadSession(git, doc.meta.key, sha),
-      present = [!!meta.gates.verify, meta.review?.round === doc.meta.review.round];
-    for (const i of pending)
-      if (present[i]) writers[i] = sha;
-      else pending.delete(i);
-    if (!pending.size) break;
-  }
   const tasks = template(config.plan.tasks, doc.meta.key, git.root);
-  for (const sha of writers) if (!sha || !(await unchanged(git, sha, tasks, head))) return false;
+  for (const sha of [doc.meta.gates.verify.sha, doc.meta.review.sha])
+    if (!(await unchanged(git, sha, tasks, head))) return false;
   return !blocking(doc.meta);
 }
 type Job = { name?: string; steps?: { run?: string }[] } | null;
@@ -125,21 +103,33 @@ async function finish(git: Git, config: Config, doc: Document, pr: Pr, human: bo
   refuse(pinned, 'land.head-moved', narrow(key, 'PR head changed after verify'));
   const close = `gh pr close ${pr.number} && adlc land ${key}`;
   refuse(await integrated(git, config, doc, pr), 'land.pr-open', close, String(pr.number));
-  await github.required(git);
+  await approval(git, config, doc, head, 'brief');
+  if (human) await approval(git, config, doc, head, 'merge', 'sign');
+  else
+    await approval(git, config, doc, head, 'merge').catch((e) => {
+      if (e.id === 'ci.approval')
+        throw refusal('land.merge', `adlc approve ${key}`, String(pr.number));
+      throw e;
+    });
+  if (!human || !config.human.unsigned) await protection(git, config, 8);
   const ci = await github.ciRead(git, pr.number, config.land.ci, again(key)),
-    cmd = ci.state === 'failed' ? narrow(key, 'CI failed') : ci.wait + again(key);
+    repair = ci.state === 'failed' && (!human || config.human.unsigned),
+    cmd = repair ? narrow(key, 'CI failed') : ci.wait + again(key);
   if (ci.state !== 'passed') throw refusal(`land.ci-${ci.state}` as ProblemId, cmd, ci.state);
-  if (!human && [...config.human, ...doc.meta.human].includes('merge'))
+  if (
+    config.human.unsigned &&
+    !human &&
+    [...config.human.gates, ...doc.meta.human].includes('merge')
+  )
     throw refusal('land.merge', `adlc approve ${key}`, String(pr.number));
-  if (!human) await protection(git, config, 8);
   const merge = ['pr', 'merge', String(pr.number), `--${config.land.method}`];
   sent(await gh(git, [...merge, '--match-head-commit', head]), again(key));
   return landed(doc, { pr: pr.number, merged: head });
 }
 async function protection(git: Git, config: Config, code?: number) {
   const contexts = await github.required(git);
-  if (!config.human.includes('merge'))
-    await github.unattended(git, contexts, await witness(git, config, code));
+  if (!config.human.unsigned || !config.human.gates.includes('merge'))
+    await github.unattended(git, contexts, await witness(git, config, code), config.human.unsigned);
 }
 async function land(git: Git, config: Config, doc: Document, input: unknown) {
   const s = doc.meta,
@@ -284,7 +274,7 @@ export const approvals: ApprovalRule[] = [
         pr = live && (await openPr(git, key, `adlc approve ${key}`));
       if (!pr) return undefined;
       if (!no) return (await integrity(git, config, doc), finish(git, config, doc, pr, true));
-      const cmd = `adlc approve ${key} --no --input -`;
+      const cmd = `adlc approve ${key} --no -m "Answer"`;
       refuse(messages.length, 'approve.no-answer', cmd);
       const reject = async (d: Document) => {
         await leave(git, d);
@@ -342,30 +332,28 @@ export const doctorChecks: Record<'local' | 'ci', DoctorCheck<Git, Config>[]> = 
   ],
   ci: [
     async (git, config) => {
-      const labels = (process.env.ADLC_PR_LABELS ?? '').split(','),
-        base = `origin/${git.branch}`,
+      const base = `origin/${git.branch}`,
         head = (await git.tip('HEAD'))!,
-        paths = await git.diff(base, head);
+        paths = await git.diff(base, head),
+        present = await git.files(head, '.adlc/sessions/');
       const must = (ok: unknown, id: ProblemId, detail?: string) =>
         refuse(ok, id, `git diff --no-renames ${base}...HEAD`, detail);
-      const guarded = {
-        'adlc-config': paths.includes('adlc.yaml'),
-        'adlc-protected': paths.some((p) => C.inScope(p, config.protect.paths)),
-      };
-      for (const [label, touched] of Object.entries(guarded))
-        must(!touched || labels.includes(label), 'ci.label', label);
-      for (const path of paths.filter((p) => /^\.adlc\/sessions\/t-[1-9]\d*\.md$/.test(p))) {
-        const doc = await loadSession(git, path.slice(15, -3), head),
-          s = doc.meta,
+      must(await git.ancestor((await git.tip(base))!, head), 'ci.approval');
+      const docs = await Promise.all(
+        paths
+          .filter((p) => /^\.adlc\/sessions\/t-[1-9]\d*\.md$/.test(p) && present.includes(p))
+          .map((path) => loadSession(git, path.slice(15, -3), head)),
+      );
+      await approval(git, config, docs.at(-1) ?? null, head, 'merge');
+      for (const doc of docs) {
+        const s = doc.meta,
           text = C.section(doc.body, 'Brief'),
-          by = ['log', '-1', `-S${s.brief_hash}`, '--format=%(trailers:key=Adlc-By,valueonly)'],
-          author = (await git.exec([...by, head, '--', path])).trim(),
           recorded = C.stages.slice(0, 6).every((stage) => s.gates[stage]),
           shown = s.review ? await git.files(s.review.sha, `.adlc/evidence/${s.key}/`) : [],
           seen = (ac: string) =>
             s.review?.ac_confirmed?.some((p) => p.ac === ac && shown.includes(p.cite));
         must(s.brief_hash === hash(text), 'ci.brief-hash');
-        must(author === 'human', 'ci.approval');
+        await approval(git, config, doc, head, 'brief');
         must(recorded && (await verified(git, config, doc, head)), 'ci.gates');
         must(C.brief(text).ui.every(seen), 'ci.ui-cite');
       }

@@ -5,7 +5,7 @@ import { parse } from 'yaml';
 import { expect, test } from 'vite-plus/test';
 import { hash } from '../src/session.js';
 import { section } from '../src/contracts.js';
-import { fresh, onboard, put } from './helpers/fresh.js';
+import { fresh, onboard, put, unsigned } from './helpers/fresh.js';
 import { world } from './helpers/machine.js';
 import { repo } from './helpers/repo.js';
 import { posixShell } from './helpers/stubs.js';
@@ -200,6 +200,8 @@ test.concurrent('init.yes-then-printed-next-ends-green: one literal script from 
     ['push', '-qu', 'origin', 'main'],
   ])
     await a.git(args, cwd);
+  await a.run(['init', '--yes'], { at: cwd, env });
+  await unsigned(cwd);
   const script = [
     'out=$(adlc init --yes) || true',
     'for step in 1 2 3 4 5 6; do',

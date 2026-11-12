@@ -100,8 +100,9 @@ test.concurrent('land.refuses-a-dirty-worktree-and-commits-nothing', async () =>
 test.concurrent('land.a-merge-gate-the-session-carries-holds-after-the-config-drops-it', async () => {
   // The session started under `human: [merge]`; a later config without it does not release it.
   const s = await ready({
+    witness: true,
     config: (c) => {
-      c.human = [];
+      c.human = { gates: [], unsigned: true };
     },
   });
   expect((await s.session()).meta.human).toEqual(['merge']);
@@ -110,16 +111,14 @@ test.concurrent('land.a-merge-gate-the-session-carries-holds-after-the-config-dr
   expect(await merges(s)).toEqual([]);
 });
 
-test.concurrent('land.re-runs-the-verify-gate: a review row edited to self-attested is refused', async () => {
-  // The edit touches neither the gate line nor the round line, and no product file.
+test.concurrent('land.review-independence-is-advisory', async () => {
   const s = await ready({
     session: (doc) => {
-      doc.meta.review!.attested = 'self';
+      doc.meta.review!.agent = 'advisory';
     },
   });
   await s.github(green);
-  expect(outcome(await s.run(['land', 't-1']))).toEqual([3, 'review.attestation']); /* L36 */
-  expect((await s.gh()).filter((argv) => argv[1] === 'create')).toEqual([]);
+  expect((await s.run(['land', 't-1'])).problems[0]?.id).toBe('land.merge');
 });
 
 test.concurrent.each<[string, 'verify' | 'review']>([
@@ -144,7 +143,10 @@ test.concurrent.each<[string, 'verify' | 'review']>([
       else doc.meta.review!.round += 1;
     });
     await s.github(green);
-    expect(outcome(await s.run(['land', 't-1']))).toEqual([3, 'land.verify']);
+    expect(outcome(await s.run(['land', 't-1']))).toEqual([
+      3,
+      moved === 'verify' ? 'proof.stale' : 'land.verify',
+    ]);
     expect((await s.gh()).filter((argv) => argv[1] === 'create')).toEqual([]);
   },
 );

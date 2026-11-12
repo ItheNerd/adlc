@@ -180,7 +180,7 @@ async function runProof(git: Git, config: Config, doc: session.Document, request
   }
   const rerun = `adlc proof ${key} ${names.join(' ')}`;
   const next = doc.meta.wait
-    ? { cmd: `adlc approve ${key} --input -`, why: 'Escalation exhausted' }
+    ? { cmd: `adlc approve ${key} -m "Answer"`, why: 'Escalation exhausted' }
     : {
         cmd:
           diagnostic && !cleanAfter

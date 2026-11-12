@@ -9,6 +9,7 @@ import { attest } from '../m3fix-attestation.js';
 import { briefText } from './brief.js';
 import { once, packedCli, scratch, setupTimeout } from './cli.js';
 import { traced } from './trace.js';
+import { terminalArgs } from './terminal.js';
 
 export { briefText, scratch };
 const root = resolve(import.meta.dirname, '../..');
@@ -96,7 +97,10 @@ async function create(checks: Checks, shared: boolean) {
   async function run(args: string[], at = cwd, env: NodeJS.ProcessEnv = {}, json = true) {
     pristine.delete(self);
     const r = await traced('cli', args, { ADLC_AGENT: '0', ...env }, (all) =>
-      proc([process.execPath, bin, ...args, ...(json ? ['--json'] : [])], { cwd: at, env: all }),
+      proc(
+        [process.execPath, ...terminalArgs(args, env), bin, ...args, ...(json ? ['--json'] : [])],
+        { cwd: at, env: all },
+      ),
     );
     if (!json) return { code: r.code, stdout: r.stdout, stderr: r.stderr };
     let value;

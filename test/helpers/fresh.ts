@@ -1,5 +1,6 @@
-import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, writeFile, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { parse, stringify } from 'yaml';
 import { green } from '../m4-ready.js';
 import { world, type Machine, type RunResult, type World } from './machine.js';
 import { launcher, posixShell } from './stubs.js';
@@ -35,10 +36,18 @@ export async function fresh(scripts: Record<string, string> = { test: 'node -e "
   const env = { USERPROFILE: home, HOME: home };
   return { w, a, cwd, env };
 }
+/** Explicit accident mode for tests of onboarding unrelated to cryptographic authority. */
+export async function unsigned(cwd: string) {
+  const file = join(cwd, 'adlc.yaml'),
+    config = parse(await readFile(file, 'utf8'));
+  config.human.unsigned = true;
+  await writeFile(file, stringify(config));
+}
 /** `init --yes`, then every printed NEXT in a shell until doctor is green (or six steps pass). */
 export async function onboard(a: Machine, cwd: string, env: NodeJS.ProcessEnv = {}) {
   const shell = await posixShell();
   let result: RunResult = await a.run(['init', '--yes'], { at: cwd, env });
+  await unsigned(cwd);
   for (let step = 0; result.code !== 0 && step < 6; step++) {
     const next: string = result.json.next.cmd;
     const ran = await a.exec([shell, '-c', next], { at: cwd, env });
