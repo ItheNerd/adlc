@@ -64,10 +64,10 @@ test('pr.exactly-one-open-pr-into-the-default-branch-from-this-repository', asyn
 test.each<[string, object[], 'required' | string[], string, string]>([
   ['required checks passed', [{ name: 'ci', bucket: 'pass' }], 'required', 'passed', ''],
   [
-    'a skipped check counts as passed',
+    'a skipped check is not a pass',
     [{ name: 'ci', bucket: 'skipping' }],
     'required',
-    'passed',
+    'skipped',
     '',
   ],
   ['no checks reported', [], 'required', 'pending', 'G09'],
@@ -108,7 +108,8 @@ test.each<[string, object[], 'required' | string[], string, string]>([
   ],
   ['no named checks', [{ name: 'ci', bucket: 'pass' }], [], 'pending', 'G09'],
 ])('ci.state: %s', async (_name, checks, ci, state, _ids) => {
-  await github({ prs: [pr(1)], checks });
+  const contexts = checks.length ? checks.map((c) => (c as { name: string }).name) : ['ci'];
+  await github({ prs: [pr(1)], checks, protection: { required_status_checks: { contexts } } });
   const read = await ciRead(git, 1, ci);
   expect(read.state).toBe(state);
   if (state === 'cancelled') expect(read.wait).toBe('gh run rerun 77 && ');
@@ -257,7 +258,8 @@ test('status.merge-prompt-needs-a-human-merge-gate-and-passed-ci', async () => {
     const doc = document(session({ stage: 'land', human }));
     const repo = memoryGit([ticket({ body })], { 't-1': doc });
     repo.root = git.root;
-    await github({ prs: [pr(1)], checks: [{ name: 'ci', bucket }] });
+    const protection = { required_status_checks: { contexts: ['ci'] } };
+    await github({ prs: [pr(1)], checks: [{ name: 'ci', bucket }], protection });
     const config = configSchema.parse(edited(rawConfig, 'human', configured));
     const rows = (await run(statusCommands(), 'status', { git: repo, config, values: {} })).data
       .rows;
@@ -318,18 +320,18 @@ test('handoff.remote-reply: take and env up must both succeed and name the workt
     next: { cmd: 'adlc env up t-1' },
   });
   expect(await reply([taken, failed])).toBe(
-    "3 handoff.remote | box env up: env.create-failed: hooks.create: no docker | ssh -- box 'cd '\\''/srv/repo'\\'' && adlc env up t-1'",
+    "3 handoff.remote | Remote handoff refused: box env up: env.create-failed: hooks.create: no docker | ssh -- box 'cd '\\''/srv/repo'\\'' && adlc env up t-1'",
   ); /* E58 E59 */
   // ssh itself failed after a reply that looked complete.
   expect(await reply([taken, ready], 255, 'Connection reset\n')).toMatch(
-    /^7 handoff\.remote \| box env up: /,
+    /^7 handoff\.remote \| Remote handoff failed: box env up: /,
   ); /* E57 */
   expect(await reply([], 255, 'ssh: connect to host box: timed out\n')).toBe(
-    `7 handoff.remote | box ssh, cd or git fetch: ssh: connect to host box: timed out\n | ${retry}`,
+    `7 handoff.remote | Remote handoff failed: box ssh, cd or git fetch: ssh: connect to host box: timed out\n | ${retry}`,
   );
   // A reply without the worktree cannot be acted on.
   expect(await reply([envelope({ data: {} }), ready])).toMatch(
-    /^7 handoff\.remote \| No worktree in reply \| ssh -- box /,
+    /^7 handoff\.remote \| Remote handoff failed: No worktree in reply \| ssh -- box /,
   ); /* E60 */
 });
 test('handoff.machine-needs-a-plain-ssh-alias-and-a-path', async () => {

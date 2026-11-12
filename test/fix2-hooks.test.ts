@@ -101,6 +101,13 @@ const ordinary = [
   'adlc next t-1 --card',
   'adlc proof t-1',
   'env NODE_ENV=test npm test',
+  // ADR 0025: matching through wrappers and the REST merge rule do not block reads.
+  'gh pr view',
+  'gh api repos/x/y/pulls/1',
+  'env FOO=1 npm test',
+  'command -v gh',
+  'gh pr list --search merge',
+  'git commit -m "docs: gh pr merge is human-only"',
 ];
 test('hook.allows-ordinary-commands', async () => {
   expect(ordinary.length).toBeGreaterThanOrEqual(60);

@@ -121,15 +121,21 @@ async function feedback(git: Git, config: Config, files: string[]) {
           );
       }
 }
-const denies = policy.denies.map(([program, args, why]) => {
-  const p = new RegExp(program!, 'i'),
-    a = new RegExp(args!, 'i');
-  return [
-    (program: string, args: string, _text: string) =>
-      p.test(program) && (a.test(args.replaceAll('/', '')) || a.test(args)),
-    why!,
-  ] as const;
-});
+const denies = policy.denies.map(
+  ([p, a, why]) => [new RegExp(p!, 'i'), new RegExp(a!, 'i'), why!] as const,
+);
+/** Why a segment is denied: each program it runs, as written or by basename, past wrappers. */
+function denied(words: string[]) {
+  for (let i = 0; i < words.length; i++) {
+    const word = words[i]!,
+      args = words.slice(i + 1).join(' ');
+    for (const program of [word, word.replace(/^.*\//, '').replace(/\.(?:exe|cmd|bat|ps1)$/i, '')])
+      for (const [p, a, why] of denies)
+        if (p.test(program) && (a.test(args.replaceAll('/', '')) || a.test(args))) return why;
+    if (!new RegExp(policy.wrappers, 'i').test(word)) return;
+    while (words[i + 1]?.startsWith('-')) if (/^-[uCa]$|^--(?:unset|chdir)$/.test(words[++i]!)) i++;
+  }
+}
 function normalize(text: string) {
   return policy.normalize
     .reduce(
@@ -166,6 +172,7 @@ export const commands: Command<Git, Config>[] = [
           input: Record<string, unknown> = {},
           tool = '',
           text = '',
+          line = '',
           path = '';
         if (event === 'PreToolUse' || event === 'PostToolUse') {
           const raw = await proc.stdin();
@@ -181,8 +188,10 @@ export const commands: Command<Git, Config>[] = [
                 !input.command.includes('\0'),
               'hook.command',
             );
-            text = normalize(input.command.replace(/["'`]/g, ''));
-            const unescaped = normalize(input.command.replaceAll('\\', ''));
+            // A continuation joins its lines before anything splits them (`\` sh, backtick PowerShell).
+            line = input.command.replace(tool === 'Bash' ? /\\\n/g : /`\r?\n/g, ' ');
+            text = normalize(line.replace(/["'`]/g, ''));
+            const unescaped = normalize(line.replaceAll('\\', ''));
             guard(
               !/\badlc\s+review\b/i.test(unescaped) || /\badlc\s+review\b/i.test(text),
               'hook.review-command',
@@ -229,26 +238,15 @@ export const commands: Command<Git, Config>[] = [
           guard(within(git.root, path), 'hook.outside');
           await feedback(git, config, [relative(git.root, path).replaceAll('\\', '/')]);
         } else if (shellTools.includes(tool)) {
-          const denialRules = [
-            ...denies,
-            ...config.protect.commands.map(
-              (entry) =>
-                [
-                  (_program: string, _args: string, text: string) => commandMatches(text, entry),
-                  'protected command: ask a human',
-                ] as const,
-            ),
-          ];
-          const segments =
-            normalize(input.command as string).match(/(?:[^;&|\r\n"']|"[^"]*"|'[^']*')+/g) ?? [];
+          const named = config.protect.commands.some((entry) => commandMatches(text, entry));
+          refuse(!named, 'hook.deny', 'adlc next', 'protected command: ask a human');
+          const segments = normalize(line).match(/(?:[^;&|\r\n"']|"[^"]*"|'[^']*')+/g) ?? [];
           for (const segment of segments) {
             const words = (segment.match(/(?:[^\s"']+|"[^"]*"|'[^']*')+/g) ?? []).map((s) =>
               s.replace(/["'`]/g, '').replace(/\s/g, '\u0001'),
             );
-            const program = words.shift() ?? '',
-              args = words.join(' ');
-            for (const [matches, why] of denialRules)
-              refuse(!matches(program, args, text), 'hook.deny', 'adlc next', why);
+            const why = denied(words);
+            refuse(!why, 'hook.deny', 'adlc next', why);
             const writes = [...segment.matchAll(new RegExp(policy.writes, 'gi'))].map((m) =>
               (m[1] ?? m[2]!).replace(/["']/g, ''),
             );

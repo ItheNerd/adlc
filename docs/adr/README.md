@@ -26,3 +26,4 @@ Index reconciled 2026-11-12. Decisions and measurements are dated history; later
 - [ADR 0022: Integrating M6 and completing the readiness audit](0022-integration-m6-and-audit.md)
 - [ADR 0023: Final fix-and-trim pass](0023-final-fix-and-trim.md)
 - [ADR 0024: Traceability closing pass](0024-closing-pass.md)
+- [ADR 0025: Hook continuation joining and program matching](0025-hook-normalisation.md)

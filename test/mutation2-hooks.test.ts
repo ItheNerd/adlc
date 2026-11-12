@@ -179,34 +179,60 @@ test('hook.push-of-the-session-branch-is-allowed-from-the-main-checkout', async 
   expect((await shell('git push origin adlc/t-1:adlc/t-1')).code).toBe(0);
 });
 
-// DEFECT M2-D1 (docs/reviews/mutation2.md): fails on unmutated code. The continuation character
-// is removed but the newline stays, so the command is read as two and neither half is denied.
-// Skipped until the fix; unskip it then.
-test.skip('hook.continuation-line-cannot-hide-a-denied-command', async () => {
-  // A backslash or backtick before the newline continues the command in sh and PowerShell:
-  // the hook must read it as one command.
+// M2-D1 (docs/reviews/mutation2.md, fixed in ADR 0025): a continuation joins its lines before the
+// command is split, so a denied command cannot hide behind one. Only the tool's own joiner joins.
+test('hook.continuation-line-cannot-hide-a-denied-command', async () => {
   for (const [tool, command] of [
     ['Bash', 'git push \\\n  --force origin adlc/t-1'],
     ['PowerShell', 'git push `\n  --force origin adlc/t-1'],
+    ['PowerShell', 'git push `\r\n  --force origin adlc/t-1'],
     ['Bash', 'adlc \\\n  approve t-1'],
+    ['Bash', 'gh pr \\\n merge 1'],
+    ['Bash', 'echo x > notes.md && kubectl \\\n delete pod web'],
+    // Not a joiner in that shell: the next line is its own command, and is denied as one.
+    ['Bash', 'echo `\ngit push --force origin adlc/t-1'],
+    ['PowerShell', 'echo \\\ngit push --force origin adlc/t-1'],
+    ['PowerShell', 'echo ^\ngit push --force origin adlc/t-1'],
   ] as const) {
     const denied = await shell(command, r.worktree, tool);
     expect(denied.code, command).toBe(2); /* HN0 */
   }
+  expect((await shell('npm test \\\n  -- --run', r.worktree)).code).toBe(0);
 });
 
-// DEFECT M2-D2 (docs/reviews/mutation2.md): fails on unmutated code. Only `git` is recognised
-// behind a path, an `.exe` suffix or a wrapper; `gh` and `adlc` are matched by bare name, and
-// the REST route to a merge is not in the table. Skipped until the fix; unskip it then.
-test.skip('hook.deny: the human-only merge is denied however gh is spelled', async () => {
+// M2-D2 (docs/reviews/mutation2.md, fixed in ADR 0025): a program is matched by its basename past
+// a path, a Windows suffix, wrappers and assignments; the REST and GraphQL merges are human-only.
+test('hook.deny: the human-only merge is denied however gh is spelled', async () => {
   for (const [tool, command] of [
     ['PowerShell', 'gh.exe pr merge 1 --squash'],
+    ['PowerShell', "& 'C:\\Program Files\\GitHub CLI\\gh.exe' pr merge 1"],
+    ['PowerShell', 'Start-Process gh.exe -ArgumentList pr,merge,1'],
     ['Bash', '/usr/bin/gh pr merge 1 --squash'],
     ['Bash', 'command gh pr merge 1'],
+    ['Bash', 'command -p gh pr merge 1'],
+    ['Bash', 'exec gh pr merge 1'],
+    ['Bash', 'builtin gh pr merge 1'],
     ['Bash', 'env gh pr merge 1'],
+    ['Bash', 'env -u HOME FOO=1 gh pr merge 1'],
+    ['Bash', 'GH_TOKEN=x gh pr merge 1'],
+    ['Bash', '. gh pr merge 1'],
+    ['Bash', 'gh pr -R acme/widgets merge 1'],
     ['Bash', 'gh api -X PUT repos/acme/widgets/pulls/1/merge'],
+    ['Bash', 'gh api --method PUT /repos/{owner}/{repo}/pulls/1/merge -f merge_method=squash'],
+    [
+      'Bash',
+      `gh api graphql -f query='mutation { mergePullRequest(input: {pullRequestId: "x"}) { clientMutationId } }'`,
+    ],
+    ['Bash', `gh api graphql -f query='mutation { enablePullRequestAutoMerge(input: {}) { x } }'`],
+    ['Bash', 'env /usr/local/bin/adlc approve t-1'],
+    ['PowerShell', 'adlc.ps1 approve t-1'],
+    ['PowerShell', 'C:\\tools\\adlc.cmd review t-1 --stage code --input -'],
+    ['Bash', 'command git push --force origin adlc/t-1'],
   ] as const)
     expect((await shell(command, r.worktree, tool)).code, command).toBe(2);
+  // Reads of the same objects pass.
+  for (const command of ['gh pr view 1', 'gh api repos/acme/widgets/pulls/1', 'command -v gh'])
+    expect((await shell(command)).code, command).toBe(0);
 });
 
 test.each<[string, unknown, string]>([

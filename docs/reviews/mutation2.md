@@ -68,6 +68,10 @@ and PF08, which cannot be tested on Windows without a seam.
 Both fail on unmutated code. Their tests are in `test/mutation2-hooks.test.ts`, marked
 `test.skip` with a pointer here. Unskip each test when its defect is fixed.
 
+**Status: both fixed in [ADR 0025](../adr/0025-hook-normalisation.md)**; the tests are
+un-skipped and widened. The continuation is now joined in `host.ts` before splitting (the old
+rule 0 is gone), so the HN0 mutant is "the join deleted", and the continuation test kills it.
+
 ### M2-D1: a continuation line hides a denied command from the host hook
 
 `normalize` rule 0 deletes the continuation character (`\` in sh, a backtick in PowerShell) but

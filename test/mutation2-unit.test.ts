@@ -329,7 +329,8 @@ test('ticket.usage-and-offline-writes', async () => {
 });
 
 // ---- status
-const body = '## Verification\n- `src/app.ts` works';
+const body =
+  '## Problem\nOld\n## Outcome\nNew\n## Out of scope\nNone\n## Verification\n- `src/app.ts` works';
 const t = (n: number, over = {}) =>
   ticket({ key: `t-${n}`, files: [`src/m${n}/**`], body, ...over });
 test('status.invalid-tickets-are-listed-but-never-offered-as-ready-or-human-work', async () => {
@@ -396,7 +397,8 @@ test('gate.stamp-needs-the-slot-skill-installed', async () => {
       ),
       tip: sha,
     }) as Document;
-  const git = { root: scratch() } as Git;
+  const git = memoryGit([ticket()]);
+  git.root = scratch();
   const slot = { 'slots.office-hours': 'no-such-skill-for-adlc-tests' };
   expect(await refusal(() => approve(git, config(slot), waiting(), [], false))).toBe(
     '3 skill.missing',

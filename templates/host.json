@@ -23,7 +23,7 @@
     ],
     [
       "^(?:gh|adlc)$",
-      "^(?:pr merge|approve|drop|hook)(?: |$)|(?:^| )--(?:steal|allow-overlap|attest|force)(?: |$)",
+      "^(?:pr (?:-\\S+ \\S+ )*merge|approve|drop|hook)(?: |$)|^api\\b.*(?:pulls/[^/ ]+/merge\\b|mergePullRequest|enablePullRequestAutoMerge)|(?:^| )--(?:steal|allow-overlap|attest|force)(?: |$)",
       "Human-only command or supplied attestation"
     ],
     [".*", "(?:^| )--attest(?: |$)|(?:^| )GIT_(?:DIR|CONFIG_[^ =]*)=", "Preserve agent identity"],
@@ -39,19 +39,18 @@
       "Use CLI session commands"
     ],
     [
-      "^(?:node|.*cli\\.[cm]?js|adlc\\.(?:exe|cmd))$",
+      "^(?:node|.*cli\\.[cm]?js|(?:.*/)?adlc\\.(?:exe|cmd|bat|ps1))$",
       "(?:^| )review(?: |$)",
       "Use reviewer commands"
     ],
     ["^\\$?\\{?env:ADLC_AGENT\\}?$", "^=", "Preserve the agent environment"]
   ],
   "normalize": [
-    ["[\\\\`^](?=\\r?\\n)", "g", ""],
     ["\\^", "g", ""],
     ["\\\\(?=[\\w-])", "g", "/"],
     ["\\\\(?=\\s)", "g", ""],
     ["(?:[^\\s;&|]*/)?git(?:\\.exe|\\.cmd)?\\b", "gi", "git"],
-    ["\\bStart-Process\\s+git\\s+-ArgumentList\\s+", "gi", "git "],
+    ["\\bStart-Process\\s+(?:-FilePath\\s+)?(\\S+)\\s+-ArgumentList\\s+", "gi", "$1 "],
     [",", "g", " "],
     [
       "\\bgit\\s+(?:(?:-[cC]\\s+(?!(?:alias\\.|core\\.hooksPath))\\S+|--(?:git-dir|work-tree)\\s+\\S+|--[\\w-]+(?:=\\S+)?)\\s+)*",
@@ -60,6 +59,7 @@
     ],
     ["[^\\S\\r\\n]+", "g", " "]
   ],
+  "wrappers": "^(?:command|exec|builtin|env|&|\\.|[\\w.]+=.*)$",
   "writes": "(?:>{1,2}\\s*|\\b(?:tee|Set-Content|Add-Content|Out-File|Remove-Item)\\s+(?:-\\w+\\s+)*)(\\S+)|\\b(?:cp|mv|copy|move|Copy-Item|Move-Item)\\s+(?:-[\\w-]+\\s+)*\\S+\\s+(?:-[\\w-]+\\s+)*(\\S+)",
   "managedShell": "\\.git/|(?:^|/)\\.claude/(?:$|settings[^/]*\\.json)",
   "unavailable": "ADLC feedback unavailable until config is published and the required CLI installed; gates and CI still apply.\n"

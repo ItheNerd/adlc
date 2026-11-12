@@ -4,8 +4,9 @@ import { stringify } from 'yaml';
 import { expect, test } from 'vite-plus/test';
 import { putSection } from '../src/contracts.js';
 import { attest, commands as reviewCommands } from '../src/review.js';
-import { loadSession, type Session } from '../src/session.js';
+import { hash, loadSession, type Session } from '../src/session.js';
 import { git as gitRun, refusal, sessionRepo } from './helpers/local.js';
+import { png } from './helpers/image.js';
 import { at, run, session, sha } from './helpers/memory.js';
 
 // Second mutation campaign (docs/reviews/mutation2.md): `adlc review` on its owner, against a
@@ -19,6 +20,7 @@ const verifying = (over: Partial<Session> = {}) =>
     stage: 'verify',
     scope: ['src/**'],
     gates: { 'office-hours': { ...gate, by: 'human' }, gather: gate, grill: gate, plan: gate },
+    brief_hash: hash(briefText),
     ...over,
   });
 const self = (c: { roles: { reviewer: { attest?: string } } }) => {
@@ -161,7 +163,6 @@ test.concurrent('review.prior-findings: each open id is addressed once; close an
   expect(third.data.findings.at(-1)).toMatchObject({ id: 'R3', status: 'open', round: 3 });
 });
 
-const png = Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), Buffer.alloc(24)]);
 test.concurrent('review.ac-evidence: known ACs, resolving cites, one real image per [ui] AC', async () => {
   const r = await sessionRepo(verifying(), putSection('', 'Brief', briefText), self);
   const dir = join(r.worktree, '.adlc/evidence/t-1');
@@ -174,7 +175,7 @@ test.concurrent('review.ac-evidence: known ACs, resolving cites, one real image 
   expect(await confirm(['AC9', 'src/app.ts:1'])).toBe('2 review.ac'); /* R37 */
   expect(await confirm(['AC1', 'src/missing.ts:1'])).toBe('2 review.ui'); /* R39 */
   expect(await confirm(['AC2', 'src/app.ts:1'])).toBe('2 review.ui'); /* R38 */
-  await writeFile(join(dir, 'home.png'), png);
+  await writeFile(join(dir, 'home.png'), png());
   expect(await confirm(['AC2', shot('home.png')], ['AC3', shot('home.png')])).toBe(
     '2 review.ui',
   ); /* R36 */
@@ -182,8 +183,11 @@ test.concurrent('review.ac-evidence: known ACs, resolving cites, one real image 
   expect(await confirm(['AC2', shot('absent.png')])).toBe('2 review.evidence');
   await writeFile(join(dir, 'text.png'), 'not an image, although it is long enough to be one\n');
   expect(await confirm(['AC2', shot('text.png')])).toBe('2 review.evidence'); /* N18 */
-  await writeFile(join(dir, 'tiny.png'), png.subarray(0, 12));
+  // A valid PNG under the 1,024-byte minimum, and a truncated one.
+  await writeFile(join(dir, 'tiny.png'), png(64, 64, false));
   expect(await confirm(['AC2', shot('tiny.png')])).toBe('2 review.evidence'); /* N17 */
+  await writeFile(join(dir, 'cut.png'), png().subarray(0, 1100));
+  expect(await confirm(['AC2', shot('cut.png')])).toBe('2 review.evidence');
   await mkdir(join(dir, 'folder.png'));
   expect(await confirm(['AC2', shot('folder.png')])).toBe(
     '2 review.evidence',
@@ -194,7 +198,7 @@ test.concurrent('review.ac-evidence: known ACs, resolving cites, one real image 
   expect(await confirm(['AC2', '.adlc/evidence/t-2/home.png'])).toBe('2 review.ui'); /* C23 */
   expect(await confirm(['AC2', shot('home.txt')])).toBe('2 review.ui'); /* C25 */
   expect((await state(r)).review).toBeNull();
-  await writeFile(join(dir, 'about.png'), png);
+  await writeFile(join(dir, 'about.png'), png());
   const done = await review(r, {
     findings: [],
     ac_confirmed: [
@@ -218,7 +222,7 @@ test.concurrent('review.evidence-through-a-linked-directory-refused', async () =
   const real = join(r.dir, 'elsewhere'),
     dir = join(r.worktree, '.adlc/evidence/t-1');
   await mkdir(real);
-  await writeFile(join(real, 'home.png'), png);
+  await writeFile(join(real, 'home.png'), png());
   await mkdir(join(r.worktree, '.adlc/evidence'), { recursive: true });
   await symlink(real, dir, 'junction');
   const input = {

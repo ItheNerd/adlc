@@ -28,7 +28,7 @@ export async function git(cwd: string, ...args: string[]) {
 export async function localRepo(edit: (config: Config) => void = () => {}) {
   const dir = await temp('local'),
     root = join(dir, 'repo'),
-    worktree = join(dir, 'wt', 't-1');
+    worktree = join(dir, 'repo.wt', 't-1'); // where adlc.yaml's env.root puts it
   const config = parse(await readFile('adlc.yaml', 'utf8')) as Config;
   edit(config);
   await mkdir(join(root, 'src'), { recursive: true });
