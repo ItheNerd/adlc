@@ -12,7 +12,9 @@ import {
   product,
   inScope,
   evidenceImage,
+  reason,
 } from '../src/contracts.js';
+import { z } from 'zod';
 import { configSchema } from '../src/config.js';
 import { sessionSchema, readSession } from '../src/session.js';
 import { ticketSchema } from '../src/tracker/markdown.js';
@@ -66,6 +68,14 @@ test('contracts.sections', () => {
   const body = putSection('', 'Brief', briefText);
   expect(section(body, 'Brief')).toBe(briefText);
   expect(section(putSection(body, 'Evidence', 'fact'), 'Brief')).toBe(briefText);
+});
+test('contracts.reason-first-issue', () => {
+  const two = z.object({ a: z.string(), b: z.number() }).safeParse({}).error;
+  expect(reason(two)).toBe(
+    'a: Invalid input: expected string, received undefined; see fix for the full shape',
+  );
+  expect(reason(z.object({ a: z.string() }).safeParse({}).error)).not.toContain('see fix');
+  expect(reason(new Error('first\nsecond'))).toBe('first');
 });
 test('trust-boundaries.reject-unknown-schema', () => {
   expect(() => readSession('not frontmatter')).toThrow();
