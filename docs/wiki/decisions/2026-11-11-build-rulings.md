@@ -121,6 +121,21 @@ templates or a better NEXT over new code; the pass reports its net line cost per
 whole-repo simplification pass runs afterwards and must bring the total back to ≤ 5,200. Supersedes the
 number in R58. The dogfood patch (`docs/dogfood/change.patch`) is applied with the reviewer's minor fixed.
 
+## R61: objectively better in real-world use (2026-11-12)
+
+On 2026-11-12 ~22:30 the owner asked that ADLC be good quality and "objectively better than the references
+for real world use", beating all of them on features. Scorecard opinion is not enough. Ruling: before
+release, ADLC passes an objective head-to-head:
+
+1. Feature parity with evidence: every non-opinion feature of super-board, symphony-forge and sdlc-loop is
+   in ADLC with a passing named test, in a documented better form, or under an explicit cut ruling.
+2. Measured tasks: the same scripted tickets and adversarial cheat attempts run against ADLC and each
+   reference wherever it can run locally (setup time, commands and agent tokens per ticket, cheats
+   blocked, recovery after crash and handoff, maintained lines of code), with results recorded.
+3. Every axis ADLC loses on the measurements gets a targeted pass, and the benchmark is re-run.
+
+Protocol: `docs/benchmark/PROTOCOL.md` (Spark). Results: `docs/benchmark/RESULTS.md`.
+
 ## Environment facts learned
 
 - On 2026-11-11 the owner's global git config had `core.fsmonitor=true`; each temporary test repo left a
