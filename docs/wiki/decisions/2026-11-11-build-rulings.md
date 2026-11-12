@@ -228,6 +228,10 @@ core ≈ 5,300 ≤ 5,350). Command counting for the benchmark re-run: count the 
 per ticket, at the same granularity for every tool; internal dispatch steps are not commands. Opus's honesty
 audit of the re-run checks the rule was applied identically.
 
+Owner clarification, 2026-11-13: take sdlc-loop's essence and best parts only; never copy its prose or
+sub-skills, and keep its known mistakes out ([sdlc-loop review](../../research/sdlc-loop.md)): prose-only
+gates, overriding the skills it calls, 15–24k-token phase loads, single-writer/single-machine local state.
+
 ## Environment facts learned
 
 - On 2026-11-11 the owner's global git config had `core.fsmonitor=true`; each temporary test repo left a
