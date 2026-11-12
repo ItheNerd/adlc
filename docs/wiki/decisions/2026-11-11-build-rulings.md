@@ -214,6 +214,20 @@ concurrent load, fast lane ~6 s):
 - Spark audits test value after each major pass (report: `docs/reviews/test-value.md`); pruning is done by
   Sol, re-verified by the mutation re-run.
 
+## R66: sdlc-loop essence restores and the parity spec (2026-11-13)
+
+Spark's essence study ([sdlc-loop-essence](../../research/sdlc-loop-essence.md), at `adlc@6857386`): of 19
+essential elements of the owner's sdlc-loop, 10 preserved, 8 weakened, 0 lost, 1 deliberately dropped
+(multi-milestone session; R8/R21 — upheld). Ruling: build restores 2–5 (plain-language questions in grill and
+office-hours cards; a challenger pass in the grill card; decision-loop roles for material calls; an
+inspect-the-diff line at checkpoints), about 10 card lines plus a test. Restore 1 (default guides for nine
+owner skills) is not built: the owner withdrew bringing those skills in (R63 superseded).
+
+Parity spec [ADR 0031](../../adr/0031-parity-pass.md) is adopted as written (G1–G10, batched submission,
+core ≈ 5,300 ≤ 5,350). Command counting for the benchmark re-run: count the commands a person or agent types
+per ticket, at the same granularity for every tool; internal dispatch steps are not commands. Opus's honesty
+audit of the re-run checks the rule was applied identically.
+
 ## Environment facts learned
 
 - On 2026-11-11 the owner's global git config had `core.fsmonitor=true`; each temporary test repo left a
