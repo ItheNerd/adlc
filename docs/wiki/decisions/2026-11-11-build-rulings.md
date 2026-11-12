@@ -194,6 +194,26 @@ parity pass, after R62 and together with R63.
 - After the pass: Spark re-runs the whole benchmark, including C2 and C4 under R62; Opus audits RESULTS.md
   for honesty; any remaining TIE/LOSS gets one more targeted pass.
 
+## R65: test value audit and pruning, on evidence (2026-11-13)
+
+On 2026-11-13 the owner proposed that test runs are the bottleneck and that Spark should periodically find
+redundant, no-op, can-never-fail and bug-blind tests, prune them, and that new tests first check existing
+coverage. The director agreed with changes (as of `adlc@6857386`: ~1,120 tests, full suite 25–45 min under
+concurrent load, fast lane ~6 s):
+
+- A test may be removed or merged only on evidence: it kills no mutant that a cheaper test does not also
+  kill (mutation data from the campaigns), or it provably asserts nothing / cannot fail. After pruning, the
+  same 120-mutant sample from `docs/reviews/final-sol.md` is re-run; the score must not drop.
+- Priority is speed without loss: consolidate e2e scenarios that drive the same CLI path, move pure-logic
+  checks from CLI e2e to unit tests, then delete true duplicates.
+- Never pruned: guardrail, budget, layer, spec-sync and baseline (`TRACE.yaml`) tests; human-only, security
+  and data-safety tests; any test that is the sole killer of a mutant.
+- One full-suite run on this machine at a time; implementers iterate on the fast lane and related files and
+  run the full suite once at the end.
+- New tests: author checks existing coverage first (CONTRIBUTING); reviewers flag duplicates (CODING_STANDARDS).
+- Spark audits test value after each major pass (report: `docs/reviews/test-value.md`); pruning is done by
+  Sol, re-verified by the mutation re-run.
+
 ## Environment facts learned
 
 - On 2026-11-11 the owner's global git config had `core.fsmonitor=true`; each temporary test repo left a
