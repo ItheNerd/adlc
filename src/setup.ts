@@ -14,7 +14,7 @@ import { quote } from './env.js';
 import { gh, repoView, required } from './tracker/github.js';
 import { adapters } from './tracker/index.js';
 import { owned } from './host.js';
-import { guideFile, hosts, skillFile } from './stages.js';
+import { currentHosts, guideFile, hosts, skillFile } from './stages.js';
 import { type Command, type DoctorCheck, refuse, refusal, Refusal } from './contracts.js';
 import { commandMatches, stringFlag } from './contracts.js';
 
@@ -322,6 +322,7 @@ export function commands(
           return each([...names], async (name) => {
             const found = await installed(git.root, name),
               hit = found.find(Boolean),
+              model = found[hosts.indexOf(currentHosts()[0]!)]?.text ?? '',
               absent = wanted.filter((host) => !found[hosts.indexOf(host)]).join(', '),
               local = found.some((f) => f && !f.path.startsWith('~')),
               optional = !slots.includes(name),
@@ -333,7 +334,7 @@ export function commands(
                   ? `is not installed: guides ${guides.join(', ')} stay unloaded until it is at ${where} (repo or home)`
                   : 'is not installed')) ||
               (absent && `is missing for ${absent}`) ||
-              (/^disable-model-invocation:\s*true/m.test(hit!.text) && doctorRows.skill[4]) ||
+              (/^disable-model-invocation:\s*true/m.test(model) && doctorRows.skill[4]) ||
               (lock && lock.includes(`"${name}"`) !== local && 'differs from skills-lock.json');
             const state = hit || optional ? (why ? 'warning' : true) : false;
             return [state, `skill ${name} ${why || 'resolves'}`, `npx skills add ${name}`];

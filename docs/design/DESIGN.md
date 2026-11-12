@@ -1,6 +1,6 @@
 # ADLC design specification
 
-Status: product specification, reconciled 2026-11-12 through ADR 0025; �15 names judgement, unbuilt and unverified behavior.
+Status: product specification, reconciled 2026-11-12 through ADR 0026; �15 names judgement, unbuilt and unverified behavior.
 The [brief](../wiki/brief.md), [build rulings](../wiki/decisions/2026-11-11-build-rulings.md)
 and decision log below record why the product has this shape. Later decisions supersede earlier estimates.
 
@@ -245,7 +245,7 @@ office hours), `ticket.rev` matches the tracker, sync is clean. A mismatch → `
 
 | Stage | Purpose | Slot (default) | Required output | Gates | Depth by size |
 |---|---|---|---|---|---|
-| **office-hours** | Is it worth doing; what outcome | `office-hours` (`builtin`) | `## Brief`: Problem, Outcome, Non-goals, `AC1..n` (seeded one-to-one from the ticket's `## Verification`; refined, never silently dropped, R41), optional `Measure: metric / baseline / target / check-back date`, `Size:`, `Disposition: proceed\|defer\|cancel` | D: all sections; ≥1 AC; each AC checkable (Given/When/Then, or a backticked command/path/value); size m/l cites ≥1 `H<n>`. H: **approve-brief, always** → `brief_hash`; from then on the Brief, not the ticket, is the authority. Defer/cancel → human `drop [--defer]` | xs/s: agent drafts from ticket, one approve question. m/l: interview the human (problem, user, demand, narrowest wedge, non-goals) via one batched `wait --reason reserved` |
+| **office-hours** | Is it worth doing; what outcome | `office-hours` (`builtin`) | `## Brief`: Problem, Outcome, Non-goals, `AC1..n` (covering every criterion from the ticket's `## Verification`; refined, never silently dropped, R41), optional `Measure: metric / baseline / target / check-back date`, `Size:`, `Disposition: proceed\|defer\|cancel` | D: all sections; ≥1 AC; each AC checkable (Given/When/Then, or a backticked command/path/value); size m/l cites ≥1 `H<n>`. H: **approve-brief, always** → `brief_hash`; from then on the Brief, not the ticket, is the authority. Defer/cancel → human `drop [--defer]` | xs/s: agent drafts from ticket, one approve question. m/l: interview the human (problem, user, demand, narrowest wedge, non-goals) via one batched `wait --reason reserved` |
 | **gather** | Facts before decisions | `gather` | `## Evidence` rows `E<n> \| claim \| cite \| verified\|contradicts-brief` | D: rows ≥ 1 (m/l ≥ 3); every `path:line` exists at worktree HEAD with line in range; URLs allowed; any `contradicts-brief` → refuse, NEXT `adlc regress <key> office-hours --kind material` | m/l: parallel `explorer` subagents |
 | **grill** | Settle decisions | `grill` | `## Decisions` `D<n> (fact\|intent) Q/A/by/cite` | D: no open item; `fact` answered by agent cites `E<n>` or `path:line`; `intent` answered by human cites `H<n>` | xs: one frontier of ≤3 questions; l: full design tree. Intent questions are batched into one wait |
 | **plan** | Smallest plan with proof obligations | `plan` (`builtin`; optionally install `openspec-propose`) | Tasks file at `plan.tasks` (`- [ ] T1 … [AC1] (check: unit)`), `Scope:` globs | D: `plan.validate` exits 0; every AC in ≥1 task; every task names ≥1 configured check; scope non-empty and no glob covers the repo root (each needs a literal segment). J (m/l): cold read, `review --stage plan`, no open blocker/major. H if `plan` ∈ `human` | xs/s: ≤5 tasks, no cold read |
@@ -480,7 +480,7 @@ glossary and lasting decisions as ADRs. Build: write and pass the tests each AC 
 proves it (unit → integration → e2e); per-task proofs before a commit are diagnostic. Verify, `verify-ui` step for
 `[ui]` ACs (after `env up` and `hooks.ready`): drive the app as a user at desktop and 375 px widths; per step check
 layout, text, error, empty and loading states and a clean console; screenshot each step into `.adlc/evidence/<key>/`;
-PASS/FAIL per AC; never PASS a step not seen. `next --card` appends the packet (≤40 lines, paths only): key, stage,
+PASS/FAIL per AC; never PASS a step not seen. `next --card` appends the packet (≤40 lines plus ticket criteria): key, stage,
 size, rung model/effort, open findings, `tasks` path, scope, `H<n>` answers.
 
 **Generated subagents** (Claude Code, from `roles`): frontmatter `name: adlc-<role>`, `description`, `model:
@@ -505,10 +505,11 @@ conformance run (R48).
 
 **Plugging a third-party skill into a slot:** install it with its own installer (`npx skills add …`), set
 `slots.<stage>: <name>`, run `adlc doctor`. Doctor resolves the name per agent host (Claude: `.claude/skills`,
-`~/.claude/skills`; Codex: `.agents/skills`, `~/.agents/skills`), warns on `disable-model-invocation: true`
-(the card then routes the step to the human), fails only when a named skill is missing (`builtin` always resolves),
-and warns when an installer lock file (e.g. `skills-lock.json`) disagrees with the installed content; adlc owns no lock
-format (R46). The card bridges method to contract; the dependency is never edited. Swapping OpenSpec for another
+`~/.claude/skills`; Codex: `.agents/skills`, `~/.agents/skills`). Metadata uses the current host's copy,
+repository before home. `disable-model-invocation: true` warns only; the card still dispatches the configured role.
+A missing named slot fails (`builtin` always resolves); missing optional guide skills warn. The `skills-lock.json`
+check compares names with repository installation presence, not content hashes (ADR 0024). The card bridges method
+to contract; the dependency is never edited. Swapping OpenSpec for another
 planner = change `slots.plan`, `plan.tasks`, `plan.validate`, `land.archive`. Output contracts:
 
 | Slot | The CLI checks |
@@ -582,18 +583,23 @@ check named in tasks. Empty selection with no `fallback` → exit 3 (`proof.none
 `origin/<default>`; the argv runs in the session worktree at HEAD via cross-spawn (Windows `.cmd` shims work), output
 streamed to stderr, full local log to `<common>/adlc/logs`. It requires a clean tree (`git status --porcelain`,
 untracked included) and the same HEAD before and after the run; only then does it write `{exit, sha: <that HEAD>, ms,
-machine, platform, epoch, at}` (listed checks: one process, one commit). Otherwise the run is **diagnostic**: printed,
+machine, platform, epoch, at, cmd}` (listed checks: one process, one commit). Otherwise the run is **diagnostic**: printed,
 `NEXT: git commit …` then proof, never a row, never counted as a red.
 
-**Freshness:** a row is fresh iff no product path changed between `row.sha` and HEAD, its machine has the check's
-`machines` labels, and `platform` agrees with any platform label (`linux`, `darwin`/`macos`, `windows`/`win32`). Any
-product change invalidates every row; no per-path heuristics. Review freshness uses the same rule on `review.sha`.
-`openspec/**` is exempt because it is spec text the land archive rewrites; CI reruns every check on the PR head.
+**Freshness:** a proof row needs exit 0, an existing `sha`, and `cmd` matching the hash of the effective check
+configuration and expanded argv. Its machine needs the check's `machines` labels; `platform` must agree with any OS label.
+Proof, review and land share one comparison from their recorded commit to the judged head. Exempt changes are
+`.adlc/**`, `plan.tasks` box flips (`- [ ]` ↔ `- [x]`) under `openspec/**`, and byte-identical moves from `openspec/changes/<key>/**`
+to `openspec/changes/archive/<archive>-<key>/**`. All other changes, including semantic edits anywhere under
+`openspec/**`, stale proof and review. Re-proof cannot refresh a review; NEXT requests re-review. CI reruns checks on the PR head.
 
 **AC coverage:** each `AC<n>` needs a task tagged `[AC<n>]` whose named check has a fresh exit-0 row, or a reviewer
 `ac_confirmed` entry with a resolving cite (for ACs no command shows). A `[ui]` AC is covered **only** by an
-`ac_confirmed` whose cite is an image under `.adlc/evidence/<key>/` present at `review.sha` (R45): an unseen step has no
-file, so it cannot pass. Each UI AC needs a distinct file. Submission checks PNG/JPEG/GIF/WebP magic bytes and a minimum 24-byte size, plus regular-file and canonical-path checks inside the locked publication. This checks the container signature, not image decoding or content.
+`ac_confirmed` whose cite is an image under `.adlc/evidence/<key>/` present at `review.sha` (R45).
+Accepted image extensions: `.png`, `.jpg`, `.jpeg`. Each UI AC needs a distinct file. Submission decodes PNG (with CRC
+checks) or JPEG (strict decoding), requires 1 KiB–20 MiB, dimensions 32–16,384 px and at most 32 MP; the JPEG memory
+limit is 256 MiB. Locked publication checks regular files and canonical paths. This proves a decoded file, never
+that a GUI step was seen or the screenshot depicts it; actual observation remains reviewer judgement.
 
 **Review bar** (R14): the reviewer submits YAML; the CLI assigns IDs, stamps each new finding with `sha: HEAD`, keeps
 prior open findings open unless listed in `closed` or `withdrawn`, and blocks on any open `blocker` or `major`. A
@@ -601,7 +607,8 @@ prior open findings open unless listed in `closed` or `withdrawn`, and blocks on
 resolving committed `path:line` cite; what the agent can neither fix nor refute is a human `approve --waive` (R47). Withdrawn, waived and
 `minor` findings are listed in the PR body. `adlc review` commits the cited evidence files with its row. With
 `roles.reviewer.attest: hook`, a review counts only if the hook supplied an unexpired single-use `--attest` receipt, consumed at the bound HEAD, and the attested agent type is
-`adlc-reviewer` (`attested: hook`); `attested: self` only when `attest: self` (Codex-only repos). Doctor checks the
+`adlc-reviewer` (`attested: hook`); `attested: self` only when `attest: self` (Codex-only repos). A code review submitted
+at land returns to verify; `advance` then records the gate again before landing. Doctor checks the
 reviewer's and builder's rung-0 models differ.
 
 **Land, change ticket** (R16, R43): requires `gh`; without it `land` exits 7. The invariant (ADR 0015, clarified by ADR 0024): the PR head is the reviewed and verified head, pinned by `--match-head-commit`, merged into the intended base with required CI passing on that head. Squash/merge/rebase may produce a different resulting commit id, and nothing is written to the session branch once the PR exists. So at land a changed Brief or ticket is refused
@@ -726,7 +733,7 @@ adlc/
 | `host.ts` | M3. Hook handlers (deny list, `protect`, main checkout, post-edit, pre-commit), attestation rewrite, generated files | 320 |
 | `setup.ts` | M3/M6. init (+ pre-commit install), 18 doctor table rows with areas, `unknown` and audit table, `--ci` | 520 |
 | `cli.ts` | Static composition of the owners' `commands`; argument parsing, bootstrap dispatch, human-only policy, pre-sync guards, envelope, exit codes, help | 200 |
-| **Total** | Hard cap **5,200** (R58); measured **5197** at ADR 0025. Per-module caps are measured size rounded up to ten | **5,200** |
+| **Total** | Hard cap **5,200** (R58); measured **5200** at ADR 0026. Per-module caps are measured size rounded up to ten | **5,200** |
 
 Shipped agent prose remains under the 900-line hard cap; ADR 0024 records final measurements. The refusal catalogue has its own 300-line cap. Both caps are tests (`budget.test.ts` counts non-blank lines), and so is every module: a built module's cap is its
 measured size rounded up to ten (the override table in `budget.test.ts`, ADR 0007); an unbuilt module's cap is its
@@ -750,7 +757,7 @@ registry. Adding a command, gate, approval rule, doctor check or adapter edits o
 L0  proc, contracts                 (contracts is pure: no I/O)
 L1  git → proc, contracts;  config → git, contracts
 L2  session → git, config, contracts, proc;  tracker/* → git, proc, config, contracts
-L3  claim → session, tracker, config, git, proc, env (ADR 0011);  proof → session, config, proc, git, env (ADR 0018);  review → session, contracts;  env → session, config, git, proc
+L3  claim → session, tracker, config, git, proc, env (ADR 0011);  proof → session, config, proc, git, env (ADR 0018);  review → session, contracts, proof (ADR 0026);  env → session, config, git, proc
 L4  stages → proof, session, tracker, config, git, proc, contracts
 L5  land → stages, claim, proof, tracker, config, session, review;  status → stages, session, tracker, config;  host → config, contracts, git, proc, review;  setup → config, git, host, tracker, session, proc, stages, env
 L6  cli → every owner (composition only)
@@ -784,7 +791,7 @@ Each milestone is releasable to npm and usable alone. Tests run the packed CLI a
 |---|---|
 | Tests | Vitest via `vp test`. E2E tests spawn the built CLI; unit tests cover pure validators and command owners with in-memory dependencies. Git races use real bare repos and two clones. Card tests check delivery and selected instructions; behavioral live-agent card evaluations and a nightly workflow are future work, not shipped commands |
 | Lint/format/types | `vp check` (oxlint, oxfmt, tsc) with warnings as errors |
-| CI (`ci.yml`) | ubuntu, windows, macos × Node 24, 26: `vp check && vp test && vp pack`, then `smoke.packed-bin`. Budget and layer tests run in `vp test`. `adlc doctor --ci` runs on this repo's own PRs from M4 |
+| CI (`ci.yml`) | ubuntu, windows, macos × Node 24, 26: `vp check && vp test && vp pack`, then `smoke.packed-bin`. Budget and layer tests run in `vp test`. This repo has no own `adlc doctor --ci` PR workflow; `templates/ci.yml` supplies an adopter template, not an installed witness |
 | Release (`release.yml`) | Tag `v*` on main → `vp pack` → `npm publish --provenance`; version only in `package.json`; one `adlc.yaml` migration (§16) per breaking release. **CONTRIBUTING.md** (≤80 lines): setup, dogfood loop, budgets and how to raise one (an ADR naming the feature it buys), tests, release |
 | Dogfooding | The post-closing dogfood follow-up (R59 item 5) will run this repo through the loop with `human: [merge]`, using the last released `adlc` pinned by `requires`, never `dist/`, so a candidate never runs its own guards. Tracker: markdown in M3, then `tracker: github` from M4. `status --metrics` reports the share of sessions labelled `factory-repair`; above 25% over a release triggers a simplification ticket (a rule, not code) |
 | Growing the factory (B29, R46) | `status --metrics` also prints the top 5 `regress --reason` texts and finding titles by axis over merged sessions (no per-finding stage field), outcomes per gate `skill` stamp, and ends `NEXT: adlc ticket new "promote rule: <top>" --label factory-repair`. CONTRIBUTING's weekly rule (a host-scheduled run may print it): read it, fix the skill, move one clear recurring rule into a check, `on_edit` entry, `protect` path or gate |

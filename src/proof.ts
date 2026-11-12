@@ -3,7 +3,7 @@ import { mkdir } from 'node:fs/promises';
 import { createWriteStream } from 'node:fs';
 import { finished } from 'node:stream/promises';
 import { join } from 'node:path';
-import { type Command, inScope, onlyBoxFlips, product, refuse } from './contracts.js';
+import { type Command, archivePath, inScope, onlyBoxFlips, product, refuse } from './contracts.js';
 import { refusal } from './contracts.js';
 
 import { type Config, command, template } from './config.js';
@@ -21,7 +21,7 @@ export async function taskFile(git: Git, config: Config, doc: session.Document) 
     prefix = `openspec/changes/${s.key}/`;
   let text = await git.show(ref, path);
   if (text === null && path.startsWith(prefix) && ['build', 'verify', 'land'].includes(s.stage)) {
-    const archived = (await git.files(ref, 'openspec/changes/archive/'))
+    const archived = (await git.files(ref, archivePath))
       .filter((p) => p.endsWith(`-${s.key}/${path.slice(prefix.length)}`))
       .at(-1);
     if (archived) text = await git.show(ref, archived);
@@ -30,16 +30,12 @@ export async function taskFile(git: Git, config: Config, doc: session.Document) 
 }
 
 async function selected(git: Git, config: Config, doc: session.Document) {
+  const { verify } = config;
   const paths = (await git.diff(doc.meta.base.sha)).filter((p) => !p.startsWith('.adlc/'));
-  const profiles = new Set(
-    paths
-      .map(
-        (p) =>
-          config.verify.rules.find((r) => inScope(p, r.paths))?.profile ?? config.verify.fallback,
-      )
-      .filter((p): p is string => !!p),
-  );
-  const names = new Set([...profiles].flatMap((p) => config.verify.profiles[p]!));
+  const profiles = paths
+    .map((p) => verify.rules.find((r) => inScope(p, r.paths))?.profile ?? verify.fallback)
+    .filter((p): p is string => !!p);
+  const names = new Set(profiles.flatMap((p) => verify.profiles[p]!));
   const { text } = await taskFile(git, config, doc);
   for (const m of (text ?? '').matchAll(/\(check:\s*([^)]+)\)/g))
     m[1]!
@@ -53,6 +49,29 @@ function stamp(config: Config, name: string, git: Git, key = '', base = '') {
   return session
     .hash(JSON.stringify([check, command(check.run, key, git.root, base)]))
     .slice(7, 19);
+}
+export async function unchanged(git: Git, sha: string, tasks: string, head = 'HEAD') {
+  const moved = await git.diff(sha, head, true);
+  if (product(moved).length) return false;
+  const paired = new Set<string>();
+  for (const p of moved
+    .filter((p) => p.startsWith('openspec/'))
+    .sort((a, b) => Number(a.includes('/archive/')) - Number(b.includes('/archive/')))) {
+    if (paired.has(p)) continue;
+    const [was, is] = await Promise.all([git.show(sha, p), git.show(head, p)]);
+    if (p === tasks && was !== null && is !== null && onlyBoxFlips(was, is)) continue;
+    const source = p.match(/^openspec\/changes\/(t-\d+)\/(.+)$/);
+    if (!source || was === null || is !== null) return false;
+    const archive = moved.find(
+      (a) =>
+        new RegExp(`^${archivePath}[^/]+-${source[1]}/`).test(a) && a.endsWith(`/${source[2]}`),
+    );
+    if (!archive) return false;
+    if ((await git.show(sha, archive)) !== null || (await git.show(head, archive)) !== was)
+      return false;
+    paired.add(archive);
+  }
+  return true;
 }
 export async function fresh(
   git: Git,
@@ -68,31 +87,10 @@ export async function fresh(
     !config.verify.checks[check] ||
     row.exit !== 0 ||
     row.cmd !== stamp(config, check, git, key, base) ||
-    !(await git.tip(row.sha))
+    !(await git.tip(row.sha)) ||
+    !(await unchanged(git, row.sha, tasks))
   )
     return false;
-  const moved = await git.diff(row.sha, 'HEAD', true);
-  if (product(moved).length) return false;
-  const paired = new Set<string>();
-  for (const p of moved
-    .filter((p) => p.startsWith('openspec/'))
-    .sort((a, b) => Number(a.includes('/archive/')) - Number(b.includes('/archive/')))) {
-    if (paired.has(p)) continue;
-    const [was, is] = [await git.show(row.sha, p), await git.show('HEAD', p)];
-    if (p === tasks && was !== null && is !== null && onlyBoxFlips(was, is)) continue;
-    const source = p.match(/^openspec\/changes\/(t-\d+)\/(.+)$/);
-    const archive =
-      source &&
-      moved.find(
-        (a) =>
-          new RegExp(`^openspec/changes/archive/[^/]+-${source[1]}/`).test(a) &&
-          a.endsWith(`/${source[2]}`),
-      );
-    if (!source || was === null || is !== null || !archive) return false;
-    if ((await git.show(row.sha, archive)) !== null || (await git.show('HEAD', archive)) !== was)
-      return false;
-    paired.add(archive);
-  }
   const labels = config.machines[row.machine]?.labels ?? [];
   return config.verify.checks[check]!.machines.every((l) => {
     const os = platforms[l as keyof typeof platforms];

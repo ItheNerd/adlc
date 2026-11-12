@@ -1,13 +1,14 @@
 Demonstrate every AC with proof and independent review.
 
 Read Brief, tasks, proof rows, the real diff, standards and prior findings.
+OpenSpec freshness: only `plan.tasks` box flips (`- [ ]` ↔ `- [x]`) under `openspec/**` and byte-identical moves to `openspec/changes/archive/<archive>-<key>/**` are exempt; semantic edits need fresh proof and review.
 Before reading ## Handoff or commit messages, write 3-5 failure hypotheses from the Brief and diff; test each.
 Invoke the packet review slot in adlc-reviewer at the packet model/effort rung.
 xs/s: review the plan too. m/l: use high effort and a cold read.
 For [ui] ACs, invoke verify-ui after `adlc env up <key>` and ready hooks.
 Drive desktop and 375 px layouts; inspect text, layout, error, empty, loading and console states.
 Capture every observed step under `.adlc/evidence/<key>/`; report PASS/FAIL per AC.
-Confirm only steps actually seen. Each UI AC cites a distinct PNG/JPEG/GIF/WebP screenshot.
+Confirm only steps actually seen. Each UI AC cites a distinct screenshot. Accepted image extensions: `.png`, `.jpg`, `.jpeg`.
 Submit YAML; the CLI assigns new finding IDs and preserves prior IDs:
 
 ```yaml

@@ -27,6 +27,7 @@ const sameLayer: Record<string, string[]> = {
   setup: ['host'],
   claim: ['env'],
   proof: ['env'],
+  review: ['proof'],
 };
 const ioModules = new Set([
   'fs',

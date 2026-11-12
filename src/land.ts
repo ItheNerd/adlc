@@ -4,25 +4,24 @@ import * as C from './contracts.js';
 import { refuse, refusal, type Refusal } from './contracts.js';
 
 import type { Command, CommandGuard, DoctorCheck, ProblemId } from './contracts.js';
-import { type Config, command } from './config.js';
+import { type Config, command, template } from './config.js';
 
 import { type Git, commitMessage } from './git.js';
 
 import { proc } from './proc.js';
 import { blocking, hash, loadSession, sessionPath, pushFirst } from './session.js';
-import { recordAnswers } from './session.js';
-import { view, writeSession } from './session.js';
+import { recordAnswers, view, writeSession } from './session.js';
 import type { ApprovalRule, Document, Gate } from './session.js';
 import { integrity, landing, next, regressTo, verifyGate } from './stages.js';
 import { gates as reviewGates } from './review.js';
-import { taskFile, verifyProofs } from './proof.js';
+import { taskFile, unchanged, verifyProofs } from './proof.js';
 import { createTracker } from './tracker/index.js';
 import * as github from './tracker/github.js';
 
 const { gh, sent, openPr } = github;
 const again = (key: string) => `adlc land ${key}`;
 const narrow = (key: string, why: string) => C.regressCmd(key, 'build', why);
-async function verified(git: Git, doc: Document, head: string) {
+async function verified(git: Git, config: Config, doc: Document, head: string) {
   if (!doc.meta.gates.verify || !doc.meta.review) return false;
   // Field edits cannot move the commits that introduced the gate and this review round.
   const log = ['log', '-1', '--first-parent', '--format=%H', head, '--', sessionPath(doc.meta.key)];
@@ -31,8 +30,8 @@ async function verified(git: Git, doc: Document, head: string) {
       git.exec([log[0]!, `-G${pattern}`, ...log.slice(1)]),
     ),
   );
-  for (const sha of writers)
-    if (!sha || C.product(await git.diff(sha, head, true)).length) return false;
+  const tasks = template(config.plan.tasks, doc.meta.key, git.root);
+  for (const sha of writers) if (!sha || !(await unchanged(git, sha, tasks, head))) return false;
   return !blocking(doc.meta);
 }
 type Job = { name?: string; steps?: { run?: string }[] } | null;
@@ -104,7 +103,8 @@ async function integrated(git: Git, config: Config, doc: Document, pr: Pr) {
 async function finish(git: Git, config: Config, doc: Document, pr: Pr, human: boolean) {
   const { key } = doc.meta,
     head = pr.headRefOid;
-  const pinned = head === (await git.tip(`origin/adlc/${key}`)) && (await verified(git, doc, head));
+  const pinned =
+    head === (await git.tip(`origin/adlc/${key}`)) && (await verified(git, config, doc, head));
   refuse(pinned, 'land.head-moved', narrow(key, 'PR head changed after verify'));
   const close = `gh pr close ${pr.number} && adlc land ${key}`;
   refuse(await integrated(git, config, doc, pr), 'land.pr-open', close, String(pr.number));
@@ -148,8 +148,8 @@ async function land(git: Git, config: Config, doc: Document, input: unknown) {
   if (open && !left) return finish(git, config, doc, open, false);
   if (open) sent(await gh(git, ['pr', 'close', String(open.number)]), again(key));
   const clean = await git.clean();
-  const reverify = clean ? narrow(key, 'Verify again before land') : 'git status';
-  refuse(clean && (await verified(git, doc, 'HEAD')), 'land.verify', reverify);
+  const reverify = clean ? `adlc review ${key} --stage code --input -` : 'git status';
+  refuse(clean && (await verified(git, config, doc, 'HEAD')), 'land.verify', reverify);
   await verifyGate({ git, config, doc, input: null }, reviewGates.verify!);
   if (!landing(doc)) {
     const text = input === '-' ? (await proc.stdin()).trim() : '',
@@ -323,7 +323,7 @@ export const doctorChecks: Record<'local' | 'ci', DoctorCheck<Git, Config>[]> = 
             s.review?.ac_confirmed?.some((p) => p.ac === ac && shown.includes(p.cite));
         must(s.brief_hash === hash(text), 'ci.brief-hash');
         must(author === 'human', 'ci.approval');
-        must(recorded && (await verified(git, doc, head)), 'ci.gates');
+        must(recorded && (await verified(git, config, doc, head)), 'ci.gates');
         must(C.brief(text).ui.every(seen), 'ci.ui-cite');
       }
     },

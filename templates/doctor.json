@@ -102,7 +102,7 @@
     "skill resolves",
     "npx skills add",
     "minutes",
-    "has disable-model-invocation: a human runs that step"
+    "has disable-model-invocation: current host cannot invoke this skill"
   ],
   "guide": [
     "codebase",

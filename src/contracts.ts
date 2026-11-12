@@ -278,8 +278,10 @@ export function tasks(text: string, ac: string[], checks: string[], size: string
     throw new Error('Every AC needs a task');
   return { rows, checks: [...names], done: rows.filter((r) => r.startsWith('- [x]')).length };
 }
+export const taskBox = /^- \[[ x]\]/gm;
+export const archivePath = 'openspec/changes/archive/';
 export const onlyBoxFlips = (before: string, after: string) =>
-  before.replace(/^- \[[ x]\]/gm, '- [ ]') === after.replace(/^- \[[ x]\]/gm, '- [ ]');
+  before.replace(taskBox, '- [ ]') === after.replace(taskBox, '- [ ]');
 export const product = (paths: string[]) =>
   paths.filter((p) => !p.startsWith('.adlc/') && !p.startsWith('openspec/'));
 export const inScope = (path: string, globs: string[]) => globs.some((g) => matchesGlob(path, g));
@@ -301,10 +303,11 @@ export const inputSchemas = {
 };
 export const examples: Record<string, string> = exampleInputs;
 export const reviewExample = exampleInputs.review;
+export const imageExtensions = ['png', 'jpg', 'jpeg'];
 export const evidenceImage = (key: string, path: string) =>
   path.startsWith(`.adlc/evidence/${key}/`) &&
   !/[\\]|(?:^|\/)\.\.?(?:\/|$)/.test(path) &&
-  /\.(png|jpe?g)$/i.test(path);
+  imageExtensions.includes(path.split('.').at(-1)!.toLowerCase());
 export function realImage(b: Buffer) {
   if (b.length < 1024 || b.length > 20 * 1024 * 1024) return false;
   try {

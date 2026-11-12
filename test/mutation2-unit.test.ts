@@ -102,13 +102,13 @@ const finding = (over: Partial<Session['findings'][number]> = {}): Session['find
   round: 1,
   ...over,
 });
-type Fake = { diff?: string[]; files?: string[] };
-const fake = ({ diff = [], files = [] }: Fake = {}) =>
+type Fake = { diff?: string[]; files?: string[]; contents?: Record<string, [string, string]> };
+const fake = ({ diff = [], files = [], contents = {} }: Fake = {}) =>
   ({
     root: resolve('/repo'),
     diff: async () => diff,
     files: async () => files,
-    show: async () => null,
+    show: async (ref: string, path: string) => contents[path]?.[ref === 'HEAD' ? 1 : 0] ?? null,
   }) as unknown as Git;
 const gate = (name: 'verify' | 'plan', git: Git, doc: Document, edits = {}) =>
   refusal(() => reviewGates[name]!({ git, config: config(edits), doc, input: null }));
@@ -124,9 +124,12 @@ test.each<[string, Session['review'], Fake, string, string]>([
     '3 review.stale' /* R07 */,
   ],
   [
-    'only session and plan files changed since',
+    'only session and task-box flips changed since',
     reviewed(),
-    { diff: ['.adlc/sessions/t-1.md', 'openspec/changes/t-1/tasks.md'] },
+    {
+      diff: ['.adlc/sessions/t-1.md', 'openspec/changes/t-1/tasks.md'],
+      contents: { 'openspec/changes/t-1/tasks.md': ['- [ ] Task\n', '- [x] Task\n'] },
+    },
     briefText,
     'no refusal',
   ],
@@ -404,8 +407,10 @@ test('gate.stamp-needs-the-slot-skill-installed', async () => {
     '3 skill.missing',
   ); /* S08 */
   // An installed skill is stamped by name and content hash.
-  mkdirSync(join(git.root, '.claude/skills/no-such-skill-for-adlc-tests'), { recursive: true });
-  writeFileSync(join(git.root, '.claude/skills/no-such-skill-for-adlc-tests/SKILL.md'), 'Ask.\n');
+  for (const host of ['.claude', '.agents']) {
+    mkdirSync(join(git.root, host, 'skills/no-such-skill-for-adlc-tests'), { recursive: true });
+    writeFileSync(join(git.root, host, 'skills/no-such-skill-for-adlc-tests/SKILL.md'), 'Ask.\n');
+  }
   const s = await approve(git, config(slot), waiting(), [], false);
   expect(s.gates['office-hours']?.skill).toMatch(/^no-such-skill-for-adlc-tests@[a-f0-9]{8}$/);
 });

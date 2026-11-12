@@ -167,7 +167,7 @@ test.concurrent('doctor.skill-lock-drift: a slot skill must resolve; an installe
     a = w.machines[0]!;
   await bothHosts(w);
   const home = join(w.dir, 'home');
-  const env = { USERPROFILE: home, HOME: home };
+  const env = { USERPROFILE: home, HOME: home, CLAUDECODE: '' };
   const row = async () =>
     ((await a.run(['doctor'], { env })).json.data.rows as Row[])
       .filter((r) => r.detail.startsWith('skill '))
@@ -193,10 +193,10 @@ test.concurrent('doctor.skill-lock-drift: a slot skill must resolve; an installe
   expect(await row()).toEqual([
     'warning: skill acme-tdd differs from skills-lock.json | npx skills add acme-tdd',
   ]);
-  // A skill the model may not invoke: the human runs that step.
+  // Invocation metadata comes from the current Codex host, including its home copy.
   await rm(join(a.cwd, 'skills-lock.json'));
   await put(home, {
-    '.claude/skills/acme-tdd/SKILL.md':
+    '.agents/skills/acme-tdd/SKILL.md':
       '---\nname: acme-tdd\ndisable-model-invocation: true\n---\n',
   });
   expect((await row())[0]).toContain('warning: skill acme-tdd has disable-model-invocation');

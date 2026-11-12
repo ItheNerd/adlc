@@ -141,7 +141,7 @@ test.concurrent('land.base-merge-reenters-verify: a product change on the base',
   expect(await s.stubs.calls('openspec')).toHaveLength(1);
 });
 
-test.concurrent('land.openspec-semantic-edit-stales: integration requires fresh proof before opening a PR', async () => {
+test.concurrent('land.openspec-semantic-edit-stales: integration requires fresh proof and review before opening a PR', async () => {
   const s = await ready();
   await s.github(green);
   const base = await moveBase(s, 'openspec/specs/greeting.md', '# Greeting\n');
@@ -155,6 +155,21 @@ test.concurrent('land.openspec-semantic-edit-stales: integration requires fresh 
   const { meta } = await s.session();
   expect([meta.stage, meta.base.sha]).toEqual(['land', base]);
   expect((await s.run(['proof', 't-1'])).ok).toBe(true);
+  const review = await land(s);
+  expect([id(review), review.next.cmd]).toEqual([
+    'land.verify',
+    'adlc review t-1 --stage code --input -',
+  ]);
+  expect(await created(s)).toEqual([]);
+  expect(
+    (
+      await s.run(
+        ['review', 't-1', '--stage', 'code', '--attest', await attest(s.at), '--input', '-'],
+        { input: 'findings: []' },
+      )
+    ).ok,
+  ).toBe(true);
+  expect((await s.run(['advance', 't-1'])).data.stage).toBe('land');
   expect(id(await land(s))).toBe('land.merge');
   expect((await pulls(s))[0]!.headRefOid).toBe(await s.origin('adlc/t-1'));
 });
@@ -297,7 +312,7 @@ test.concurrent('land.refuses-open-major: the verify gate must still hold', asyn
   await s.github(green);
   const refused = await land(s);
   expect([refused.code, id(refused)]).toEqual([3, 'land.verify']);
-  expect(refused.next.cmd).toMatch(/^adlc regress t-1 build --kind narrow/);
+  expect(refused.next.cmd).toBe('adlc review t-1 --stage code --input -');
   await writeFile(join(s.at, 'untracked.txt'), 'x');
   expect((await land(s)).next.cmd).toBe('git status');
 });

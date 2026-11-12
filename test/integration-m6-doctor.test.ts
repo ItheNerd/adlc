@@ -117,6 +117,9 @@ test.concurrent('doctor.recommendations-env: missing optional guards warn, an in
   r = await rows(a);
   expect(r.some((r) => r.detail.includes('outside') && r.state === 'gap')).toBe(false);
   if (process.platform === 'win32') {
+    await publish(a, (c) => {
+      c.env.root = `../${'long-root-'.repeat(8)}/{key}`;
+    });
     await a.git(['config', 'core.longpaths', 'false']);
     const long = (await rows(a)).find((r) => r.detail.startsWith('short worktree'))!;
     expect(long.state).toBe('warning');

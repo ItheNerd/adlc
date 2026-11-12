@@ -7,7 +7,8 @@ import * as C from './contracts.js';
 import { refuse, refusal, type Command, type ProblemId } from './contracts.js';
 
 import type { Git } from './git.js';
-import type { Config } from './config.js';
+import { type Config, template } from './config.js';
+import { unchanged } from './proof.js';
 import * as session from './session.js';
 
 const open = (doc: session.Document) => session.blocking(doc.meta);
@@ -51,29 +52,28 @@ export async function attest(git: Git, key: string, stage: string, token?: strin
     await unlink(used).catch(() => {});
   }
 }
-const current = async (git: Git, sha: string) =>
-  !C.product(await git.diff(sha, 'HEAD', true)).length;
+const current = (git: Git, config: Config, doc: session.Document) =>
+  unchanged(git, doc.meta.review!.sha, template(config.plan.tasks, doc.meta.key, git.root));
 export const gates: Record<string, session.Gate> = {
   async verify({ git, config, doc }) {
     const s = doc.meta,
       cmd = reviewCmd(s.key),
       row = s.review;
     refuse(!open(doc), 'review.repair', `adlc next ${s.key} --card`);
-    refuse(row?.stage === 'code' && (await current(git, row.sha)), 'review.stale', cmd);
+    refuse(row?.stage === 'code' && (await current(git, config, doc)), 'review.stale', cmd);
     const attested = row.attested === 'hook' && row.agent === 'adlc-reviewer';
     const independent = config.roles.reviewer.attest === 'self' || attested;
     refuse(independent, 'review.attestation', `adlc next ${s.key} --card`);
     for (const ac of C.brief(C.section(doc.body, 'Brief')).ui) {
       const cite = row.ac_confirmed?.find((p) => p.ac === ac)?.cite ?? '';
       const shown = C.evidenceImage(s.key, cite) && (await git.files(row.sha)).includes(cite);
-      // Exit 3 at the gate; the catalogue's `review.ui` (exit 2) is the same id on bad input.
       if (!shown) throw refusal('review.ui', cmd, `${ac} needs a committed screenshot`, 3);
     }
   },
-  async plan({ git, doc }) {
+  async plan({ git, config, doc }) {
     if (!['m', 'l'].includes(C.brief(C.section(doc.body, 'Brief')).size)) return;
     const row = doc.meta.review;
-    const fresh = row?.stage === 'plan' && (await current(git, row.sha)) && !open(doc);
+    const fresh = row?.stage === 'plan' && (await current(git, config, doc)) && !open(doc);
     refuse(fresh, 'plan.review', reviewCmd(doc.meta.key, 'plan'));
   },
 };
@@ -98,7 +98,6 @@ export const commands: Command<Git, Config, session.Document>[] = [
       const agent = token ? await attest(git, key, stage!, token) : '';
       refuse(cwd === git.root, 'review.cwd', cwd ? `cd "${cwd}"` : `adlc take ${key}`);
       refuse(await git.clean(), 'review.dirty', 'git add -A && git commit -m "Finish changes"');
-      // Exit 8 here (policy deny); the gate's `review.attestation` is the catalogue's exit 3.
       const dispatch = 'Dispatch adlc-reviewer for hook attestation';
       if (config.roles.reviewer.attest !== 'self' && agent !== 'adlc-reviewer')
         throw refusal('review.attestation', `adlc next ${key} --card`, dispatch, 8);
@@ -175,6 +174,8 @@ export const commands: Command<Git, Config, session.Document>[] = [
         at: session.now(),
         ac_confirmed: input.ac_confirmed,
       };
+      if (stage === 'code') delete s.gates.verify;
+      if (stage === 'code' && s.stage === 'land') s.stage = 'verify';
       if (stage === 'plan' && open(doc) && ++s.rounds.plan > s.rounds.cap)
         session.stop(doc, 'stuck', ['Cold-read cap exceeded; provide guidance']);
       await session.writeSession(git, doc, true, evidence);
