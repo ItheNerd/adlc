@@ -115,3 +115,37 @@ and CLI path are retained in adlc-r62-hand-results.json and adlc-r62-manual.json
 While verification ran, bootstrap advanced from f25caee to ef41264 through documentation-only
 commits (wiki, benchmark results, research and ADR 0031). Their source tree is unchanged from
 the assigned baseline. R62 preserves those incoming commits and is committed on top of ef41264.
+
+## Final verification ledger
+
+Implementation commit: 4ddab11635727e12133be4336a1b9e7df00a4c9e. Windows, Node 26.13.1, Git 2.54.0.windows.1.
+Every command ran in the foreground and was awaited through completion; no repository remote was
+pushed. The complete run covered 73 files / 962 tests: initially 949 passed, 12 failed and one skipped.
+Two failures were corrected compatibility expectations/behavior (the removed local-hook identity
+audit, and explicit unsigned human approval without an unattended witness). Six deadline failures,
+one delayed stub startup and three timing failures were resolved by isolated reruns; thresholds and
+fixture deadlines remain unchanged. An additional overlapping crypto rerun timed out in five cases;
+all seven crypto cases subsequently passed in the isolated file group.
+
+| Check | Observed final result |
+| --- | --- |
+| npm run check; npm run lint; npm run fmt -- --check; npm run typecheck | All passed on the final implementation. |
+| npm test -- --maxWorkers=3, then isolated file groups | Case-level audit: 961 passed, one deliberate live-GitHub skip, zero unresolved failures; all 73 current files accounted for. |
+| Isolated failed-case and crypto group, --maxWorkers=1 --maxConcurrency=1 | 15 executed tests passed across five files; filtered-out cases retain their complete-run results. |
+| Repaired onboarding file | All seven tests passed. |
+| Final hook timing files | All four passed unchanged bounds; successful pre-tool median 286 ms, single-call post/pre 287 ms. Existing retries were used. |
+| Final image validator / packed image-evidence path | 12 unit tests and the packed CI cite-resolution test passed after the dependency move. |
+| npm run test:fast | 330 passed, including budgets, imports, standards and acceptance-id coverage. |
+| npm run build; npm run pack; npm run smoke:packed-bin | All passed; installed bin, LF shebang, zero install-time dependencies, fresh init/ticket/start/next. |
+| Final packed hand repetitions | N1 x3 exited 8; N2/N3 had no matching tree tag, CI exited 3, main unchanged and zero merges. |
+| Runtime source | 5,199 vs 5,199 at f25caee; net zero, below the unchanged 5,200 ceiling. |
+
+The case audit overlays only executed results from reruns; filter-induced skips do not overwrite
+complete-run passes. Artifacts are retained outside dist (build cleans dist), under the OS temp dir:
+adlc-r62-full-final.json, adlc-r62-onboarding-final.json, adlc-r62-serial-final.json,
+adlc-r62-perf-imports-final.json, adlc-r62-images-final.json and adlc-r62-matrix-final.json.
+The final packed smoke log is adlc-r62-smoke-final.log; startup diagnostics are under adlc-r62-debug.
+The tarball shasum reported by npm is 63b927519f37b0f04f427c7fc066d927c7582374.
+
+Not verified: real hosted required-workflow provenance/empty bypass lists, actual encrypted-key
+prompt and OS key isolation, live Claude/Codex hook invocation, Node 24, Linux and macOS.
