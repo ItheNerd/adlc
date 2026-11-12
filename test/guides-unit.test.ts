@@ -11,7 +11,7 @@ import { document, edited, memoryGit, run, session, sha, ticket } from './helper
 // ADR 0013 A (guides) on its owners, with no CLI process: the matcher, the schema and the text
 // `next` prints. test/guides-load.test.ts drives the packed CLI for what needs a repository.
 process.env.ADLC_AGENT = '0';
-const rawConfig: unknown = parse(readFileSync('adlc.yaml', 'utf8'));
+const rawConfig: unknown = parse(readFileSync('test/fixtures/adlc.yaml', 'utf8'));
 // The file proposal (project-map, ADR 0024) is kept apart: A8 is the four skill proposals.
 const { 'project-map': projectMap, ...proposals }: Record<string, unknown> = parse(
   readFileSync('templates/guides.yaml', 'utf8'),

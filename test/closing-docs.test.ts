@@ -13,7 +13,7 @@ test('docs.command-table-generated: DESIGN flags and exits match the command def
 });
 
 test('docs.config-yaml-parses: every config example in DESIGN and README passes configSchema', async () => {
-  const base = parse(await readFile('adlc.yaml', 'utf8'));
+  const base = parse(await readFile('test/fixtures/adlc.yaml', 'utf8'));
   let checked = 0;
   for (const path of ['docs/design/DESIGN.md', 'README.md']) {
     const text = (await readFile(path, 'utf8')).replaceAll('\r\n', '\n');

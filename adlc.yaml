@@ -1,5 +1,5 @@
 version: 1
-requires: 0.0.0
+requires: 0.0.0 # unreleased: run the CLI from this checkout (docs/dogfood/PLAN.md §2)
 tracker: { kind: markdown, branch: adlc/tickets }
 slots:
   intake: builtin
@@ -16,28 +16,34 @@ plan:
   tasks: openspec/changes/{key}/tasks.md
   validate: []
 roles:
-  explorer: { models: [gpt-6.1-sol], effort: low }
-  builder: { models: [gpt-6.1-sol], effort: medium }
-  reviewer: { models: [opus], effort: high, attest: hook }
+  explorer: { models: [opus], effort: low }
+  builder: { models: [opus], effort: medium }
+  reviewer: { models: [sonnet], effort: high, attest: self }
 human: [merge]
 risk: {}
 intake: { sources: [] }
-protect: { paths: [], main_checkout: true }
+protect:
+  paths: [test/budget.test.ts, test/layers.test.ts, test/guardrails.test.ts, adlc.yaml]
+  main_checkout: true
 rounds: { cap: 2 }
 concurrency: { max_live_sessions: 6 }
 env:
   root: ../{repo}.wt/{key}
-  include: .worktreeinclude
   disposable: [node_modules/**, dist/**, .adlc.env]
-  hooks: { create: [], ready: [], stop: [] }
-machines:
-  laptop: { labels: [windows] }
+  hooks: { create: [npm, ci, --ignore-scripts], ready: [], stop: [] }
+machines: {}
 verify:
   checks:
     check: { run: [npm, run, check] }
-    unit: { run: [npm, test] }
+    fast: { run: [npm, run, 'test:fast'] }
+    full: { run: [npm, test], timeout: 3600 }
   profiles:
-    code: [check, unit]
+    code: [check, fast]
   rules: []
   fallback: code
+guides:
+  repo-standards:
+    file: CODING_STANDARDS.md
+    summary: Line caps, import layers, guardrails
+    when: { paths: [src/**], stages: [plan, build, verify] }
 land: { method: squash, ci: required, archive: [] }

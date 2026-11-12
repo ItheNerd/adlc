@@ -9,7 +9,7 @@ import { document, edited, memoryGit, run, session, sha, ticket } from './helper
 
 // `status --metrics` (DESIGN §13, ADR 0013 B2) on its owner, from sessions held in memory.
 process.env.ADLC_AGENT = '0';
-const rawConfig: unknown = parse(readFileSync('adlc.yaml', 'utf8'));
+const rawConfig: unknown = parse(readFileSync('test/fixtures/adlc.yaml', 'utf8'));
 const config = configSchema.parse(rawConfig);
 const status = statusCommands();
 const stamp = (by: 'cli' | 'human', skill = 'builtin@aaaaaaaa') => ({

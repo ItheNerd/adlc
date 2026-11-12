@@ -21,7 +21,7 @@ import { at, document, edited, memoryGit, run, session, sha, ticket } from './he
 // ADR 0024 (closing pass) on the owners, with no CLI process. test/closing.test.ts drives the
 // packed CLI for what needs a repository.
 process.env.ADLC_AGENT = '0';
-const rawConfig: unknown = parse(readFileSync('adlc.yaml', 'utf8'));
+const rawConfig: unknown = parse(readFileSync('test/fixtures/adlc.yaml', 'utf8'));
 const body = (verification: string) =>
   `## Problem\nP\n## Outcome\nO\n## Out of scope\nN\n## Verification\n${verification}`;
 

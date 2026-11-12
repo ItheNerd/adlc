@@ -307,8 +307,8 @@ test.concurrent('doctor.guide-resolves', async () => {
 test.concurrent('init.proposes-installed-guides', async () => {
   const { a, cwd, env } = await fresh();
   await put(cwd, { '.claude/skills/impeccable/SKILL.md': 'design skill\n' });
-  const guides = async (root = cwd) =>
-    parse(await readFile(join(root, 'adlc.yaml'), 'utf8')).guides as Record<
+  const guides = async (at = cwd) =>
+    parse(await readFile(join(at, 'adlc.yaml'), 'utf8')).guides as Record<
       string,
       { skill: string }
     >;

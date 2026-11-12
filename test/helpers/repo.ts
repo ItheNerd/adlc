@@ -88,7 +88,7 @@ async function create(checks: Checks, shared: boolean) {
     if (r.code !== 0) throw new Error(r.stderr + r.stdout);
     return r.stdout.trimEnd();
   }
-  const config = parse(await readFile(join(root, 'adlc.yaml'), 'utf8'));
+  const config = parse(await readFile(join(root, 'test/fixtures/adlc.yaml'), 'utf8'));
   // Relative, so the committed config (and every sha after it) is the same in each copy.
   config.env.root = '../worktrees/{key}';
   config.verify = { checks, profiles: { code: Object.keys(checks) }, rules: [], fallback: 'code' };

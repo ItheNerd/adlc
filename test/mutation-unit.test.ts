@@ -40,7 +40,7 @@ import { at, document, edited, memoryGit, run, session, sha, ticket } from './he
 // the owner's exported `commands` (ADR 0006), as the dispatcher reaches them; `approve` and `drop`
 // are the transitions those commands hand to `pushFirst`, which needs a real origin.
 process.env.ADLC_AGENT = '0';
-const rawConfig: unknown = parse(readFileSync('adlc.yaml', 'utf8'));
+const rawConfig: unknown = parse(readFileSync('test/fixtures/adlc.yaml', 'utf8'));
 const config = (edits: Record<string, unknown> = {}) =>
   configSchema.parse(
     Object.entries(edits).reduce((c, [path, value]) => edited(c, path, value), rawConfig),

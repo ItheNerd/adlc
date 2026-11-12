@@ -222,7 +222,7 @@ export async function world({
     return r.stdout.trimEnd();
   }
   const ids = names.map((name, index) => `${name}/${(index + 1).toString(16).padStart(4, '0')}`);
-  const yaml = await readFile(join(repoRoot, 'adlc.yaml'), 'utf8');
+  const yaml = await readFile(join(repoRoot, 'test/fixtures/adlc.yaml'), 'utf8');
   /** The adlc.yaml this world commits, for clones under `root`. */
   function configured(root: string) {
     const config = parse(yaml);

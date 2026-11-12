@@ -196,7 +196,7 @@ test.concurrent('scope-change.before-draft-resumes-office-hours', async () => {
 });
 
 test('config.literal-code-braces-and-template-validation', async () => {
-  const config = parse(await readFile('adlc.yaml', 'utf8'));
+  const config = parse(await readFile('test/fixtures/adlc.yaml', 'utf8'));
   config.verify.checks.unit.run = ['node', '-e', 'const x={a:1};console.log(x)'];
   expect(configSchema.safeParse(config).success).toBe(true);
   config.verify.checks.unit.run = ['node', '{unknown}'];

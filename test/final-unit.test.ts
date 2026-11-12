@@ -57,7 +57,7 @@ test('guide.list-collapses-when-none-match (m1)', () => {
 });
 
 test('config.guide-summary-format-controls (F9): bidi controls are refused in a guide summary', () => {
-  const raw = parse(readFileSync('adlc.yaml', 'utf8'));
+  const raw = parse(readFileSync('test/fixtures/adlc.yaml', 'utf8'));
   raw.guides = { x: { summary: 'a‮b', when: { stages: ['plan'] }, file: 'x.md' } };
   expect(configSchema.safeParse(raw).success).toBe(false);
   raw.guides.x.summary = 'plain';
@@ -65,7 +65,7 @@ test('config.guide-summary-format-controls (F9): bidi controls are refused in a 
 });
 
 test('status.metrics-ignores-withdrawn (F2): a withdrawn finding is not tallied or promoted', async () => {
-  const config = configSchema.parse(parse(readFileSync('adlc.yaml', 'utf8')));
+  const config = configSchema.parse(parse(readFileSync('test/fixtures/adlc.yaml', 'utf8')));
   const finding = {
     id: 'R1',
     sev: 'major' as const,

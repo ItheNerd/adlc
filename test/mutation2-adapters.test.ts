@@ -24,7 +24,7 @@ import { installStubs, pathKey, type Stubs } from './helpers/stubs.js';
 // handoff on their owners. `gh` and `ssh` are the stubs, first on this file's PATH; each case
 // scripts them and reads one answer. Tests run one at a time: they share the stubs' state.
 // Trailing ids name the mutants killed.
-const rawConfig: unknown = parse(readFileSync('adlc.yaml', 'utf8'));
+const rawConfig: unknown = parse(readFileSync('test/fixtures/adlc.yaml', 'utf8'));
 let stubs: Stubs, git: Git;
 beforeAll(async () => {
   const dir = await temp('github');

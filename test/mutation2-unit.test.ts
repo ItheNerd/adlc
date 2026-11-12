@@ -23,7 +23,7 @@ import { at, document, edited, memoryGit, run, session, sha, ticket } from './he
 // Second mutation campaign (docs/reviews/mutation2.md): guards no test triggered, checked on
 // their owner in-process. The trailing ids name the mutants each assertion kills.
 process.env.ADLC_AGENT = '0';
-const rawConfig: unknown = parse(readFileSync('adlc.yaml', 'utf8'));
+const rawConfig: unknown = parse(readFileSync('test/fixtures/adlc.yaml', 'utf8'));
 const config = (edits: Record<string, unknown> = {}) =>
   configSchema.parse(
     Object.entries(edits).reduce((c, [path, value]) => edited(c, path, value), rawConfig),
