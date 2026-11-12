@@ -160,6 +160,19 @@ Ruling:
 - §15 states the residuals: an agent holding the human's unlocked key, admin token or a modified local CLI
   is not stopped by ADLC; server rules (empty bypass list on the required check) are the backstop.
 
+## R63: the owner's skills are the default slots (2026-11-13)
+
+On 2026-11-13 the owner asked whether the skills used in their `sdlc-loop` are the default slot skills,
+replaceable by a similar skill. As of `adlc@f25caee` they were not: `templates/adlc.yaml` and this repo's
+`adlc.yaml` set every slot to `builtin`. Ruling: `init` fills each slot with the owner's skill when it is
+installed (data table `templates/slots.yaml`), else `builtin`: triage `triage`, office-hours `wayfinder`,
+gather `research`, grill `grilling`, plan `openspec-propose` (apply/verify/archive via `plan.*` and
+`land.archive`), build `tdd`, debug `diagnosing-bugs`, review `code-review`, verify-ui `impeccable`. The other
+sdlc-loop skills become stage-scoped guides: `domain-modeling` (grill), `codebase-design` and
+`engineering-principles` (plan), `ponytail` (build, review), `emil-design-eng` (UI polish), `prototype`
+(gather). This repo's `adlc.yaml` uses the same mapping. Swapping stays a one-line edit, shown in README.
+Built after R62; a Spark review checks the mapping against `sdlc-loop/references/skill-routing.md`.
+
 ## Environment facts learned
 
 - On 2026-11-11 the owner's global git config had `core.fsmonitor=true`; each temporary test repo left a
