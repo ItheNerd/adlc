@@ -76,6 +76,38 @@ accidental in the protocol and environment code. Ruling: the hard cap for v1 is 
 supersedes R51 (4,600) and the temporary 4,950 in ADR 0012. Raising a per-module cap still needs an ADR
 line with a reason, and a whole-repo simplification pass runs before release.
 
+## R59: rulings on the traceability ledger (2026-11-12)
+
+Sol audited `adlc@de16f19` against every requirement set
+([traceability.md](../../reviews/traceability.md)): baseline 28 met / 15 partial; brief 12 / 6; adopted
+reference features 94 / 41 partial / 2 missing; spec promises 250 / 30. Its 22-item ledger is ruled as
+follows. "Close" means fix with a named test in the closing pass. (First written 2026-11-12 ~10:15; the
+edit was lost to a concurrent write before commit and restored ~12:45 the same day.)
+
+| Ledger item | Ruling |
+|---|---|
+| 1 Ticket criteria can vanish before verification | Close: stable criterion → acceptance-criterion ids checked at Brief approval; the worker packet shows the ticket's criteria first |
+| 2 Skipped CI counted as passing | Close: only `pass` passes |
+| 21 A 24-byte PNG satisfies UI evidence; 1,000-item list limit | Close: require a decodable image of real size; say in §15 that it proves a file, not a captured step; warn on list overflow |
+| 7 Literal onboarding failures (fresh `init` then `doctor`, Windows cleanup, verify-only recipe) | Close |
+| 9 Gate stamp resolves the wrong host's skill; lock drift by name only | Close the resolver; document plugins as unsupported |
+| 13 All of `openspec/**` exempt from proof staleness | Close: exempt only task-box and archive transformations |
+| 6 Intake review, ticket completeness, solo classification | Close: complete ticket body required; intake tickets default to `needs-review`; labels listed in config make a ticket solo. Source cursor stays with the host (R44) |
+| 12 No routing by complexity | Close if it fits in about 10 lines: pick the starting rung from ticket size |
+| 3 Security, build and preview witnesses are comments in the CI template | Close the smallest honest way: the template runs the configured checks; `doctor` audits that a secret scan and a preview status are among required checks. No owned scanner |
+| 17 No effort estimate in the audit; no config migration | Close the effort field (data). Config migration deferred by ADR until a version 2 exists |
+| 19 Release guards unproven | Close: one offline fixture test |
+| 20 Command, flag and exit-code docs diverge from the code; spec mismatches S1–S13 | Close: generate the DESIGN §5 table from the command definitions; fix each mismatch in the spec or the code |
+| 14 Proof rows lack command identity; logs overwritten | Close the identity hash. Durable log artifacts stay cut: CI holds the authoritative output |
+| 11 Project navigation, maps, glossary | Deliver as a proposed guide in `templates/guides.yaml`; no core code |
+| 4 Behavioural card evaluations (`test:cards`) | Not built in v1: they need a live model. Remove the promise from DESIGN §11/§13 and list it as future work |
+| 15 Draft-then-ready PRs; writing-format policy | Cut: not needed for the goal |
+| 18 CI-wait timing consumer | Stays a README recipe over the raw-facts JSON |
+| 8, 10 Tests written first, real GUI execution, reviewer hypotheses, second opinions, follow-ups | Judgement by design: cards instruct, the reviewer gate judges. Listed honestly in §15; no gate can prove them |
+| 5 The repo has not dogfooded ADLC | Done next, as far as it can go without a push |
+| 16 Conformance on real hosts and other platforms | Needs the owner: a push for hosted CI, a live Claude Code and Codex session, a real GitHub landing. Listed as unverified |
+| 22 Aggregate completion | The auditor reruns the ledger after the closing pass |
+
 ## Environment facts learned
 
 - On 2026-11-11 the owner's global git config had `core.fsmonitor=true`; each temporary test repo left a

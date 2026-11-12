@@ -99,6 +99,19 @@ Code runs the sequence, skills judge, git holds the truth, CI is the final witne
   subagents background long test runs and hand back early, then resume; check the worktree before
   replacing one.
 
+## Note, 2026-11-12 ~12:00
+
+Both Fable 5.2 delegates (closing pass, mutation campaign 2) stopped on the Claude API rate limit,
+leaving uncommitted work. The closing pass was handed to Sol and the mutation campaign to Opus, each
+told to finish from the uncommitted state rather than restart. The director now runs on Opus 5.5
+(owner's `/model` change). Prefer Sol and Opus for long implementation runs until Fable limits reset.
+
+On 2026-11-12 the owner noticed delegates' questions going unanswered: `t3_thread_wait` does not return
+when a delegate asks a question, so a Sol delegate sat blocked. Rule: while any delegate runs, check
+`t3_pending_request list` on each running delegate's thread at every wait (waits of ≤ 10 minutes), and
+answer from the rulings. Also on 2026-11-12, ruling R59 was lost to a concurrent write by another agent
+before the director's commit; commit director edits to shared docs immediately, alone.
+
 ## Done means
 
 All B1–B32 and all 17 brief requirements are met by a mechanism with a passing named test; every §12
