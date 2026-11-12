@@ -138,6 +138,19 @@ leanness, experience review and planning go to Spark; Claude models (Opus, Fable
 needs a Claude-native capability (for example spawning a reviewer subagent inside a Claude host) or as
 the third independent lens when the other two have already looked.
 
+## Owner rules on subagents, 2026-11-12 ~22:45 (supersede the preference above where stricter)
+
+- Use Muse Spark (`muse` / `muse-spark-1.3`) and Codex Sol (`codex` / `gpt-6.1-sol`) for most work. Use
+  Claude models only when required (a Claude-host capability) or for best-of-N on critical calls.
+- Reviews and fixes must be unbiased and critical:
+  1. A reviewer never reviews code its own model wrote in the change under review; when the author is Sol,
+     the reviewers are Spark and (if a third lens is needed) Claude, and vice versa.
+  2. A fixer is never the reviewer of the same findings; re-verification of a fix is done by a model
+     other than the fixer, preferably the one that found the issue.
+  3. Every review brief asks the reviewer to try to break the claim (adversarial), to reproduce by hand,
+     and to report "not proven" rather than assume; no brief tells a reviewer what verdict is expected.
+  4. Best of N (two or three providers independently) for verdicts that gate release.
+
 ## Done means
 
 All B1–B32 and all 17 brief requirements are met by a mechanism with a passing named test; every §12
