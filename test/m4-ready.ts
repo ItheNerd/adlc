@@ -7,7 +7,7 @@ import { reviewInput } from '../src/review.js';
 import type { z } from 'zod';
 import { packedCli } from './helpers/cli.js';
 import { built, repo, toStage, type Repo } from './helpers/repo.js';
-import { exec, installStubs, pathKey } from './helpers/stubs.js';
+import { exec, installStubs, launcher, pathKey } from './helpers/stubs.js';
 
 /** Branch protection and CI as a repository ready to land has them. */
 export const green = {
@@ -55,6 +55,8 @@ export async function ready(o: Options = {}) {
     at = await toStage(r, from),
     bin = await packedCli(),
     stubs = await installStubs(join(r.dir, 'stubs'));
+  // As in world(): the generated host hooks call `adlc` from PATH, and doctor checks it (ADR 0027).
+  await launcher(stubs.bin, 'adlc', [process.execPath.replaceAll('\\', '/'), bin]);
   if (o.config || o.witness) {
     // The snapshot's session started from the old base: merge the new config in and start there.
     const config = parse(await readFile(join(r.cwd, 'adlc.yaml'), 'utf8'));

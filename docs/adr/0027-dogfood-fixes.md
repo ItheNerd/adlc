@@ -50,6 +50,18 @@ reviewer's R1 fixed (`reason()` takes one parameter).
 
 ## Budget
 
-The runtime total is measured in RUN.md's re-run section and in `test/budget.test.ts`; per-module
-caps are measured size rounded up to ten. The refusal catalogue cap rises to its measured size for
-`git.identity`.
+5,200 → **5,258** non-blank runtime lines (cap 5,300, R60). Net per finding: patch +1 and R1 +1
+(`contracts`); F1 0 (tests and config only); F2 with F8 +10 (`proof` +4, doctor row +5, lockfile
+list is data); F3 +2; F4 +2; F5 +5; F9 +25 (`land`); F10 0 (`stages`, replaces the inline refuse);
+F11 +8 (`git` +4, doctor row +4); F7 0; F12 +4; F13 +1; F14 +3; F15 −1; F16 +1 (offset in
+`stages`); F18 0 (card); F21 −1. Module caps: `land` 350, `setup` 540; the refusal catalogue 303.
+
+## Verification
+
+`test/dogfood.test.ts` (7 tests, packed CLI) and `test/dogfood-unit.test.ts` (3, fast lane). Each
+major's test failed before its fix. Full suite: 1,044 passed, 1 skipped, 2 failed under load:
+`flow.two-machines-handoff-then-land` timed out at 240 s and passes alone; `m4-ci`
+`doctor.composes-land-checks` correctly met the new `executable adlc` row, and the `ready()` helper
+now puts an `adlc` launcher on its stub PATH as `world()` does (passes). Performance files alone:
+5/5. Lint, format, typecheck, build, pack and the packed smoke test pass. The dogfood re-run and
+the README quickstart walk are in RUN.md's "Re-run after fixes".

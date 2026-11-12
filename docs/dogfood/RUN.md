@@ -272,3 +272,39 @@ None for t-2. `land` stopped at the documented non-GitHub boundary (exit 3, `gh.
 names was done into the local bare origin, and `status` reports t-2 **done**. There was no GitHub PR, no hosted CI
 and no hook attestation, as the plan expected. t-1 could not pass the build gate without a material regress that
 would misstate its scope (F9 and F10), so it was dropped.
+
+## Re-run after fixes (2026-11-12, `adlc@c8bfcd9`)
+
+Fixes: [ADR 0027](../adr/0027-dogfood-fixes.md). Scratch clone `…/scratchpad/dogfood2/repo` of c8bfcd9, `origin` a
+local bare repo (no real remote). The repo's own committed `adlc.yaml` was used unchanged (F1): no config edits, one
+publish cycle. No git identity and no `adlc` on PATH at first. Times are wall clock while the full suite ran on the
+same machine, so steps are slower than usual.
+
+| time | who | exit | s | command → NEXT / note |
+|---|---|---|---|---|
+| 17:49 | setup | 0 | 11 | `npm ci --ignore-scripts`; `npm run build` → `0.0.0` |
+| 17:50 | HUMAN | 3 | – | `adlc init --yes` → wrote AGENTS block, hooks, workflows, `.prettierignore` (`.adlc/`). Doctor gaps: **`git author identity set`** (F11) and **`executable adlc`** (F5). `.git/hooks/pre-commit` records the node and `dist/cli.js` paths |
+| 17:50:50 | HUMAN | 0 | 1.9 | identity exported as `GIT_AUTHOR_*`/`GIT_COMMITTER_*`; `git commit` **with no `adlc` on PATH** passes through the hook (F5 fixed) |
+| 17:51:15 | HUMAN | 3 | 17 | `adlc doctor` → only `executable adlc` gap, NEXT `adlc doctor  # Install adlc on PATH` |
+| 17:51:49 | HUMAN | 0 | 17 | shim on PATH (the documented fix for the Claude hooks) → doctor green, NEXT `adlc ticket new "First change"` |
+| 17:52:12 | agent | 0 | 10 | `ticket new "Drop NEXT names the ticket's fate" …` (F20 as the ticket) |
+| 17:52:15 | agent | 0 | 1.8 | `ticket show t-1` → NEXT `adlc start t-1` (F14 fixed) |
+| 17:52:33 | agent | 0 | 15 | `start t-1` → NEXT `cd "…\repo.wt\t-1" && adlc env up t-1`; holder `ZERO_BOOK_13/f371` |
+| 17:52:50 | agent | 7 | 6.5 | `env up t-1` → `publish.offline`: my setup gave `origin` a **relative** URL, which does not resolve from the worktree. Set to absolute (setup error, not product) |
+| 17:53:29 | agent | 0 | 21 | `env up t-1` → create hook `npm ci --ignore-scripts` installed `node_modules` in the worktree (F2 fixed) |
+| 17:53:50 | agent | 4 | 11 | `advance t-1 --input -` (Brief) → NEXT `adlc approve t-1` |
+| 17:53:54 | agent | 8 | 4 | `approve t-1` → `approve.human`, why `approve is human-only` once (F15 fixed) |
+| 17:54:09 | **HUMAN** | 0 | 14 | `approve t-1 -m …` **[director standing in for the human]** → gather |
+| 17:54:29 | agent | 0 | 12 | Evidence with a range cite `src/stages.ts:345-350` accepted (F7 fixed) → grill |
+| 17:54:47 | agent | 0 | 12 | Decisions → plan |
+| 17:55:30 | agent | 0 | 41 | `adlc proof t-1 check fast` in the fresh worktree: `check` (`vp check`, formatter included, over the CLI-written session file and the generated AGENTS block) **passed** (F3 fixed); `fast` (`test:fast`, reading the root dogfood config) **passed** (F1 fixed); proof rows `machine: ZERO_BOOK_13` = claim holder (F4: one name) |
+
+**F1–F5 did not recur.** F4's configured-machine path (machines listed, `adlc.machine` set after `init`) is not
+exercised by this repo's config (`machines: {}`); `machine.one-resolver` covers it through the packed CLI. New
+observations: the recorded hook interpreter is whichever `node` ran `init` (here vite-plus's managed runtime), so a
+runtime upgrade that removes that path makes commits fail closed until `adlc doctor --fix`; and a proof run at
+`plan` prints `adlc advance t-1  # Evaluate build gate`, which reads as if the stage were build.
+
+README quickstart re-walked literally in `…/dogfood2/qs` (demo app, local bare origin, `adlc` from this build on
+PATH): init, the self-attestation `sed`, publish, ticket, start, every gate by hand, review and verify all exited as
+documented; `land` stopped at `gh.not-hosted` with NEXT `git push origin HEAD:main` (exit 3), as documented.
