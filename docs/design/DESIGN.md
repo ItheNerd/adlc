@@ -913,7 +913,9 @@ Judgement by design: cards ask for test-first work, choosing appropriate tests, 
 | GitHub list snapshots cover at most 1,000 issues and 1,000 pull requests | A list at the 1,000-item ceiling warns on stderr; pagination is not implemented. Missing PR numbers remain null in raw facts, and consumers must skip them |
 | Long Windows paths may still fail in child tools even with `core.longpaths`; remote machines must be POSIX and preprovisioned | Doctor #13 (short `env.root`), #14 |
 
-Literal destructive-shell rules cover recursive forced external deletion, reset/clean, infrastructure destroy and cluster deletion. These are accident guards: computed text, wrappers, scripts and raw filesystem access bypass them. Signed approvals and base CI remain authoritative.
+Literal destructive-shell rules cover recursive forced external deletion (including split flags, parent path segments and plain `sudo rm`), PowerShell recursive external deletion and its common aliases (also targetless Recurse/Force prompts), Windows `del`/`rd` with `/s`, reset/clean, infrastructure destroy and cluster deletion. This is an accident guard, not a security boundary: computed text, other sudo options/wrappers, scripts and raw filesystem access bypass it. Forced `git clean` is denied even with an in-worktree path. Signed approvals and base CI remain authoritative (R62; ADR 0034).
+
+`advance --prove` runs proof selection only at build or verify; elsewhere it evaluates the ordinary stage gate. `land --rm` preserves the caller's cwd so the shared removal checks refuse calls from inside the session worktree; rerun it from the primary checkout after merging.
 
 R66 card restores ask plain-language questions, challenge Brief/Decisions, separate material decision roles and inspect checkpoint diffs for scope/secrets. These are judgement instructions, not observed agent behaviour. Benchmark re-runs count commands a person or agent types identically across tools, excluding internal dispatch (R66); the independent re-run owns S1–S7 and cross-tool verdicts.
 

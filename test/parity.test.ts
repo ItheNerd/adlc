@@ -14,8 +14,12 @@ const batch = {
 test('advance.batch-brief-evidence-decisions / advance.batch-resume-after-approve', async () => {
   const r = await repo(),
     at = await started(r);
+  const before = await r.run(['advance', 't-1', '--prove'], at);
+  expect.soft(before.problems[0].id).toBe('office-hours.input');
   expect((await r.submit('t-1', batch, at)).problems[0].id).toBe('brief.approval');
   expect((await r.run(['approve', 't-1'])).code).toBe(0);
+  const gathering = await r.run(['advance', 't-1', '--prove'], at);
+  expect.soft(gathering.problems[0].id).toBe('gather.input');
   // No tasks yet: both preceding gates persist, then the plan prerequisite stops the batch.
   const missing = await r.submit('t-1', batch, at);
   expect(missing.problems[0].id).toBe('plan.tasks');
@@ -66,19 +70,24 @@ test('advance.prove-runs-selection-then-gate', async () => {
 });
 test('ticket.new-start-folds-start', async () => {
   const r = await repo();
-  const result = await r.run([
-    'ticket',
-    'new',
-    'Greeting',
-    '--size',
-    'xs',
-    '--body',
-    '## Problem\nP\n## Outcome\nO\n## Out of scope\nN\n## Verification\n- It works',
-    '--start',
-  ]);
-  expect(result.code, JSON.stringify(result)).toBe(0);
-  expect(result.data.stage).toBe('office-hours');
-  expect(await stat(join(result.data.worktree, '.git'))).toBeDefined();
+  for (const n of [1, 2, 3]) {
+    const result = await r.run([
+      'ticket',
+      'new',
+      'Greeting',
+      '--size',
+      'xs',
+      '--files',
+      `src/ticket-${n}/**`,
+      '--body',
+      '## Problem\nP\n## Outcome\nO\n## Out of scope\nN\n## Verification\n- It works',
+      '--start',
+    ]);
+    expect.soft(result.code, JSON.stringify(result)).toBe(0);
+    expect.soft(result.data?.key).toBe(`t-${n}`);
+    expect.soft(result.data?.stage).toBe('office-hours');
+    if (result.code === 0) expect(await stat(join(result.data.worktree, '.git'))).toBeDefined();
+  }
 });
 test('land.rm-removes-clean-worktree / land.no-double-run-after-push', async () => {
   const fixture = await ready();
@@ -89,6 +98,10 @@ test('land.rm-removes-clean-worktree / land.no-double-run-after-push', async () 
   const first = await fixture.run(['land', 't-1']);
   expect(first.problems[0].id).toBe('land.merge');
   expect((await fixture.run(['approve', 't-1'])).code).toBe(0);
+  const inside = join(at, 'src');
+  const refused = await fixture.run(['land', 't-1', '--rm'], { at: inside });
+  expect(refused.problems[0].id).toBe('env.rm-inside');
+  expect(await stat(at)).toBeDefined();
   // --rm is invoked from outside the worktree, just like env down --rm.
   const done = await fixture.run(['land', 't-1', '--rm'], { at: r.cwd });
   expect(done.code, JSON.stringify(done)).toBe(0);
@@ -147,9 +160,10 @@ test('usability.s1-at-most-18-commands', async () => {
   await w.stubs.script('gh', { ...(await w.stubs.read('gh')), ...green });
   await cli(['land', 't-1'], undefined, 4);
   await cli(['approve', 't-1']);
-  await cli(['land', 't-1', '--rm']);
-  expect(await stat(at).catch(() => null)).toBeNull();
+  const worktree = at;
   at = a.cwd;
+  await cli(['land', 't-1', '--rm']);
+  expect(await stat(worktree).catch(() => null)).toBeNull();
   const done = await cli(['status', 't-1', '--sync']);
   expect(done.data.rows[0].state).toBe('done');
   expect(transcript).toHaveLength(17);

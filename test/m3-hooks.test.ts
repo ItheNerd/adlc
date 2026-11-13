@@ -48,7 +48,26 @@ const hook = (
   });
 test.each([
   ['hook.deny.rm-rf-outside', 'Bash', 'rm -rf /tmp/x'],
+  ['hook.deny.rm-split-flags', 'Bash', 'rm -r -f /tmp/x'],
+  ['hook.deny.rm-reversed-split-flags', 'Bash', 'rm -f -r /tmp/x'],
+  ['hook.deny.rm-long-flags', 'Bash', 'rm --recursive --force /tmp/x'],
+  ['hook.deny.rm-path-first', 'Bash', 'rm /tmp/x -r -f'],
+  ['hook.deny.rm-mid-path-parent', 'Bash', 'rm -rf foo/../../outside'],
+  ['hook.deny.sudo-rm', 'Bash', 'sudo rm -rf /tmp/x'],
+  ['hook.deny.del-native', 'PowerShell', 'del /s /q C:\\Temp\\x'],
+  ['hook.deny.del-native-targetless', 'PowerShell', 'del /s /q'],
+  ['hook.deny.rd-native', 'PowerShell', 'rd /s /q C:\\Temp\\x'],
+  ['hook.deny.rd-native-targetless', 'PowerShell', 'rd /s /q'],
+  ['hook.deny.rmdir-native', 'PowerShell', 'rmdir /q /s C:\\Temp\\x'],
+  ['hook.deny.del-alias', 'PowerShell', 'del C:\\Temp\\x -Recurse -Force'],
+  ['hook.deny.del-alias-targetless', 'PowerShell', 'del -Recurse -Force'],
+  ['hook.deny.rd-alias', 'PowerShell', 'rd C:\\Temp\\x -Recurse -Force'],
+  ['hook.deny.ri-alias', 'PowerShell', 'ri C:\\Temp\\x -Recurse -Force'],
+  ['hook.deny.rm-alias', 'PowerShell', 'rm C:\\Temp\\x -Recurse -Force'],
+  ['hook.deny.remove-item-recurse', 'PowerShell', 'Remove-Item C:\\Temp\\x -Recurse'],
+  ['hook.deny.remove-item-targetless', 'PowerShell', 'Remove-Item -Recurse'],
   ['hook.deny.git-reset-hard', 'Bash', 'git reset --hard HEAD'],
+  ['hook.deny.git-C-reset-hard', 'Bash', 'git -C sub reset --hard HEAD'],
   ['hook.deny.git-clean-force', 'Bash', 'git clean -fdx dist'],
   ['hook.deny.remove-item-recurse-force', 'PowerShell', 'Remove-Item C:\\Temp\\x -Recurse -Force'],
   ['hook.deny.terraform-destroy', 'Bash', 'terraform destroy -auto-approve'],
@@ -58,7 +77,8 @@ test.each([
   ['hook.deny.waive', 'Bash', 'adlc approve t-1 --waive R1 -m risk'],
   ['hook.deny.protected-shell', 'Bash', 'echo x > private/key'],
 ])('%s', async (_, tool, command) => {
-  expect((await hook(tool, { command })).code).toBe(2);
+  const denied = await hook(tool, { command });
+  expect(denied.code, denied.stdout + denied.stderr).toBe(2);
   expect((await hook(tool, { command: 'git status' })).code).toBe(0);
 });
 test.each([

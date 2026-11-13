@@ -80,7 +80,7 @@ export const regressCmd = (key: string, stage: string, why: string) =>
   `adlc regress ${key} ${stage} --kind ${stage === 'build' ? 'narrow' : 'material'} --reason "${why}"`;
 export const isAgent = () => process.env.ADLC_AGENT === '1';
 export const terminal = (s: { state: string }) => s.state === 'done' || s.state === 'dropped';
-const sectionNames = ['Brief', 'Evidence', 'Decisions', 'Answers', 'Plan', 'Handoff', 'Result'];
+export const sections = ['Brief', 'Evidence', 'Decisions', 'Answers', 'Plan', 'Handoff', 'Result'];
 export function splitDoc(text: string) {
   const m = text.replaceAll('\r\n', '\n').match(/^---\n([\s\S]*?)\n---\n([\s\S]*)$/);
   return { header: m?.[1] ?? '', body: m?.[2] ?? '' };
@@ -95,7 +95,7 @@ export function section(text: string, name: string): string {
 }
 export function putSection(body: string, name: string, value: string): string {
   if (hasHeading(value)) throw new Error('Section text cannot contain headings');
-  if (!body.trim()) body = sectionNames.map((n) => `## ${n}\n\n`).join('');
+  if (!body.trim()) body = sections.map((n) => `## ${n}\n\n`).join('');
   section(body, name);
   const pattern = new RegExp(`^## ${name}\\n[\\s\\S]*?(?=^## |$(?![\\s\\S]))`, 'm');
   if (!pattern.test(body)) return `${body.trimEnd()}\n\n## ${name}\n${value.trim()}\n`;
@@ -307,9 +307,9 @@ export function usage(code: number | null, stdout: string) {
   }
 }
 export const inputSchemas = {
-  'office-hours': z.strictObject({ brief: sectionText }),
   gather: z.strictObject({ evidence: sectionText }),
   grill: z.strictObject({ decisions: sectionText }),
+  'office-hours': z.strictObject({ brief: sectionText }),
   plan: z.strictObject({ scope: z.array(z.string()).min(1) }),
 };
 export const examples: Record<string, string> = exampleInputs;

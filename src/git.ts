@@ -169,6 +169,7 @@ export class Git {
     const result = await this.push(sha, ref, absent);
     if (result.code === 0) {
       this.refs.set(`origin/${ref}`, sha);
+      this.trees.clear();
       return true;
     }
     if (!(await this.fetch()))

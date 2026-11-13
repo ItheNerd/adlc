@@ -240,8 +240,7 @@ export const commands: Command<Git, Config, Document>[] = [
     async run({ git, config, doc, values }) {
       const result = await land(git, config, doc, values.input);
       if (!values.rm) return result;
-      process.chdir(dirname(git.common));
-      await down(await repository(process.cwd()), config, doc.meta.key, true, false);
+      await down(await repository(dirname(git.common)), config, doc.meta.key, true, false);
       return {
         ...result,
         next: { cmd: 'adlc status --ready', why: 'Worktree removed; branch kept' },

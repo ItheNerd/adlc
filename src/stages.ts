@@ -376,13 +376,18 @@ export function commands(
         requireRunning(doc, 'Session is not running');
         const raw = path === undefined ? '' : await readInput(path, s.stage, key);
         const payload = path === undefined ? {} : parsed(s.stage, key, () => parse(raw));
-        const names = Object.values(C.inputSchemas).flatMap((shape) => Object.keys(shape.shape));
+        const names = Object.fromEntries(
+          Object.entries(C.inputSchemas).map(([k, { shape }]) => [k, Object.keys(shape)[0]!]),
+        );
         const fields = Object.keys(payload ?? {}),
-          batch = fields.filter((k) => names.includes(k)).length > 1,
-          example = Object.values(C.examples).slice(0, 4).join('\n');
-        if (batch && fields.some((k) => !names.includes(k)))
+          batch = fields.filter((k) => Object.values(names).includes(k)).length > 1,
+          example = C.stages
+            .filter((stage) => stage in names)
+            .map((stage) => C.examples[stage])
+            .join('\n');
+        if (batch && fields.some((k) => !Object.values(names).includes(k)))
           throw refusal('input.invalid', `adlc next ${key} --card`, 'Unknown batch field', example);
-        if (v.prove) {
+        if (v.prove && ['build', 'verify'].includes(s.stage)) {
           const proof = await runProof(git, config, doc, []);
           if (proof.failed || proof.diagnostic || s.wait)
             return { ...output(doc, s.wait ? 4 : 3), next: proof.next };
@@ -391,7 +396,7 @@ export function commands(
           try {
             const gate = gates[s.stage]!,
               shape = C.inputSchemas[s.stage as keyof typeof C.inputSchemas];
-            const field = names[C.stages.indexOf(s.stage)];
+            const field = names[s.stage];
             const part =
               batch && field && Object.hasOwn(payload, field)
                 ? { [field]: payload[field] }
@@ -415,11 +420,7 @@ export function commands(
           else s.stage = C.stages[C.stages.indexOf(s.stage) + 1]!;
           await writeSession(git, doc);
           if (s.wait) throw refusal('policy.gate', `adlc approve ${key}`, s.stage);
-        } while (
-          s.stage in C.inputSchemas &&
-          payload &&
-          Object.hasOwn(payload, names[C.stages.indexOf(s.stage)]!)
-        );
+        } while (names[s.stage] && Object.hasOwn(payload ?? {}, names[s.stage]!));
         return output(doc);
       },
     },

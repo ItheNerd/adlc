@@ -111,6 +111,7 @@ export const machine = async (git: Git) =>
   (await git.run(['config', '--get', 'adlc.machine'])).stdout.trim();
 export function readSession(text: string): Document {
   const { header, body } = C.splitDoc(text);
+  for (const name of C.sections) C.section(body, name);
   return { meta: sessionSchema.parse(parse(header)), body };
 }
 export function serialize(meta: unknown, body: string) {

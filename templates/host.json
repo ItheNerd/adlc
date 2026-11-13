@@ -23,21 +23,26 @@
     ],
     ["gh", "pr merge\\b", "Use adlc land"],
     [
-      "rm",
-      "(?=[^;&|]*(?:-[a-z]*r[a-z]*f|-[a-z]*f[a-z]*r|--recursive[\\s\\S]*--force|--force[\\s\\S]*--recursive)\\b)[^;&|]*(?:^|[\\s;\\\"\\x27])(?:/|~|\\.\\.|\\$HOME|%USERPROFILE%|[A-Za-z]:[\\\\/])",
+      "(?:sudo\\s+)?rm",
+      "(?=[^;&|]*(?:-[a-z]*r[a-z]*|--recursive)\\b)(?=[^;&|]*(?:-[a-z]*f[a-z]*|--force)\\b)(?:[^;&|]*[\\s\"\\x27])?(?:/|~|\\.\\.|\\$HOME|%USERPROFILE%|[A-Za-z]:[\\\\/]|[^\\s;&|]*[\\\\/]\\.\\.(?:[\\\\/]|\\b))",
       "Ask a human before recursive forced deletion outside the worktree"
     ],
-    ["git", "reset\\b[^;&|]*--hard\\b", "Ask a human before discarding tracked changes"],
+    [
+      "git",
+      "(?:-C\\s+\\S+\\s+)?reset\\b[^;&|]*--hard\\b",
+      "Ask a human before discarding tracked changes"
+    ],
     [
       "git",
       "clean\\b[^;&|]*(?:-[a-z]*f[a-z]*|--force)\\b",
       "Ask a human before deleting untracked files"
     ],
     [
-      "Remove-Item",
-      "(?=[^;&|]*-Recurse\\b)(?=[^;&|]*-Force\\b)[^;&|]*(?:[A-Za-z]:[\\\\/]|/|~|\\$HOME|\\$env:USERPROFILE)",
-      "Ask a human before recursive forced deletion outside the worktree"
+      "Remove-Item|ri|rm|rmdir|rd|del|erase",
+      "(?=[^;&|]*-Recurse\\b)(?:(?:-(?:Recurse|Force)\\s*)+(?:[;&|]|$)|(?:[^;&|]*[\\s\"\\x27])?(?:[A-Za-z]:[\\\\/]|/|~|\\.\\.|\\$HOME|\\$env:USERPROFILE|[^\\s;&|]*[\\\\/]\\.\\.(?:[\\\\/]|\\b)))",
+      "Ask a human before recursive deletion outside the worktree or without a target"
     ],
+    ["del|erase|rd|rmdir", "(?:[^;&|]*\\s)?/s\\b", "Ask a human before recursive deletion"],
     ["terraform", "(?:[^;&|]*\\s)?destroy\\b", "Ask a human before destroying infrastructure"],
     ["kubectl", "(?:[^;&|]*\\s)?delete\\b", "Ask a human before deleting cluster resources"]
   ],

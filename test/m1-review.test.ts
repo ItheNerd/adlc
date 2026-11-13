@@ -89,7 +89,7 @@ test.concurrent.each(['directory', 'file'])(
   },
 );
 
-test.concurrent.each(['stage', 'empty', 'missing', 'yaml'])(
+test.concurrent.each(['stage', 'empty', 'missing', 'yaml', 'duplicate-brief', 'duplicate-plan'])(
   'status.isolates-corrupt-session-with-recovery-%s',
   async (kind) => {
     const r = await repo(),
@@ -100,24 +100,35 @@ test.concurrent.each(['stage', 'empty', 'missing', 'yaml'])(
     else
       await writeFile(
         path,
-        kind === 'empty'
-          ? ''
-          : (await readFile(path, 'utf8')).replace(
-              'stage: office-hours',
-              kind === 'stage' ? 'stage: bogus' : 'stage: [broken',
-            ),
+        kind.startsWith('duplicate-')
+          ? (await readFile(path, 'utf8')) +
+              `\n## ${kind === 'duplicate-brief' ? 'Brief' : 'Plan'}\nx\n## ${kind === 'duplicate-brief' ? 'Brief' : 'Plan'}\ny\n`
+          : kind === 'empty'
+            ? ''
+            : (await readFile(path, 'utf8')).replace(
+                'stage: office-hours',
+                kind === 'stage' ? 'stage: bogus' : 'stage: [broken',
+              ),
       );
     await r.commit(at);
-    const broken = await r.run(['next', 't-1'], at);
-    expect(broken.problems[0].id).toBe('session.invalid');
-    expect(broken.next.cmd).toBe('git log -p adlc/t-1 -- .adlc/sessions/t-1.md');
     const result = await r.run(['status']);
     expect(result.ok).toBe(true);
     expect(result.data.rows.map((r: { state: string }) => r.state)).toEqual(['invalid', 'open']);
+    const broken = await r.run(['next', 't-1'], at);
+    expect(broken.problems[0].id).toBe('session.invalid');
+    expect(broken.next.cmd).toBe('git log -p adlc/t-1 -- .adlc/sessions/t-1.md');
     expect(result.data.rows[0].next.cmd).toBe(broken.next.cmd);
     expect(result.data.rows[1].blocked_by).toEqual(['t-1']);
     const human = await r.run(['status'], r.cwd, {}, false);
     expect(human.stdout).toContain(broken.next.cmd);
+    if (kind.startsWith('duplicate-')) {
+      const metrics = await r.run(['status', '--metrics']);
+      expect(metrics.ok).toBe(true);
+      expect(metrics.data.facts).toContainEqual({ key: 't-1', invalid: true });
+      const html = await r.run(['status', '--html']);
+      expect(html.ok).toBe(true);
+      expect(html.data).toContain('invalid');
+    }
   },
 );
 
