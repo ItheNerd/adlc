@@ -244,6 +244,20 @@ Ruling: close SB-n7 (secret guards as deny-table data), the usability loss (`tic
 repair) and F-E at the root. Pay with simplification; the cap stays 5,350. If it truly cannot fit, raise to
 5,420 by ADR with the reason. Then a third benchmark run (Spark) and the best-of-three release verdict.
 
+## R68: where test time really goes (2026-11-13)
+
+Spark's test-value audit at `adlc@72449e7` ([test-value](../../reviews/test-value.md)): 82 files, 1,044 tests,
+~40 min quiet / ~69 min loaded. No no-op or cannot-fail tests found; safe duplicates and consolidations
+save about 8%; two bug-blind gaps (bare-heading and trailing-text cite) remain. The owner's assumption that
+pruning is the main lever was only partly right: the time is process creation (one `node` plus 12–34 `git`
+spawns per CLI step on Windows).
+
+Ruling: (1) apply the audit's safe consolidations and the two gap tests (Sol; re-run the 120-mutant sample,
+which must stay ≥ 98.3%); (2) a measured spike on the two real levers — fewer git spawns per command (a
+product gain the benchmark's cost axis also rewards) and an in-process CLI harness for most e2e tests, with a
+small set kept on the packed binary as the true end-to-end check. Adopt only what the measurements and the
+mutation re-run justify.
+
 ## Environment facts learned
 
 - On 2026-11-11 the owner's global git config had `core.fsmonitor=true`; each temporary test repo left a
