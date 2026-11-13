@@ -2,8 +2,8 @@ import type { Git } from '../git.js';
 
 import type { Config } from '../config.js';
 
-import { parseKey, stringFlag, listFlag, refuse, refusal } from '../contracts.js';
-import { flagOptions, type Command } from '../contracts.js';
+import { commandInfo, parseKey, stringFlag, listFlag, refuse, refusal } from '../contracts.js';
+import { type Command } from '../contracts.js';
 
 import { proc } from '../proc.js';
 
@@ -38,20 +38,7 @@ export function createTracker(git: Git, config: Config): Tracker {
 
 export const commands: Command<Git, Config>[] = [
   {
-    name: 'ticket',
-
-    synopsis:
-      'list | show key | new "title" | edit key [--title --kind --size --priority --blocked-by --label --files --source --add-source --body] [--start]',
-
-    purpose: 'Read, create or edit tickets',
-
-    positionals: 'many',
-
-    args: {
-      start: { type: 'boolean' },
-      ...flagOptions('string', 'title kind size priority source body'),
-      ...flagOptions('string', 'blocked-by label files add-source', true),
-    },
+    ...commandInfo('tracker/index.ticket'),
 
     async run({ git, config, stale, arg, rest, values: v }) {
       refuse(!v.start || arg === 'new', 'usage.args', 'adlc status', '--start requires ticket new');

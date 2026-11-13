@@ -84,13 +84,19 @@ test.concurrent('ci.labels-have-no-authority', async () => {
       await writeFile(join(at, 'src/secret/key.ts'), 'export const key = 1;\n');
     },
   });
-  expect(await ci(s)).toEqual([]);
-  expect(await ci(s, 'bug,adlc-protected')).toEqual([]);
+  expect(await ci(s)).toEqual([expect.stringContaining('A valid signed approval is required')]);
+  expect(await ci(s, 'bug,adlc-protected')).toEqual([
+    expect.stringContaining('A valid signed approval is required'),
+  ]);
   await writeFile(join(s.at, 'adlc.yaml'), `${await readFile(join(s.at, 'adlc.yaml'), 'utf8')}\n`);
   await s.r.commit(s.at, 'loosen the gates');
-  expect(await ci(s, 'adlc-protected')).toEqual([gates]);
+  expect(await ci(s, 'adlc-protected')).toEqual([
+    expect.stringContaining('A valid signed approval is required'),
+  ]);
   // Both labels are there, and the change made after verify is still not a verified one.
-  expect(await ci(s, 'adlc-config,adlc-protected')).toEqual([gates]);
+  expect(await ci(s, 'adlc-config,adlc-protected')).toEqual([
+    expect.stringContaining('A valid signed approval is required'),
+  ]);
 });
 
 test.concurrent('ci.ui-cite-resolves: each [ui] AC needs its own evidence file present at review.sha', async () => {
@@ -250,7 +256,7 @@ test.concurrent('doctor.branch-protection-check: required checks; agent merge ne
   expect([open.code, open.gaps.map((r) => r.detail)]).toEqual([
     3,
     [
-      'Branch is unprotected: main requires no status checks; require CI and the base adlc workflow in a ruleset with no bypass actors',
+      'Branch is unprotected: main permits direct pushes or requires no status checks; require CI and the base adlc workflow with no bypass actors',
     ],
   ]);
   expect(open.gaps[0]!.fix).toContain('gh browse --settings');
@@ -260,8 +266,11 @@ test.concurrent('doctor.branch-protection-check: required checks; agent merge ne
     7,
     ['GitHub CLI failed: HTTP 502'],
   ]);
-  // Human merge: any required check will do.
-  const loose = { required_status_checks: { strict: false, contexts: ['ci'] } };
+  // R69: human merges also need PR-only protection and the required base witness in doctor.
+  const loose = {
+    ...green.protection,
+    required_status_checks: { strict: false, contexts: ['adlc', 'ci'] },
+  };
   await github({ protection: loose });
   expect((await doctor()).code).toBe(0);
   // Agent merge: the same repository is unsafe twice over (no witness required, not strict).
@@ -270,9 +279,15 @@ test.concurrent('doctor.branch-protection-check: required checks; agent merge ne
   });
   const agent = expect.stringContaining('Agent merge needs the witness job required');
   expect((await doctor()).gaps.map((r) => r.detail)).toEqual([agent]);
-  const strict = { required_status_checks: { strict: true, contexts: ['ci'] } };
+  const strict = {
+    ...green.protection,
+    required_status_checks: { strict: true, contexts: ['ci'] },
+  };
   await github({ protection: strict });
-  expect((await doctor()).gaps.map((r) => r.detail)).toEqual([agent]);
+  expect((await doctor()).gaps.map((r) => r.detail)).toEqual([
+    expect.stringContaining('Host must block direct pushes'),
+  ]);
+  await github(green);
   await github({ deleteBranchOnMerge: true });
   const safe = await doctor();
   expect([
@@ -285,7 +300,7 @@ test.concurrent('doctor.composes-land-checks: CI reads base policy, never uses l
   const s = await ready({
     witness: true,
     config: (c) => {
-      c.protect.paths = ['src/**'];
+      c.protect.paths = ['src/unchanged/**'];
     },
   });
   await s.github(green);

@@ -143,7 +143,7 @@ test('hook.grouped-agent-cannot-self-approve-a-real-human-stop (F1)', async () =
   });
   expect(brief.code, brief.stdout).toBe(4);
   const before = await a.git(['rev-parse', 'HEAD'], at);
-  expect((await hook('(ADLC_AGENT=0 adlc approve t-1)')).code).toBe(0);
+  expect((await hook('(ADLC_AGENT=0 adlc approve t-1)')).code).toBe(2);
   expect((await a.run(['approve', 't-1'], { at, env: { ADLC_AGENT: '1' } })).code).toBe(8);
   expect(await a.git(['rev-parse', 'HEAD'], at)).toBe(before);
   expect((await a.run(['next', 't-1'], { at })).json.data.wait.reason).toBe('approve-brief');

@@ -393,7 +393,10 @@ test.concurrent('land.agent-merge: exit 8 without strict checks or a merge queue
       doc.meta.human = [];
     },
   });
-  const loose = { required_status_checks: { strict: false, contexts: ['adlc', 'ci'] } };
+  const loose = {
+    ...green.protection,
+    required_status_checks: { strict: false, contexts: ['adlc', 'ci'] },
+  };
   await s.github({ ...green, protection: loose });
   const denied = await s.run(['land', 't-1'], { env: { ADLC_AGENT: '1' } });
   expect([denied.code, id(denied)]).toEqual([8, 'land.agent-merge']);

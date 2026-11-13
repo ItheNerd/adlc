@@ -1,12 +1,12 @@
 import { z } from 'zod';
 import policy from '../templates/host.json' with { type: 'json' };
 import { existsSync, statSync, readFileSync } from 'node:fs';
-import { realpath, readFile, rm } from 'node:fs/promises';
-import { dirname, relative, resolve, join } from 'node:path';
+import { realpath } from 'node:fs/promises';
+import { dirname, relative, resolve } from 'node:path';
 import { parse } from 'yaml';
 import { type Config, command, configSchema } from './config.js';
 
-import { repository, Git, writeAtomic } from './git.js';
+import { repository, Git } from './git.js';
 import { inScope, isAgent, within, commandMatches, refuse, refusal } from './contracts.js';
 import { Refusal, type Command, type ProblemId } from './contracts.js';
 
@@ -55,19 +55,12 @@ async function feedback(git: Git, config: Config, files: string[]) {
           );
       }
 }
-async function repair(cwd: string, open = false) {
+async function repair(cwd: string) {
   try {
-    const git = await repository(cwd),
-      path = join(git.common, 'adlc', 'repair');
+    const git = await repository(cwd);
     if ((await git.exec(['diff', '--cached', '--no-renames', '--name-only'])) !== owned.config)
       return false;
     configSchema.parse(parse(await git.exec(['show', `:${owned.config}`])));
-    const stamp = `${git.root}\n${await git.exec(['rev-parse', 'HEAD', 'origin/HEAD'])}\n${await git.exec(['write-tree'])}`;
-    if (open) await writeAtomic(path, stamp);
-    else {
-      if ((await readFile(path, 'utf8').catch(() => '')) !== stamp) return false;
-      await rm(path);
-    }
     return true;
   } catch {
     return false;
@@ -119,10 +112,6 @@ export const commands: Command<Git, Config>[] = [
         if (pre) {
           deny(text || path, policy.secretFiles, policy.secretReason);
           deny(JSON.stringify(input).replaceAll('\\"', '"'), policy.keyLiterals, policy.keyReason);
-        }
-        if (pre && shellTools.includes(tool) && new RegExp(policy.repair).test(text)) {
-          guard(await repair(cwd), 'hook.deny');
-          return passed;
         }
         const raw = (
           await proc(['git', 'show', `origin/HEAD:${owned.config}`], {
@@ -207,9 +196,10 @@ export const commands: Command<Git, Config>[] = [
         const repairing =
           event === 'pre-commit' &&
           (error instanceof z.ZodError || (error as Error).name === 'YAMLParseError') &&
-          (await repair(cwd, true));
+          (await repair(cwd));
+        if (repairing) return passed;
         process.stderr.write(
-          `${repairing ? 'repair adlc.yaml, then push' : (error as Error).message}\nNEXT: ${repairing ? 'git commit --no-verify' : error instanceof Refusal ? error.cmd : 'adlc doctor --fix'}\n`,
+          `${(error as Error).message}\nNEXT: ${error instanceof Refusal ? error.cmd : 'adlc doctor --fix'}\n`,
         );
         return { ...passed, code: 2 };
       } finally {

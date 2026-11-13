@@ -48,12 +48,8 @@ export const gates: Record<string, session.Gate> = {
 };
 export const commands: Command<Git, Config, session.Document>[] = [
   {
-    name: 'review',
-    synopsis: 'key --stage plan|code [--input -]',
-    purpose: 'Submit independent findings and AC evidence',
-    key: 'required',
-    session: 'holder',
-    args: { stage: { type: 'string' }, input: { type: 'string' }, attest: { type: 'string' } },
+    ...C.commandInfo('review.review'),
+
     async run({ git, config, doc, key, values }) {
       const stage = C.stringFlag(values, 'stage'),
         cmd = reviewCmd(key, stage);

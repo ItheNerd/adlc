@@ -1,18 +1,12 @@
+import vocabulary from '../templates/vocabulary.json' with { type: 'json' };
+import commandData from '../templates/commands.json' with { type: 'json' };
 import type { ParseArgsConfig } from 'node:util';
 import { z } from 'zod';
 import { isAbsolute, matchesGlob, relative } from 'node:path';
 import exampleInputs from '../templates/examples.json' with { type: 'json' };
 import problems from '../templates/problems.json' with { type: 'json' };
 
-export const stages = [
-  'office-hours',
-  'gather',
-  'grill',
-  'plan',
-  'build',
-  'verify',
-  'land',
-] as const;
+export const stages = Object.keys(vocabulary.stages) as (keyof typeof vocabulary.stages)[];
 export type Stage = (typeof stages)[number];
 export const keySchema = z.string().regex(/^t-[1-9]\d*$/);
 export const kindSchema = z.enum(['change', 'evidence']);
@@ -25,17 +19,7 @@ export function parseKey(key: unknown) {
   return parsed.data;
 }
 export const sizeSchema = z.enum(['xs', 's', 'm', 'l']);
-export const reasons = [
-  'approve-brief',
-  'scope-change',
-  'stuck',
-  'policy',
-  'reserved',
-  'irreversible',
-  'credentials',
-  'external',
-  'deferred',
-] as const;
+export const reasons = Object.keys(vocabulary.reasons) as (keyof typeof vocabulary.reasons)[];
 export class Refusal extends Error {
   code!: number;
   id!: string;
@@ -434,6 +418,9 @@ export const listFlag = (v: Flags, name: string) =>
 export type CommandGuard<G, C> = (
   c: Pick<CommandInput, 'key' | 'values'> & { git: G; config: C; command: string },
 ) => Promise<void>;
+
+export const commandInfo = (name: keyof typeof commandData) =>
+  commandData[name] as Omit<Command<never, never>, 'run' | 'bootstrap'>;
 
 export const flagOptions = (type: 'string' | 'boolean', names: string, multiple = false) =>
   Object.fromEntries(names.split(' ').map((name) => [name, { type, multiple }]));

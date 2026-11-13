@@ -110,6 +110,13 @@ export function memoryGit(
     '.adlc/sessions/',
   );
   git.objects.set(`${main}:adlc.yaml`, null);
+  git.objects.set(`${main}:.adlc/allowed_signers`, null);
+  // The model has one unsigned bootstrap commit, with no historical base transitions.
+  const exec = git.exec.bind(git);
+  git.exec = (args, options) =>
+    args[0] === 'rev-list' && args.includes('--first-parent')
+      ? Promise.resolve(main)
+      : exec(args, options);
   for (const [key, doc] of Object.entries(sessions))
     put(
       `origin/adlc/${key}`,

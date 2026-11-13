@@ -10,7 +10,6 @@
     "synopsis": "key",
     "purpose": "Merge the base branch into the session and re-baseline its scope"
   },
-  "skipped": "GitHub checks skipped: repository unavailable and no change session is landing",
   "git": {
     "gpg.format": "ssh",
     "gpg.ssh.program": "ssh-keygen",
@@ -23,5 +22,8 @@
   "binding": "Require this repository base .github/workflows/adlc.yml in a required-workflow ruleset with no bypass actors; a check name or app alone is insufficient",
   "workflow": ".github/workflows/adlc.yml",
   "signingNext": "ssh-keygen -t ed25519 -f ~/.ssh/adlc_approve",
-  "signersPath": ".adlc/allowed_signers"
+  "signersPath": ".adlc/allowed_signers",
+  "directPush": "Host must block direct pushes, require the base-run check and have empty bypass lists",
+  "bypass": "Host ruleset permits bypass of direct-push or base-check protection",
+  "rulesetSource": "Missing source ruleset id; cannot read its bypass list"
 }

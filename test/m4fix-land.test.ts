@@ -235,7 +235,7 @@ test.concurrent('land.agent-merge-needs-witness (F8, F11): unattended merge only
   const loose = { required_status_checks: { strict: true, contexts: ['ci'] } };
   await s.github({ ...green, protection: loose });
   const unrequired = await s.run(['land', 't-1'], agent);
-  expect([unrequired.code, id(unrequired)]).toEqual([8, 'land.agent-merge']);
+  expect([unrequired.code, id(unrequired)]).toEqual([3, 'land.unprotected']);
   // F11: a token that cannot read the strict flag is "unknown" (7), not a policy deny.
   const strict = 'repos/{owner}/{repo}/branches/main/protection/required_status_checks';
   const forbidden = 'gh: Must have admin rights to Repository. (HTTP 403)\n';

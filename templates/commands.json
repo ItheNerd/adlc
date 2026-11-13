@@ -1,0 +1,322 @@
+{
+  "claim.start": {
+    "name": "start",
+    "synopsis": "key [--human plan,verify] [--spawn] [--allow-overlap]",
+    "purpose": "Claim a ticket and create its worktree",
+    "key": "required",
+    "args": {
+      "human": {
+        "type": "string",
+        "multiple": false
+      },
+      "spawn": {
+        "type": "boolean",
+        "multiple": false
+      },
+      "allow-overlap": {
+        "type": "boolean",
+        "multiple": false
+      }
+    }
+  },
+  "claim.take": {
+    "name": "take",
+    "synopsis": "key [--steal]",
+    "purpose": "Take a released claim or resume",
+    "key": "required",
+    "args": {
+      "steal": {
+        "type": "boolean"
+      }
+    }
+  },
+  "claim.handoff": {
+    "name": "handoff",
+    "synopsis": "key -m \"note\" | --input - [--to machine]",
+    "purpose": "Release the claim; --to takes it and spawns its agent on a machine",
+    "key": "required",
+    "session": "holder",
+    "args": {
+      "m": {
+        "type": "string",
+        "multiple": true
+      },
+      "input": {
+        "type": "string",
+        "multiple": false
+      },
+      "to": {
+        "type": "string",
+        "multiple": false
+      }
+    }
+  },
+  "env.env": {
+    "name": "env",
+    "synopsis": "up key | down key [--rm [--force]]",
+    "purpose": "Ports, .adlc.env and hooks; down stops, --rm removes a clean worktree",
+    "positionals": 1,
+    "key": "required",
+    "keyPosition": 1,
+    "args": {
+      "rm": {
+        "type": "boolean"
+      },
+      "force": {
+        "type": "boolean"
+      }
+    }
+  },
+  "proof.proof": {
+    "name": "proof",
+    "synopsis": "key [check...]",
+    "purpose": "Run configured checks and record proof",
+    "key": "required",
+    "session": "holder",
+    "positionals": "many"
+  },
+  "review.review": {
+    "name": "review",
+    "synopsis": "key --stage plan|code [--input -]",
+    "purpose": "Submit independent findings and AC evidence",
+    "key": "required",
+    "session": "holder",
+    "args": {
+      "stage": {
+        "type": "string"
+      },
+      "input": {
+        "type": "string"
+      },
+      "attest": {
+        "type": "string"
+      }
+    }
+  },
+  "setup.doctor": {
+    "name": "doctor",
+    "synopsis": "[--fix] [--ci]",
+    "purpose": "Audit repository readiness and regenerate owned files",
+    "args": {
+      "fix": {
+        "type": "boolean"
+      },
+      "ci": {
+        "type": "boolean"
+      }
+    }
+  },
+  "stages.advance": {
+    "name": "advance",
+    "synopsis": "key [--input file|-] [--commit] [--prove]",
+    "purpose": "Validate the current gate and advance",
+    "key": "required",
+    "session": "holder",
+    "args": {
+      "input": {
+        "type": "string"
+      },
+      "commit": {
+        "type": "boolean",
+        "multiple": false
+      },
+      "prove": {
+        "type": "boolean",
+        "multiple": false
+      }
+    }
+  },
+  "stages.regress": {
+    "name": "regress",
+    "synopsis": "key build|office-hours|gather|grill|plan --kind narrow|material --reason \"reason\"",
+    "purpose": "Return to an earlier stage for repair",
+    "key": "required",
+    "session": "holder",
+    "positionals": 1,
+    "args": {
+      "kind": {
+        "type": "string"
+      },
+      "reason": {
+        "type": "string"
+      }
+    }
+  },
+  "stages.wait": {
+    "name": "wait",
+    "synopsis": "key --reason reserved|irreversible|credentials|external -q \"question\"",
+    "purpose": "Stop for human answers",
+    "key": "required",
+    "session": "holder",
+    "args": {
+      "reason": {
+        "type": "string"
+      },
+      "q": {
+        "type": "string",
+        "multiple": true
+      }
+    }
+  },
+  "stages.approve": {
+    "name": "approve",
+    "synopsis": "key [-m \"answer\" | --input file] [--no]",
+    "purpose": "Answer or approve a human stop",
+    "humanOnly": true,
+    "key": "required",
+    "session": "human",
+    "args": {
+      "m": {
+        "type": "string",
+        "multiple": true
+      },
+      "input": {
+        "type": "string"
+      },
+      "no": {
+        "type": "boolean"
+      }
+    }
+  },
+  "stages.drop": {
+    "name": "drop",
+    "synopsis": "key --reason \"reason\" [--defer]",
+    "purpose": "Drop or defer a session",
+    "humanOnly": true,
+    "key": "required",
+    "session": "human",
+    "args": {
+      "reason": {
+        "type": "string"
+      },
+      "defer": {
+        "type": "boolean"
+      }
+    }
+  },
+  "stages.split": {
+    "name": "split",
+    "synopsis": "key --into \"title\"... [--kind evidence]",
+    "purpose": "Split into child tickets",
+    "key": "required",
+    "session": "human",
+    "args": {
+      "into": {
+        "type": "string",
+        "multiple": true
+      },
+      "kind": {
+        "type": "string"
+      }
+    }
+  },
+  "status.status": {
+    "name": "status",
+    "synopsis": "[key] [--ready] [--human] [--metrics] [--sync] [--html]",
+    "purpose": "List tickets and session state",
+    "key": "optional",
+    "args": {
+      "ready": {
+        "type": "boolean",
+        "multiple": false
+      },
+      "human": {
+        "type": "boolean",
+        "multiple": false
+      },
+      "metrics": {
+        "type": "boolean",
+        "multiple": false
+      },
+      "sync": {
+        "type": "boolean",
+        "multiple": false
+      },
+      "html": {
+        "type": "boolean",
+        "multiple": false
+      }
+    }
+  },
+  "status.next": {
+    "name": "next",
+    "synopsis": "[key] [--card] [--role orchestrator|intake|triage|explorer|builder|reviewer] [--guide name]",
+    "purpose": "Show the next action, the stage card or a guide",
+    "key": "cwd",
+    "session": "optional",
+    "args": {
+      "card": {
+        "type": "boolean"
+      },
+      "role": {
+        "type": "string"
+      },
+      "guide": {
+        "type": "string"
+      }
+    }
+  },
+  "tracker/index.ticket": {
+    "name": "ticket",
+    "synopsis": "list | show key | new \"title\" | edit key [--title --kind --size --priority --blocked-by --label --files --source --add-source --body] [--start]",
+    "purpose": "Read, create or edit tickets",
+    "positionals": "many",
+    "args": {
+      "start": {
+        "type": "boolean"
+      },
+      "title": {
+        "type": "string",
+        "multiple": false
+      },
+      "kind": {
+        "type": "string",
+        "multiple": false
+      },
+      "size": {
+        "type": "string",
+        "multiple": false
+      },
+      "priority": {
+        "type": "string",
+        "multiple": false
+      },
+      "source": {
+        "type": "string",
+        "multiple": false
+      },
+      "body": {
+        "type": "string",
+        "multiple": false
+      },
+      "blocked-by": {
+        "type": "string",
+        "multiple": true
+      },
+      "label": {
+        "type": "string",
+        "multiple": true
+      },
+      "files": {
+        "type": "string",
+        "multiple": true
+      },
+      "add-source": {
+        "type": "string",
+        "multiple": true
+      }
+    }
+  },
+  "setup.init": {
+    "name": "init",
+    "purpose": "Draft config and install host guards",
+    "args": {
+      "tracker": {
+        "type": "string"
+      },
+      "yes": {
+        "type": "boolean"
+      }
+    }
+  }
+}

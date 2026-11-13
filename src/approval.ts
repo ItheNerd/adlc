@@ -3,8 +3,9 @@ import { mkdtemp, writeFile, rm, stat } from 'node:fs/promises';
 import { tmpdir, homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createInterface } from 'node:readline/promises';
-import type { Config } from './config.js';
-import { type Git, isSha } from './git.js';
+import { configSchema, type Config } from './config.js';
+import { parseDocument } from 'yaml';
+import { type Git, isSha, snapshot } from './git.js';
 import { section, inScope, refuse, refusal, Refusal, quote } from './contracts.js';
 import { hash, loadSession, type Document } from './session.js';
 import probe from '../templates/signing-test.json' with { type: 'json' };
@@ -54,15 +55,24 @@ export async function approval(
   head: string,
   purpose: 'brief' | 'merge',
   action: 'verify' | 'sign' = 'verify',
+  against?: string,
 ) {
-  if (config.human.unsigned) return;
+  if (
+    config.human.unsigned &&
+    !against &&
+    (purpose !== 'merge' ||
+      !(await git.diff(base(git), head)).some((p) =>
+        inScope(p, [...config.protect.paths, 'adlc.yaml', signersPath]),
+      ))
+  )
+    return;
   const key = doc?.meta.key ?? '',
     next = key ? `adlc approve ${key}` : 'adlc status',
     digest = doc ? hash(section(doc.body, 'Brief')) : '',
     t = await tree(git, head),
     name = tagName(purpose, key, digest, t),
     ref = `refs/${action === 'sign' ? 'tags' : 'adlc-approvals'}/${name}`,
-    b = (await git.tip(base(git)))!;
+    b = (await git.tip(against ?? base(git)))!;
   try {
     const signers = await git.show(b, signersPath);
     refuse(
@@ -88,8 +98,10 @@ export async function approval(
     refuse(match?.[2] === name, 'ci.approval', next, name);
     const target = match[1]!,
       targetTree = await tree(git, target),
-      signed = purpose === 'merge' ? doc : await loadSession(git, key, target).catch(() => null),
       context = JSON.parse(match[3]!) as string[],
+      signed =
+        (purpose === 'merge' && doc) ||
+        (context[2] ? await loadSession(git, context[2], target).catch(() => null) : null),
       signedBase = purpose === 'merge' ? b : context[4]!;
     const bound =
       isSha(signedBase) &&
@@ -111,6 +123,38 @@ export async function approval(
     if (error instanceof Refusal && error.id === 'ci.approval') throw error;
     throw refusal('ci.approval', next, (error as Error).message);
   }
+}
+
+export async function baseHistory(git: Git) {
+  const head = (await git.tip(base(git)))!,
+    commits = (await git.exec(['rev-list', '--first-parent', '--reverse', head])).split('\n');
+  await snapshot(
+    git,
+    '',
+    commits.flatMap((c) => [`${c}:adlc.yaml`, `${c}:${signersPath}`]),
+  );
+  let trusted: { sha: string; config: Config } | undefined;
+  let verified = false;
+  for (const sha of commits) {
+    const yaml = parseDocument((await git.show(sha, 'adlc.yaml')) ?? ''),
+      config = yaml.errors.length ? undefined : configSchema.safeParse(yaml.toJS()).data;
+    if (trusted) {
+      try {
+        await approval(git, trusted.config, null, sha, 'merge', 'verify', trusted.sha);
+        verified = true;
+        refuse(config, 'ci.approval', policy.signingNext);
+      } catch {
+        throw refusal(
+          'ci.approval',
+          `git log --first-parent -p ${base(git)}`,
+          `Unapproved base history at ${sha}; last verified point ${trusted.sha}. Ask the repository owner to restore the base and land a signed merge`,
+        );
+      }
+    }
+    if (config && (trusted || (!config.human.unsigned && (await git.show(sha, signersPath)))))
+      trusted = { sha, config };
+  }
+  return verified;
 }
 
 export async function confirmApproval(git: Git, doc: Document, head = doc.tip!) {

@@ -46,10 +46,15 @@ test('R62-A.workflow-binding: a same-named check cannot authorize signed agent m
       await stubs.script('gh', {
         api: {
           'repos/acme/widgets/rules/branches/main': [
-            { type: 'workflows', parameters: { workflows } },
+            { type: 'workflows', ruleset_id: 69, parameters: { workflows } },
           ],
+          'repos/acme/widgets/rulesets/69': { enforcement: 'active', bypass_actors: [] },
         },
-        protection: { required_status_checks: { strict: true, contexts: ['adlc'] } },
+        protection: {
+          required_status_checks: { strict: true, contexts: ['adlc'] },
+          enforce_admins: { enabled: true },
+          required_pull_request_reviews: {},
+        },
       });
       const call = unattended(git, ['adlc'], ['adlc'], false);
       if (workflows[0] === workflow) await expect(call).resolves.toBeUndefined();
@@ -117,7 +122,7 @@ test('R62-A.doctor-warning: unreadable workflow binding is stated precisely', as
   const result = await doctor.bootstrap!({ cwd: r.root, key: '', rest: [], values: {} });
   expect((result.data as { rows: unknown[] }).rows).toContainEqual(
     expect.objectContaining({
-      state: 'warning',
+      state: 'unknown',
       detail: expect.stringContaining('Cannot read required-workflow binding: HTTP 403'),
     }),
   );

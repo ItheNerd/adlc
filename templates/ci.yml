@@ -51,7 +51,7 @@ jobs:
           esac
           git remote set-head origin "$GITHUB_BASE_REF" # select the current PR base for doctor
           echo "version=$version" >> "$GITHUB_OUTPUT"
-      - name: Session, config and protected paths, judged by the base's config
+      - name: Signed base history, session and protected trees, judged by the base's config
         if: steps.adlc.outputs.version != ''
         # Outside the checkout, so npm never reads an .npmrc that came with the pull request.
         working-directory: ${{ runner.temp }}

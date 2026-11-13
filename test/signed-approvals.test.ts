@@ -56,7 +56,7 @@ async function sign(r: Repo, at: string, key: string, purpose: 'brief' | 'merge'
   );
   return { name, head, tree };
 }
-async function signedReady() {
+async function signedReady(legacy = false) {
   const human = await keypair();
   const s = await ready({
     witness: true,
@@ -68,6 +68,10 @@ async function signedReady() {
     async base(r) {
       await mkdir(join(r.cwd, '.adlc'), { recursive: true });
       await writeFile(join(r.cwd, '.adlc/allowed_signers'), human.allowed);
+      if (legacy) {
+        await mkdir(join(r.cwd, '.adlc/sessions'), { recursive: true });
+        await writeFile(join(r.cwd, '.adlc/sessions/t-2.md'), 'legacy session\n');
+      }
     },
     prepare: (r, at) => sign(r, at, human.key, 'brief').then(() => {}),
   });
@@ -272,11 +276,20 @@ test.concurrent('R62.unsigned: explicit accident mode accepts a terminal and ref
   expect((await s.run(['approve', 't-1'])).code).toBe(0);
 });
 
-test.concurrent('R62.deleted-session: a signed cleanup passes; an unsigned cleanup fails', async () => {
+test.concurrent('R69.approve: the shared merge finalizer rejects unexplained base history', async () => {
   const s = await signedReady();
-  await mkdir(join(s.r.cwd, '.adlc/sessions'), { recursive: true });
-  await writeFile(join(s.r.cwd, '.adlc/sessions/t-2.md'), 'legacy session\n');
-  await s.r.commit(s.r.cwd, 'legacy base session');
+  expect((await s.run(['land', 't-1'])).problems[0]?.id).toBe('land.merge');
+  // A raw base update after opening the PR cannot be laundered by the approval shortcut.
+  await s.r.git(['push', 'origin', 'HEAD:main'], s.at);
+  const result = await s.run(['approve', 't-1']);
+  expect(result.code, JSON.stringify(result)).toBe(3);
+  expect(result.problems[0]?.id).toBe('ci.approval');
+  expect(result.problems[0]?.msg).toContain('base history');
+  expect((await s.gh()).some((a) => a[0] === 'pr' && a[1] === 'merge')).toBe(false);
+});
+
+test.concurrent('R62.deleted-session: a signed cleanup passes; an unsigned cleanup fails', async () => {
+  const s = await signedReady(true);
   await s.r.git(['fetch', 'origin'], s.at);
   await s.r.git(['merge', '--no-edit', 'origin/main'], s.at);
   await s.r.git(['rm', '.adlc/sessions/t-2.md'], s.at);

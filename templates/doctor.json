@@ -137,7 +137,12 @@
     "Add a preview deploy job, name it in land.ci and require it; rerun adlc doctor",
     "days"
   ],
-  "land": ["codebase", "Land check passed", "adlc doctor", "hours"],
+  "land": [
+    "codebase",
+    "Host blocks direct pushes; base-run check required; bypass lists empty",
+    "adlc doctor",
+    "hours"
+  ],
   "ci": ["tests", "CI check passed", "adlc doctor", "hours"],
   "envkeys": ["codebase", "required environment keys present", "git diff -- adlc.yaml", "minutes"]
 }

@@ -314,11 +314,8 @@ async function report(data: unknown) {
 
 export const commands: Command<Git, Config, Document>[] = [
   {
-    name: 'status',
-    synopsis: '[key] [--ready] [--human] [--metrics] [--sync] [--html]',
-    purpose: 'List tickets and session state',
-    key: 'optional',
-    args: C.flagOptions('boolean', 'ready human metrics sync html'),
+    ...C.commandInfo('status.status'),
+
     async run({ git, config, key, stale, values: v }) {
       const gate =
         v.ready && config.concurrency.gate.length
@@ -343,13 +340,8 @@ export const commands: Command<Git, Config, Document>[] = [
     },
   },
   {
-    name: 'next',
-    synopsis:
-      '[key] [--card] [--role orchestrator|intake|triage|explorer|builder|reviewer] [--guide name]',
-    purpose: 'Show the next action, the stage card or a guide',
-    key: 'cwd',
-    session: 'optional',
-    args: { card: { type: 'boolean' }, role: { type: 'string' }, guide: { type: 'string' } },
+    ...C.commandInfo('status.next'),
+
     async run({ git, config, key, doc, stale, values: v }) {
       const flag = C.stringFlag(v, 'role'),
         name = C.stringFlag(v, 'guide');

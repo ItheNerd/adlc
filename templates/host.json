@@ -23,8 +23,8 @@
       "Do not print environment dumps; use adlc doctor for key presence"
     ],
     [
-      "(?:^|[;&|()])\\s*(?:printenv)(?:\\s+|$)(?:)",
-      "Do not print environment values; use adlc doctor for key presence"
+      "(?:^|[;&|()])\\s*printenv\\s*(?=$|[;&|)])",
+      "Do not print environment dumps; name one variable"
     ],
     [
       "(?:^|[;&|()])\\s*(?:Get-ChildItem|gci|dir|ls)(?:\\s+|$)(?:(?:-Path\\s+)?Env:(?:[\\\\*])?(?=\\s|$))",
@@ -35,32 +35,35 @@
       "Do not print environment dumps; use adlc doctor for key presence"
     ],
     [
-      "(?:^|[;&|()])\\s*(?:git)(?:\\s+|$)(?:(?:-C\\s+\\S+\\s+)?push\\b[^\\r\\n;&|]*(?:--all\\b|--mirror\\b|(?:^|[\\s:\\x27\"])(?:refs/heads/)?(?:main|master|{base})(?=[\\s\\x27\"]|$)))",
+      "(?:^|[;&|()])\\s*(?:(?:\\S+=\\S+|env|sudo|command)\\s+)*git\\s+(?:(?:-[Cc]\\s+\\S+|--\\S+)(?:\\s+|$))*(?:(?:-C\\s+\\S+\\s+)?push\\b[^\\r\\n;&|]*(?:--all\\b|--mirror\\b|(?:^|[\\s:\\x27\"])(?:refs/heads/)?(?:main|master|{base})(?=[\\s\\x27\";&|)]|$)))",
       "Base-branch pushes are human-only; use adlc land"
     ],
     [
-      "(?:^|[;&|()])\\s*(?:git)(?:\\s+|$)(?:[^\\r\\n;&|]*(?:--no-verify\\b|commit\\b(?:\"[^\"\\r\\n]*\"|'[^'\\r\\n]*'|[^\"'\\r\\n;&|])*\\s-n\\b|core\\.hooksPath\\s*=|--config-env[=\\s]+core\\.hooksPath))",
-      "Hooks may be skipped only for the exact config repair opened by the CLI"
+      "(?:^|[;&|()])\\s*(?:(?:\\S+=\\S+|env|sudo|command)\\s+)*git\\s+(?:(?:-[Cc]\\s+\\S+|--\\S+)(?:\\s+|$))*(?:[^\\r\\n;&|]*(?:--no-verify\\b|commit\\b(?:\"[^\"\\r\\n]*\"|'[^'\\r\\n]*'|[^\"'\\r\\n;&|])*\\s-n[a-z]*\\b|core\\.hooksPath\\s*=|--config-env[=\\s]+core\\.hooksPath))",
+      "Do not skip hooks; repair malformed base config with an ordinary commit"
     ],
     [
-      "(?:^|[;&|()])\\s*(?:git)(?:\\s+|$)(?:push\\b[^\\r\\n;&|]*(?:--force|-f\\b|\\+\\S+|--delete|--prune))",
+      "(?:^|[;&|()])\\s*(?:(?:\\S+=\\S+|env|sudo|command)\\s+)*git\\s+(?:(?:-[Cc]\\s+\\S+|--\\S+)(?:\\s+|$))*(?:push\\b[^\\r\\n;&|]*(?:--force|-f\\b|\\+\\S+|--delete|--prune))",
       "Force pushes and branch deletion are human-only"
     ],
     [
-      "(?:^|[;&|()])\\s*(?:adlc)(?:\\s+|$)(?:(?:approve|drop)\\b|take\\b[^\\r\\n;&|]*--steal|env\\b[^\\r\\n;&|]*--force)",
+      "(?:^|[;&|()])\\s*(?:(?:\\S+=\\S+|env|sudo|command)\\s+)*adlc\\s+(?:(?:approve|drop)\\b|take\\b[^\\r\\n;&|]*--steal|env\\b[^\\r\\n;&|]*--force)",
       "Run human-only commands yourself"
     ],
-    ["(?:^|[;&|()])\\s*(?:gh)(?:\\s+|$)(?:pr merge\\b)", "Use adlc land"],
+    [
+      "(?:^|[;&|()])\\s*(?:(?:\\S+=\\S+|env|sudo|command)\\s+)*gh\\s+(?:pr merge\\b)",
+      "Use adlc land"
+    ],
     [
       "(?:^|[;&|()])\\s*(?:(?:sudo\\s+)?rm)(?:\\s+|$)(?:(?=[^;&|]*(?:-[a-z]*r[a-z]*|--recursive)\\b)(?=[^;&|]*(?:-[a-z]*f[a-z]*|--force)\\b)(?:[^;&|]*[\\s\"\\x27])?(?:/|~|\\.\\.|\\$HOME|%USERPROFILE%|[A-Za-z]:[\\\\/]|[^\\s;&|]*[\\\\/]\\.\\.(?:[\\\\/]|\\b)))",
       "Ask a human before recursive forced deletion outside the worktree"
     ],
     [
-      "(?:^|[;&|()])\\s*(?:git)(?:\\s+|$)(?:(?:-C\\s+\\S+\\s+)?reset\\b[^;&|]*--hard\\b)",
+      "(?:^|[;&|()])\\s*(?:(?:\\S+=\\S+|env|sudo|command)\\s+)*git\\s+(?:(?:-[Cc]\\s+\\S+|--\\S+)(?:\\s+|$))*(?:(?:-C\\s+\\S+\\s+)?reset\\b[^;&|]*--hard\\b)",
       "Ask a human before discarding tracked changes"
     ],
     [
-      "(?:^|[;&|()])\\s*(?:git)(?:\\s+|$)(?:clean\\b[^;&|]*(?:-[a-z]*f[a-z]*|--force)\\b)",
+      "(?:^|[;&|()])\\s*(?:(?:\\S+=\\S+|env|sudo|command)\\s+)*git\\s+(?:(?:-[Cc]\\s+\\S+|--\\S+)(?:\\s+|$))*(?:clean\\b[^;&|]*(?:-[a-z]*f[a-z]*|--force)\\b)",
       "Ask a human before deleting untracked files"
     ],
     [
@@ -78,12 +81,15 @@
     [
       "(?:^|[;&|()])\\s*(?:kubectl)(?:\\s+|$)(?:(?:[^;&|]*\\s)?delete\\b)",
       "Ask a human before deleting cluster resources"
+    ],
+    [
+      "(?:^|[;&|()])\\s*(?:(?:\\S+=\\S+|env|sudo|command)\\s+)*gh\\s+api\\b[^\\r\\n;&|]*(?:(?:-X|--method[=\\s]+)\\s*(?:PATCH|PUT|POST|DELETE)\\b|(?:-f|-F|--(?:raw-)?field)[=\\s])",
+      "API writes are human-only; use adlc land"
     ]
   ],
-  "repair": "^git commit --no-verify(?: -m (?:\"[^\"\\r\\n;&|$`]*\"|'[^'\\r\\n;&|]*'))?$",
-  "secretFiles": "(?:^|[\\\\/\\s:\"'=])(?:\\.env(?:\\.(?!(?:example|sample|template)(?:$|[^\\w.-]))[\\w.-]+)?|\\.adlc\\.env|id_(?:rsa|ed25519|ecdsa)|\\.npmrc|\\.git-credentials|credentials(?:\\.json)?|service-account[\\w.-]*\\.json|[^\\s\\\\/]+\\.pem)(?=$|[^\\w.-])",
+  "secretFiles": "(?:^|[\\\\/\\s:\"'=])(?:[\\w-]*\\.env[\\d]*(?:\\.(?!(?:example|sample|template)(?:$|[^\\w.-]))[\\w.-]+)?|\\.adlc\\.env|id_(?:rsa|ed25519|ecdsa)|\\.npmrc|\\.git-credentials|credentials(?:\\.json)?|service-account[\\w.-]*\\.json|[^\\s\\\\/]+\\.pem)(?=$|[^\\w.-])",
   "keyLiterals": "sk-(?:ant-|proj-)[A-Za-z0-9_-]{20,}|sk-[A-Za-z0-9]{24,}|(?:AKIA|ASIA)[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}|xox[baprs]-[A-Za-z0-9-]{12,}|AIza[A-Za-z0-9_-]{35}|-----BEGIN [A-Z ]*PRIVATE KEY-----|(?:api[_-]?key|secret|token|password|passwd)[A-Za-z_]*[\"']?\\s*[:=]\\s*[\"'][A-Za-z0-9_/+=.-]{24,}[\"']",
-  "implicitPush": "(?:^|[;&|()])\\s*git\\s+(?:-C\\s+\\S+\\s+)?push(?:\\s+(?:-u|--set-upstream|-v|--verbose))*(?:\\s+(?!-)[^\\s;&|]+)?(?:\\s+HEAD)?\\s*$",
+  "implicitPush": "(?:^|[;&|()])\\s*(?:(?:\\S+=\\S+|env|sudo|command)\\s+)*git\\s+(?:(?:-[Cc]\\s+\\S+|--\\S+)(?:\\s+|$))*push(?:\\s+(?:-[uvq]|--(?:set-upstream|verbose|quiet)|-o\\s+\\S+|--push-option(?:=|\\s+)\\S+))*(?:\\s+(?!-)[^\\s;&|)]+)?(?:\\s+HEAD)?\\s*(?=$|[;&|)])",
   "writes": "(?:>{1,2}\\s*|\\b(?:tee|Set-Content|Add-Content|Out-File|Remove-Item)\\s+)(\\S+)|\\b(?:cp|mv|copy|move)\\s+\\S+\\s+(\\S+)",
   "unavailable": "ADLC feedback unavailable until config is published and the required CLI installed; gates and CI still apply.\n",
   "append": {

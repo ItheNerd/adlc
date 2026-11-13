@@ -1,3 +1,4 @@
+import { commandInfo } from './contracts.js';
 import platforms from '../templates/platforms.json' with { type: 'json' };
 import { mkdir } from 'node:fs/promises';
 import { createWriteStream } from 'node:fs';
@@ -201,12 +202,8 @@ export async function runProof(git: Git, config: Config, doc: Doc, requested: st
 
 export const commands: Command<Git, Config, session.Document>[] = [
   {
-    name: 'proof',
-    synopsis: 'key [check...]',
-    purpose: 'Run configured checks and record proof',
-    key: 'required',
-    session: 'holder',
-    positionals: 'many',
+    ...commandInfo('proof.proof'),
+
     async run({ git, config, doc, rest }) {
       session.refuseIfWaiting(doc, 'proof');
       const result = await runProof(git, config, doc, rest);

@@ -80,13 +80,13 @@ test.each([
   expect((await shell(command)).code).toBe(2);
 });
 test('hook.is-an-accident-guard: environment changes, wrappers and review names are not authority', async () => {
-  for (const command of [
-    'unset ADLC_AGENT',
-    'git --no-pager push origin HEAD:main',
-    'adlc re\\view t-1 --stage code --input -',
-    'adlc review t-1 --stage code --input -',
-  ])
-    expect((await shell(command)).code, command).toBe(0);
+  for (const [command, code] of [
+    ['unset ADLC_AGENT', 0],
+    ['git --no-pager push origin HEAD:main', 2],
+    ['adlc re\\view t-1 --stage code --input -', 0],
+    ['adlc review t-1 --stage code --input -', 0],
+  ] as const)
+    expect((await shell(command)).code, command).toBe(code);
 });
 
 // M2-D1 (docs/reviews/mutation2.md, fixed in ADR 0025): a continuation joins its lines before the

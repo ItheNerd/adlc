@@ -85,46 +85,113 @@ export async function ciRead(git: Git, pr: number, ci: Config['land']['ci'], ret
   return { state: passed ? 'passed' : 'pending', wait };
 }
 const branch = z.object({
-  protection: z.object({ required_status_checks: z.object({ contexts: z.array(text) }) }),
+  protection: z
+    .object({ required_status_checks: z.object({ contexts: z.array(text) }).nullish() })
+    .nullish(),
 });
 const api = (git: Git, path = '') => gh(git, ['api', `repos/{owner}/{repo}${path && '/' + path}`]);
+const requireProtection = (ok: unknown, detail: string, id: ProblemId = 'land.unprotected') =>
+  refuse(ok, id, 'gh browse --settings', detail);
 export async function required(git: Git) {
-  const at = `branches/${git.branch}`,
-    { contexts } = reply(await api(git, at), branch).protection.required_status_checks;
-  const why = `${git.branch} requires no status checks; require CI and the base adlc workflow in a ruleset with no bypass actors`;
-  refuse(contexts.length, 'land.unprotected', 'gh browse --settings', why);
+  const at = `branches/${git.branch}`;
+  let contexts =
+    reply(await api(git, at), branch).protection?.required_status_checks?.contexts ?? [];
+  if (!contexts.length) {
+    const r = await api(git, `rules/branches/${git.branch}`);
+    if (r.code && !/HTTP 404/.test(r.stderr))
+      throw refusal('land.protection-unreadable', 'gh browse --settings', r.stderr);
+    if (!r.code)
+      contexts = reply(r, rules).flatMap(
+        (rule) => rule.parameters?.required_status_checks?.map((c) => c.context) ?? [],
+      );
+  }
+  const why = `${git.branch} permits direct pushes or requires no status checks; require CI and the base adlc workflow with no bypass actors`;
+  requireProtection(contexts.length, why);
   return contexts;
 }
 const flag = z.object({ strict: z.boolean() }),
-  parameters = z.object({ workflows: z.array(z.record(text, z.unknown())).optional() }).optional(),
-  rules = z.array(z.object({ type: text, parameters }));
+  parameters = z
+    .object({
+      workflows: z.array(z.record(text, z.unknown())).optional(),
+      required_status_checks: z.array(z.object({ context: text })).optional(),
+      strict_required_status_checks_policy: z.boolean().optional(),
+    })
+    .optional(),
+  rules = z.array(z.object({ type: text, parameters, ruleset_id: z.number().optional() }));
+async function noBypass(git: Git, id?: number) {
+  requireProtection(id, policy.rulesetSource, 'land.protection-unreadable');
+  const r = await api(git, `rulesets/${id}`);
+  requireProtection(!r.code, r.stderr, 'land.protection-unreadable');
+  const set = reply(r, z.object({ enforcement: text, bypass_actors: z.array(z.unknown()) }));
+  return set.enforcement === 'active' && !set.bypass_actors.length;
+}
+export async function directPush(git: Git, checks: string[], jobs: string[]) {
+  const result = await api(git, `branches/${git.branch}/protection`),
+    human = 'gh browse --settings';
+  if (result.code && !/HTTP 404/.test(result.stderr))
+    throw refusal('land.protection-unreadable', human, result.stderr);
+  const allowance = z.record(text, z.array(z.unknown())),
+    classic = result.code
+      ? null
+      : reply(
+          result,
+          z.object({
+            enforce_admins: z.object({ enabled: z.boolean() }).optional(),
+            required_pull_request_reviews: z
+              .object({ bypass_pull_request_allowances: allowance.optional() })
+              .nullish(),
+          }),
+        );
+  const bypass = classic?.required_pull_request_reviews?.bypass_pull_request_allowances;
+  let safe =
+    !!classic?.enforce_admins?.enabled &&
+    !!classic.required_pull_request_reviews &&
+    !Object.values(bypass ?? {}).some((a) => a?.length);
+  if (!safe) {
+    const r = await api(git, `rules/branches/${git.branch}`);
+    if (r.code && !/HTTP 404/.test(r.stderr))
+      throw refusal('land.protection-unreadable', human, r.stderr);
+    for (const rule of r.code ? [] : reply(r, rules)) {
+      if (['pull_request', 'required_status_checks', 'workflows'].includes(rule.type))
+        requireProtection(await noBypass(git, rule.ruleset_id), policy.bypass);
+      if (rule.type === 'pull_request') safe = true;
+    }
+  }
+  requireProtection(safe && jobs.some((job) => checks.includes(job)), policy.directPush);
+}
 export async function unattended(git: Git, checks: string[], jobs: string[], queue = true) {
   const strict = await api(git, `branches/${git.branch}/protection/required_status_checks`),
+    rule = await api(git, `rules/branches/${git.branch}`),
+    effective = rule.code ? [] : reply(rule, rules),
     witnessed = jobs.some((job) => checks.includes(job)),
     human = 'adlc status --human';
-  let safe = !strict.code && reply(strict, flag).strict;
+  let safe =
+    (!strict.code && reply(strict, flag).strict) ||
+    effective.some(
+      (r) =>
+        r.type === 'required_status_checks' && r.parameters?.strict_required_status_checks_policy,
+    );
   if (!safe && queue) {
-    const queue = await api(git, `rules/branches/${git.branch}`);
-    safe = !queue.code && reply(queue, rules).some((rule) => rule.type === 'merge_queue');
+    safe = effective.some((rule) => rule.type === 'merge_queue');
   }
   if (!safe && /HTTP 403|Not Found/.test(strict.stderr))
     throw refusal('land.protection-unreadable', human, strict.stderr.trim());
   if (!queue) {
-    const rule = await api(git, `rules/branches/${git.branch}`);
     const unreadable = `Cannot read required-workflow binding: ${rule.stderr.trim()}`;
     refuse(!rule.code, 'land.protection-unreadable', human, unreadable);
     const repo = reply(await api(git), z.object({ id: z.number() }));
-    const bound = reply(rule, rules).some(
-      (r) =>
-        r.type === 'workflows' &&
-        r.parameters?.workflows?.some(
-          (w) =>
-            w.path === policy.workflow &&
-            w.repository_id === repo.id &&
-            w.ref === `refs/heads/${git.branch}`,
-        ),
-    );
-    refuse(bound, 'land.agent-merge', 'gh browse --settings', policy.binding);
+    const workflows = effective
+        .filter((r) => r.type === 'workflows')
+        .flatMap((r) => r.parameters?.workflows ?? []),
+      bound = workflows.some(
+        (w) =>
+          w.path === policy.workflow &&
+          w.repository_id === repo.id &&
+          w.ref === `refs/heads/${git.branch}`,
+      );
+    requireProtection(bound, policy.binding, 'land.agent-merge');
+    for (const r of effective.filter((r) => r.type === 'workflows'))
+      requireProtection(await noBypass(git, r.ruleset_id), policy.binding, 'land.agent-merge');
   }
   const why = 'Agent merge needs the witness job required, and strict checks or a merge queue';
   refuse(safe && witnessed, 'land.agent-merge', human, why);

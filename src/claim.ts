@@ -133,14 +133,8 @@ function attached(data: { worktree: string; key: string }, config: Config) {
 }
 export const commands: Command<Git, Config, Document>[] = [
   {
-    name: 'start',
-    synopsis: 'key [--human plan,verify] [--spawn] [--allow-overlap]',
-    purpose: 'Claim a ticket and create its worktree',
-    key: 'required',
-    args: {
-      ...C.flagOptions('string', 'human'),
-      ...C.flagOptions('boolean', 'spawn allow-overlap'),
-    },
+    ...C.commandInfo('claim.start'),
+
     async run({ git, config, key, stale, values: v }) {
       refuse(!stale, 'start.offline', `adlc start ${key}`);
       const tracker = createTracker(git, config),
@@ -216,26 +210,16 @@ export const commands: Command<Git, Config, Document>[] = [
     },
   },
   {
-    name: 'take',
-    synopsis: 'key [--steal]',
-    purpose: 'Take a released claim or resume',
-    key: 'required',
-    args: { steal: { type: 'boolean' } },
+    ...C.commandInfo('claim.take'),
+
     async run({ git, config, key, stale, values: v }) {
       refuse(!stale, 'take.offline', `adlc take ${key}`);
       return attached(await take(git, config, key, !!v.steal), config);
     },
   },
   {
-    name: 'handoff',
-    synopsis: 'key -m "note" | --input - [--to machine]',
-    purpose: 'Release the claim; --to takes it and spawns its agent on a machine',
-    key: 'required',
-    session: 'holder',
-    args: {
-      m: { type: 'string', multiple: true },
-      ...C.flagOptions('string', 'input to'),
-    },
+    ...C.commandInfo('claim.handoff'),
+
     async run({ git, config, doc, key, values: v }) {
       const input = C.stringFlag(v, 'input'),
         to = C.stringFlag(v, 'to');

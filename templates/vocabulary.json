@@ -1,0 +1,22 @@
+{
+  "stages": {
+    "office-hours": null,
+    "gather": null,
+    "grill": null,
+    "plan": null,
+    "build": null,
+    "verify": null,
+    "land": null
+  },
+  "reasons": {
+    "approve-brief": null,
+    "scope-change": null,
+    "stuck": null,
+    "policy": null,
+    "reserved": null,
+    "irreversible": null,
+    "credentials": null,
+    "external": null,
+    "deferred": null
+  }
+}

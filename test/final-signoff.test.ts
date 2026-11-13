@@ -151,19 +151,15 @@ test.concurrent.each(['schema', 'YAML'])(
         }),
       });
     expect((await hook()).code).toBe(2);
-    const blocked = await a.run(['hook', 'pre-commit']);
-    expect([blocked.code, blocked.stderr]).toEqual([
-      2,
-      expect.stringContaining('NEXT: git commit --no-verify'),
-    ]);
-    expect(blocked.stderr).toContain('repair adlc.yaml, then push');
+    expect((await a.run(['hook', 'pre-commit'])).code).toBe(0);
     await writeFile(join(a.cwd, 'src/app.ts'), 'unrelated staged work\n');
     await a.git(['add', 'src/app.ts']);
     expect((await hook()).code).toBe(2);
+    expect((await a.run(['hook', 'pre-commit'])).code).toBe(2);
     await a.git(['restore', '--staged', '--worktree', 'src/app.ts']);
-    expect((await hook()).code).toBe(0);
-    expect((await hook()).code).toBe(2); // The CLI opens one repair, not a lasting bypass.
-    await a.git(['commit', '--no-verify', '-m', 'repair adlc.yaml']);
+    expect((await hook()).code).toBe(2);
+    expect((await a.run(['hook', 'pre-commit'])).code).toBe(0);
+    await a.git(['commit', '-m', 'repair adlc.yaml']);
     await a.git(['push', 'origin', 'HEAD']);
     expect((await a.run(['hook', 'pre-commit'])).code).toBe(0);
   },

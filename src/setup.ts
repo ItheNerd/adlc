@@ -1,3 +1,4 @@
+import { commandInfo } from './contracts.js';
 import hostPolicy from '../templates/host.json' with { type: 'json' };
 import { parseEnv } from 'node:util';
 import doctorRows from '../templates/doctor.json' with { type: 'json' };
@@ -135,8 +136,6 @@ async function fallback(git: Git, fix: boolean) {
 type Id = keyof typeof doctorRows;
 type Result = [boolean | string, string?, string?];
 function settled(error: unknown): Result {
-  if (error instanceof Refusal && error.id === 'land.protection-unreadable')
-    return ['warning', error.message, error.cmd];
   if (error instanceof Refusal)
     return [error.code === 7 ? 'unknown' : false, error.message, error.cmd];
   if ((error as NodeJS.ErrnoException).code) return ['unknown', (error as Error).message];
@@ -155,10 +154,8 @@ export function commands(
   checks: Record<'local' | 'ci', DoctorCheck<Git, Config>[]>,
 ): Command<Git, Config>[] {
   const doctor: Command<Git, Config> = {
-    name: 'doctor',
-    synopsis: '[--fix] [--ci]',
-    purpose: 'Audit repository readiness and regenerate owned files',
-    args: { fix: { type: 'boolean' }, ci: { type: 'boolean' } },
+    ...commandInfo('setup.doctor'),
+
     async bootstrap({ cwd, values }) {
       const git = await repository(cwd),
         ci = !!values.ci,
@@ -436,10 +433,9 @@ export function commands(
   };
   return [
     {
-      name: 'init',
+      ...commandInfo('setup.init'),
       synopsis: `[--tracker ${Object.keys(adapters).join('|')}] [--yes]`,
-      purpose: 'Draft config and install host guards',
-      args: { tracker: { type: 'string' }, yes: { type: 'boolean' } },
+
       async bootstrap(c) {
         const git = await repository(c.cwd, true),
           path = join(git.root, owned.config);

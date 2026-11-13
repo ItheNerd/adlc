@@ -105,7 +105,7 @@ test.concurrent('cli.missing-C-is-repository: nonexistent directories refuse bef
   expect((await w.stubs.calls('git')).slice(before)).toEqual([]);
 });
 
-test.concurrent('doctor.github-optional: non-hosted markdown repositories skip hosted checks; a landing change still requires them', async () => {
+test.concurrent('doctor.github-optional: R69 reports unknown protection for non-hosted markdown repositories', async () => {
   const w = await world(),
     a = w.machines[0]!;
   await w.stubs.script('gh', {
@@ -114,8 +114,8 @@ test.concurrent('doctor.github-optional: non-hosted markdown repositories skip h
   const r = await a.run(['doctor']);
   expect(r.json.data.rows).toContainEqual(
     expect.objectContaining({
-      state: 'warning',
-      detail: expect.stringContaining('GitHub checks skipped'),
+      state: 'unknown',
+      detail: expect.stringContaining('not a GitHub repository'),
     }),
   );
 });

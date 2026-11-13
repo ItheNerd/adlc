@@ -11,7 +11,7 @@ import { type Config, command, template } from './config.js';
 
 import { type Git, commitMessage, repository } from './git.js';
 
-import { approval } from './approval.js';
+import { approval, baseHistory } from './approval.js';
 import { proc } from './proc.js';
 import { blocking, hash, loadSession, sessionPath, pushFirst } from './session.js';
 import { recordAnswers, view, writeSession } from './session.js';
@@ -102,6 +102,7 @@ async function integrated(git: Git, config: Config, doc: Document, pr: Pr) {
   );
 }
 async function finish(git: Git, config: Config, doc: Document, pr: Pr, human: boolean) {
+  if (human) await baseHistory(git);
   const { key } = doc.meta,
     head = pr.headRefOid;
   const pinned =
@@ -132,10 +133,13 @@ async function finish(git: Git, config: Config, doc: Document, pr: Pr, human: bo
   sent(await gh(git, [...merge, '--match-head-commit', head]), again(key));
   return landed(doc, { pr: pr.number, merged: head });
 }
-async function protection(git: Git, config: Config, code?: number) {
-  const contexts = await github.required(git);
-  if (!config.human.unsigned || !config.human.gates.includes('merge'))
-    await github.unattended(git, contexts, await witness(git, config, code), config.human.unsigned);
+async function protection(git: Git, config: Config, code?: number, audit = false) {
+  const contexts = await github.required(git),
+    unattended = !config.human.unsigned || !config.human.gates.includes('merge');
+  if (!unattended && !audit) return;
+  const jobs = await witness(git, config, code);
+  await github.directPush(git, contexts, jobs);
+  if (unattended) await github.unattended(git, contexts, jobs, config.human.unsigned);
 }
 const required = (git: Git) =>
   github.required(git).catch((e: Refusal) => {
@@ -144,6 +148,7 @@ const required = (git: Git) =>
     return refusal(e.id, `git push origin HEAD:${git.branch}`);
   });
 async function land(git: Git, config: Config, doc: Document, input: unknown) {
+  await baseHistory(git);
   const s = doc.meta,
     key = s.key,
     ref = `adlc/${key}`,
@@ -323,28 +328,13 @@ export const beforeCommands: CommandGuard<Git, Config>[] = [
   },
 ];
 
-async function hosted(git: Git, config: Config) {
-  try {
-    return await github.repoView(git);
-  } catch (error) {
-    const tracker = createTracker(git, config);
-    for (const ref of git.refs.keys())
-      if (/^origin\/adlc\/t-[1-9]\d*$/.test(ref)) {
-        const doc = await loadSession(git, ref.slice(12), ref);
-        if (landing(doc) && !C.terminal(doc.meta) && !(await tracker.done(doc.meta.key)))
-          throw error;
-      }
-    if (config.tracker.kind !== 'markdown') throw error;
-    return null;
-  }
-}
 export const doctorChecks: Record<'local' | 'ci', DoctorCheck<Git, Config>[]> = {
   local: [
     async (git, config) => {
-      const repo = await hosted(git, config);
-      if (!repo) return policy.skipped;
-      await protection(git, config);
-      await witness(git, config);
+      const repo = await github.repoView(git).catch((e) => {
+        throw refusal('land.protection-unreadable', e.cmd, e.message);
+      });
+      await protection(git, config, undefined, true);
       return repo.deleteBranchOnMerge
         ? 'GitHub deletes merged branches: adlc/<key> is the attempt log'
         : undefined;
@@ -352,6 +342,7 @@ export const doctorChecks: Record<'local' | 'ci', DoctorCheck<Git, Config>[]> = 
   ],
   ci: [
     async (git, config) => {
+      const approvedBase = await baseHistory(git);
       const base = `origin/${git.branch}`,
         head = (await git.tip('HEAD'))!,
         paths = await git.diff(base, head),
@@ -364,7 +355,8 @@ export const doctorChecks: Record<'local' | 'ci', DoctorCheck<Git, Config>[]> = 
           .filter((p) => /^\.adlc\/sessions\/t-[1-9]\d*\.md$/.test(p) && present.includes(p))
           .map((path) => loadSession(git, path.slice(15, -3), head)),
       );
-      await approval(git, config, docs.at(-1) ?? null, head, 'merge');
+      if (head !== (await git.tip(base)) || !approvedBase)
+        await approval(git, config, docs.at(-1) ?? null, head, 'merge');
       for (const doc of docs) {
         const s = doc.meta,
           text = C.section(doc.body, 'Brief'),

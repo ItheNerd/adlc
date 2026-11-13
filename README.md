@@ -79,8 +79,19 @@ then signs and pushes an approval tag with the SSH agent socket removed. Piped i
 After the merge tag is pushed, rerun the existing base witness with `gh run rerun RUN_ID`, wait for
 green checks, and run `adlc land t-1`. Any later tree change needs a new signature. Require the base
 witness workflow with an empty bypass list and strict up-to-date checks; disable rebase and merge
-queues. Labels and trailers grant no authority. A team explicitly choosing
-`human: {unsigned: true, gates: [merge]}` gets TTY confirmation only: an accident guard, warned by
+queues. In GitHub Settings > Rules > Rulesets, create an active branch ruleset targeting the default
+branch: require a pull request, require the base `adlc` job and project checks, require branches up to
+date, block force pushes/deletions, and leave the bypass list empty (including administrators).
+Signed mode also requires a workflow rule for this repository's `refs/heads/<base>` and
+`.github/workflows/adlc.yml`, with an empty bypass list. Classic protection may supply PR-only updates
+instead: require PR reviews, enforce for administrators, and give no users, teams or apps bypass
+allowances; signed mode still requires the workflow ruleset. Run `adlc doctor`: absent protection is
+a failure; unreadable protection is `unknown` with the API reason. Configure these rules immediately
+after the initial policy/signers bootstrap; later base transitions must have signed merge tags.
+Keep historical approval tags. A direct write is refused by land/base CI even behind a later signed
+merge; the refusal names the last verified point for owner recovery. Protected policy repairs need
+a signed tree even in unsigned mode. Labels and trailers grant no authority. A team explicitly choosing
+`human: {unsigned: true, gates: [merge]}` gets TTY confirmation for ordinary product merges: an accident guard, warned by
 doctor, with no cryptographic approval guarantee. Reviewer independence is advisory on both hosts.
 
 The first `init` drafts `adlc.yaml` (checks from the `lint`, `test`, `typecheck`, `build` and `e2e`
@@ -97,7 +108,7 @@ A new worktree has no dependencies. Name your install command as the create hook
 exists but the hook is empty. `init` also adds `.adlc/` (CLI-written session files) to `.prettierignore`;
 if your formatter has its own ignore file, list `.adlc/` there.
 
-For a non-hosted markdown repository with no change at land, doctor reports that hosted checks are skipped. Once GitHub is available or a change is landing, protection and witness checks must pass. That is [adoption step 3](#adoption-order); the local loop works before it.
+For a non-hosted markdown repository, doctor reports host protection as unknown with the reason. The local loop remains usable, but readiness requires readable host protection and the required base witness. That is [adoption step 3](#adoption-order); the local loop works before it.
 
 ### 3. Run a ticket
 

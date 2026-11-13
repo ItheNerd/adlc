@@ -380,12 +380,8 @@ export function commands(
   });
   return [
     {
-      name: 'advance',
-      synopsis: 'key [--input file|-] [--commit] [--prove]',
-      purpose: 'Validate the current gate and advance',
-      key: 'required',
-      session: 'holder',
-      args: { input: { type: 'string' }, ...C.flagOptions('boolean', 'commit prove') },
+      ...C.commandInfo('stages.advance'),
+
       async run({ git, config, doc, values: v }) {
         const s = doc.meta,
           key = s.key,
@@ -451,13 +447,8 @@ export function commands(
       },
     },
     {
-      name: 'regress',
-      synopsis: 'key build|office-hours|gather|grill|plan --kind narrow|material --reason "reason"',
-      purpose: 'Return to an earlier stage for repair',
-      key: 'required',
-      session: 'holder',
-      positionals: 1,
-      args: { kind: { type: 'string' }, reason: { type: 'string' } },
+      ...C.commandInfo('stages.regress'),
+
       async run({ git, doc, rest: [target], values: v }) {
         const s = doc.meta,
           kind = C.stringFlag(v, 'kind'),
@@ -480,12 +471,8 @@ export function commands(
       },
     },
     {
-      name: 'wait',
-      synopsis: 'key --reason reserved|irreversible|credentials|external -q "question"',
-      purpose: 'Stop for human answers',
-      key: 'required',
-      session: 'holder',
-      args: { reason: { type: 'string' }, q: { type: 'string', multiple: true } },
+      ...C.commandInfo('stages.wait'),
+
       async run({ git, doc, values: v }) {
         const reason = C.stringFlag(v, 'reason'),
           questions = C.listFlag(v, 'q');
@@ -503,16 +490,10 @@ export function commands(
       },
     },
     {
-      name: 'approve',
-      synopsis: 'key [-m "answer" | --input file] [--no]',
-      purpose: 'Answer or approve a human stop',
-      humanOnly: true,
-      key: 'required',
-      session: 'human',
+      ...C.commandInfo('stages.approve'),
+
       args: {
-        m: { type: 'string', multiple: true },
-        input: { type: 'string' },
-        no: { type: 'boolean' },
+        ...C.commandInfo('stages.approve').args,
         ...extension.args,
       },
       async run({ git, config, doc, key, stale, values }) {
@@ -550,13 +531,8 @@ export function commands(
       },
     },
     {
-      name: 'drop',
-      synopsis: 'key --reason "reason" [--defer]',
-      purpose: 'Drop or defer a session',
-      humanOnly: true,
-      key: 'required',
-      session: 'human',
-      args: { reason: { type: 'string' }, defer: { type: 'boolean' } },
+      ...C.commandInfo('stages.drop'),
+
       async run({ git, config, key, values: v }) {
         const reason = C.stringFlag(v, 'reason') ?? '',
           tracker = createTracker(git, config),
@@ -573,12 +549,8 @@ export function commands(
       },
     },
     {
-      name: 'split',
-      synopsis: 'key --into "title"... [--kind evidence]',
-      purpose: 'Split into child tickets',
-      key: 'required',
-      session: 'human',
-      args: { into: { type: 'string', multiple: true }, kind: { type: 'string' } },
+      ...C.commandInfo('stages.split'),
+
       async run({ git, config, doc, key, values: v }) {
         refuse(
           C.stages.indexOf(doc.meta.stage) < C.stages.indexOf('build'),

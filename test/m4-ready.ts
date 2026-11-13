@@ -16,6 +16,7 @@ export const green = {
     'repos/acme/widgets/rules/branches/main': [
       {
         type: 'workflows',
+        ruleset_id: 69,
         parameters: {
           workflows: [
             { path: '.github/workflows/adlc.yml', repository_id: 123, ref: 'refs/heads/main' },
@@ -23,8 +24,15 @@ export const green = {
         },
       },
     ],
+    'repos/acme/widgets/rulesets/69': { enforcement: 'active', bypass_actors: [] },
   },
-  protection: { required_status_checks: { strict: true, contexts: ['adlc', 'ci'] } },
+  protection: {
+    required_status_checks: { strict: true, contexts: ['adlc', 'ci'] },
+    enforce_admins: { enabled: true },
+    required_pull_request_reviews: {
+      bypass_pull_request_allowances: { users: [], teams: [], apps: [] },
+    },
+  },
   checks: [
     { name: 'ci', bucket: 'pass' },
     { name: 'adlc', bucket: 'pass' },

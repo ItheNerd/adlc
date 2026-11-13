@@ -221,10 +221,10 @@ test('waive.needs-a-reason-an-open-finding-and-no-refusal-flag', async () => {
 });
 
 // ---- land
-test('doctor.github-checks-are-skipped-only-with-no-landing-change-and-a-markdown-tracker', async () => {
+test('doctor.github-checks-are-unknown-when-the-host-cannot-be-read', async () => {
   // `gh` cannot answer for a directory that does not exist (missing, or failing when one is
   // installed): the repository is unavailable.
-  const unavailable = /^7 gh.(missing|failed)$/;
+  const unavailable = /^7 land.protection-unreadable$/;
   const idle = memoryGit([ticket()], { 't-1': document(session()) });
   const landing = memoryGit([ticket()], { 't-1': document(session({ stage: 'land' })) });
   const merged = memoryGit([ticket()], { 't-1': document(session({ stage: 'land' })) }, ['t-1']);
@@ -232,10 +232,10 @@ test('doctor.github-checks-are-skipped-only-with-no-landing-change-and-a-markdow
     't-1': document(session({ stage: 'land', state: 'done' })),
   });
   for (const check of doctorChecks.local) {
-    expect(await check(idle, config())).toMatch(/^GitHub checks skipped/);
+    expect(await refusal(() => check(idle, config()))).toMatch(unavailable);
     expect(await refusal(() => check(landing, config()))).toMatch(unavailable); /* L57 */
-    expect(await check(merged, config())).toMatch(/^GitHub checks skipped/);
-    expect(await check(done, config())).toMatch(/^GitHub checks skipped/);
+    expect(await refusal(() => check(merged, config()))).toMatch(unavailable);
+    expect(await refusal(() => check(done, config()))).toMatch(unavailable);
     const github = config({ 'tracker.kind': 'github' });
     expect(await refusal(() => check(idle, github))).toMatch(unavailable); /* L58 */
   }

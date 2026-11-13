@@ -1,3 +1,4 @@
+import { commandInfo } from './contracts.js';
 import { createHash } from 'node:crypto';
 import { cp, lstat, readdir, readFile, realpath, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -298,13 +299,8 @@ export async function remote(git: Git, config: Config, key: string, name: string
 
 export const commands: Command<Git, Config, Document>[] = [
   {
-    name: 'env',
-    synopsis: 'up key | down key [--rm [--force]]',
-    purpose: 'Ports, .adlc.env and hooks; down stops, --rm removes a clean worktree',
-    positionals: 1,
-    key: 'required',
-    keyPosition: 1,
-    args: { rm: { type: 'boolean' }, force: { type: 'boolean' } },
+    ...commandInfo('env.env'),
+
     async run({ git, config, arg, key, values: v }) {
       const valid = arg === 'up' || arg === 'down';
       refuse(valid, 'env.command', `adlc env up ${key}`);
