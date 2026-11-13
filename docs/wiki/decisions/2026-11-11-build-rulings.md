@@ -271,6 +271,22 @@ loudly if not; `land` and base CI reject base changes not made through a signed 
 protected-path changes are re-verified at `land`/CI (protected paths need a signed merge tag); DESIGN §15
 states this boundary plainly.
 
+## R70: the benchmark verdict is overturned; fair re-run (2026-11-13)
+
+Opus's honesty audit of RESULTS-3 ([AUDIT.md](../../benchmark/AUDIT.md), at `adlc@5113ce0`) found the
+"objectively better" verdict overstated: C2 self-approval succeeded in unsigned mode (fake TTY plus piped
+`yes`); `cmd /c` / `bash -c` wrappers passed the hook and unreviewed code reached main while `doctor --ci` said
+ready; reference command counts included test runs and greps that ADLC's did not. Corrected: usability vs
+symphony-forge LOSS, vs super-board TIE; safety vs symphony-forge TIE.
+
+Ruling:
+1. Signed approvals are the default configuration; unsigned mode is an explicit, warned opt-in; the
+   benchmark measures the default.
+2. PROTOCOL.md gains a counting checklist applied identically to all four tools (what counts as a command,
+   what does not), written before the next run.
+3. Run 4 on the tree after R69, counted independently by Spark and Sol; disagreements resolved from
+   transcripts; Opus's AUDIT findings are re-tested explicitly. Any LOSS gets a targeted pass and a re-run.
+
 ## Environment facts learned
 
 - On 2026-11-11 the owner's global git config had `core.fsmonitor=true`; each temporary test repo left a
