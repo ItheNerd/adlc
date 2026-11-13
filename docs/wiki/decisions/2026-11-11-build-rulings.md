@@ -327,6 +327,24 @@ the comparative report because a part built on an unmerged base must be re-revie
 and ADLC's overlap check plus `blocked_by` ordering already sequence dependent work; revisit on owner demand.
 Both (1) and (2) go to Sol after the R72 pass (same modules); then run 5.
 
+## R74: command folds adopted; quickstart findings; doctor on a non-hosted origin (2026-11-13)
+
+Spark's fold proposal ([usability-folds-spark](../../council/usability-folds-spark.md), `d1e0e65`) shows six
+folds bring ADLC to at or below symphony-forge on every scenario with every gate, human stop and signature
+kept (usability LOSS to TIE; a WIN would need dropping Brief approval, declined). Spark's fresh-repo
+check ([quickstart-spark](../../reviews/quickstart-spark.md), `f40e6da`, at `bc3df8c`) found 0 blocker, 3
+major (Q1 keyless writes contradict README; Q5 = F-J; Q6 a base move makes Brief approve fail with a
+self-looping NEXT, and `update` refuses at the human stop), 7 minor (Q2–Q4, Q7–Q10), and `doctor` exit 7 on
+a non-hosted origin.
+
+Ruling, one Sol pass after R72 lands: (1) adopt the six folds as proposed, paying lines from the
+simplifications the proposal names; (2) Q1: `start` refuses with the setup NEXT when signed mode has no
+usable key, and README states exactly which commands check; (3) Q6: a stale base is reported as stale with
+NEXT `adlc update`, and `update` works at a human stop; (4) Q2–Q4, Q7–Q10 fixed, each with a test;
+(5) `doctor` on a non-hosted origin: exit 0 with a named warning row that enforcement is local only
+(DESIGN §15), `doctor --ci` stays strict; on a hosted origin R69 stands (missing protection fails). This
+makes "init then doctor green" true on a fresh local repo without hiding the limit.
+
 ## Environment facts learned
 
 - On 2026-11-11 the owner's global git config had `core.fsmonitor=true`; each temporary test repo left a
