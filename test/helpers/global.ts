@@ -36,8 +36,7 @@ export default async function setup({ config }: { config: { hookTimeout: number 
   // tests assert a path or listing does not name the ticket (1 run in 62 failed that way).
   const run = await mkdtemp(join(parent, 'adlc-run-'));
   process.env.ADLC_TEST_TMPDIR = run;
-  const home = join(process.env.ADLC_TEST_HOME ?? run, 'home');
-  await mkdir(home);
+  const home = await mkdtemp(join(process.env.ADLC_TEST_HOME ?? run, 'home-'));
   process.env.HOME = process.env.USERPROFILE = home;
   process.env.GIT_CONFIG_GLOBAL = join(home, '.gitconfig');
   await writeFile(process.env.GIT_CONFIG_GLOBAL, '[core]\n\tautocrlf = false\n');

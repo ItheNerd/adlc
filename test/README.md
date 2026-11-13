@@ -71,6 +71,39 @@ npm run test:times -- --trace trace.jsonl      # CLI steps and git processes per
 `src/` change it selects the unit files that import the module; run the milestone's e2e file by
 name as well. CI runs everything.
 
+## R68 experimental runner
+
+The default remains the packed executable. `ADLC_TEST_IN_PROCESS=1` selects an integration
+pilot in `m1`, `m1-review`, `m2-fixes`, `m2-admission` and `m3-review` only. `helpers/cli-run.ts`
+chooses the runner; `helpers/in-process.ts` loads the installed package into a fresh VM module
+graph for every call, with private argv, environment, streams and exit code. Only immutable
+bundle text is shared. The worker enables Node's experimental VM modules; no dependency or
+runtime CLI API is added. See [ADR 0036](../docs/adr/0036-test-speed-spike.md) for measurements
+and the adoption decision.
+
+Set `ADLC_TEST_CONCURRENCY=1` for a loaded machine or serial measurements. The default is
+three cases per worker. In this Vitest version `--maxConcurrency` does not override inherited
+project settings; the environment setting reaches both projects without changing deadlines.
+
+Hooks, interactive approval, init, `--spawn`, explicit Node preloads and every `runUntil`
+remain real processes. Signing (`signed-approvals`, `r62-hardening`), hooks (`m3-hooks`,
+`m3-performance`), Windows command shims (`proc`, `infra.stubs`) and `smoke:packed-bin` retain
+their process checks. Other e2e files also remain on the binary during this pilot.
+
+`ADLC_SPIKE_DETAILS=1` adds raw Git trace2 events to `ADLC_TEST_TRACE`. The optional Node
+preload `test/stubs/spike-trace.mjs` writes process accounting only when
+`ADLC_SPIKE_SPAWNS=<file>` is set. Keep these files outside `dist/`, which builds clean.
+`node scripts/test-speed-report.mjs <prefix>` reads `<prefix>.json`, `<prefix>-trace.jsonl`
+and `<prefix>-spawns.jsonl`. Its startup fraction describes the packed calls only.
+
+`scripts/test-speed-mutations.mjs` runs the `final-sol` catalogue serially, retaining reports
+and restoration hashes under `.spike/mutations-<phase>`. Set `ADLC_SPIKE_HOME` to an isolated
+scratch parent: every tool invocation receives a fresh HOME, USERPROFILE and global Git
+config path there. `before` limits selections to the five pilot files; `after` uses the
+recorded covering selections. Original edits and eight mechanically updated anchors are
+retained in `docs/reviews/r68-mutants.json`. Each invocation builds its own fixture snapshots;
+snapshots from a different fingerprint implementation must never be reused for a mutant.
+
 ## A world
 
 ```ts

@@ -1,0 +1,3883 @@
+{
+  "baseCommit": "8b369722e24db4cd0b0642f895a6823ca177e09e",
+  "machine": {
+    "platform": "win32",
+    "release": "10.0.26100",
+    "node": "v26.13.1",
+    "cpu": "13th Gen Intel(R) Core(TM) i9-13900H",
+    "logicalCpus": 20
+  },
+  "artifacts": [
+    {
+      "file": "claim-Dd4TjDAR.js",
+      "candidateSha256": "f658f6973b737da2173e9f665d1aae40079902f9805579d9060eb053875a0007",
+      "finalSha256": "f658f6973b737da2173e9f665d1aae40079902f9805579d9060eb053875a0007"
+    },
+    {
+      "file": "cli.js",
+      "candidateSha256": "47368f5cbe9d5689f7ffc3ce3beb372ef03f1d69401b4dc5a9ca868522a4f58e",
+      "finalSha256": "47368f5cbe9d5689f7ffc3ce3beb372ef03f1d69401b4dc5a9ca868522a4f58e"
+    },
+    {
+      "file": "config-GvuKlJIY.js",
+      "candidateSha256": "e5383fdb9cb9cb3e8761557a40041b37874378e9d4ca6e7218c73b4fb9fe8766",
+      "finalSha256": "e5383fdb9cb9cb3e8761557a40041b37874378e9d4ca6e7218c73b4fb9fe8766"
+    },
+    {
+      "file": "dist-CrPCmOjl.js",
+      "candidateSha256": "3a7f7730977b751e39a27f01b54ad2dd0ca6abcf9b99b50c7f3824c9be5cfb14",
+      "finalSha256": "3a7f7730977b751e39a27f01b54ad2dd0ca6abcf9b99b50c7f3824c9be5cfb14"
+    },
+    {
+      "file": "env--l3aenTE.js",
+      "candidateSha256": "8336b148078a4af13e557832b34b3935b4ff73a664fa92282d86fedde54f9edf",
+      "finalSha256": "8336b148078a4af13e557832b34b3935b4ff73a664fa92282d86fedde54f9edf"
+    },
+    {
+      "file": "env-CBoilk8W.js",
+      "candidateSha256": "b89ee27092b9750f078cec235917d63e5044fec86ff6c43108b990d5583d6cbb",
+      "finalSha256": "b89ee27092b9750f078cec235917d63e5044fec86ff6c43108b990d5583d6cbb"
+    },
+    {
+      "file": "host-x7dG1itU.js",
+      "candidateSha256": "41fb2fde6c7f2b95b4ae0c1a21299650d3f015b8b0e6f421910648dc44d26843",
+      "finalSha256": "41fb2fde6c7f2b95b4ae0c1a21299650d3f015b8b0e6f421910648dc44d26843"
+    },
+    {
+      "file": "land-CNAW1GEG.js",
+      "candidateSha256": "05d67ad404a5b604b38b928352e182f2b95cdd8cfd82b4165587ddb63d5b3e81",
+      "finalSha256": "05d67ad404a5b604b38b928352e182f2b95cdd8cfd82b4165587ddb63d5b3e81"
+    },
+    {
+      "file": "proof-CTG_jTJb.js",
+      "candidateSha256": "0bf6e0606f8b06635e789b0662097dd7e55d51ada5dda5f55b35558830325b61",
+      "finalSha256": "0bf6e0606f8b06635e789b0662097dd7e55d51ada5dda5f55b35558830325b61"
+    },
+    {
+      "file": "proof-D3Jtq1Qg.js",
+      "candidateSha256": "04c1a2faf89d2007160e34ab3678e17d4e5ad5d48b017d14dd5406b3d7edc8a9",
+      "finalSha256": "04c1a2faf89d2007160e34ab3678e17d4e5ad5d48b017d14dd5406b3d7edc8a9"
+    },
+    {
+      "file": "review-CQCwCNhm.js",
+      "candidateSha256": "3cf4f8d1e6ab1e28df2431dfbb85c4fc1b5e612d1d87fc5b36d8cf29e4ca504f",
+      "finalSha256": "3cf4f8d1e6ab1e28df2431dfbb85c4fc1b5e612d1d87fc5b36d8cf29e4ca504f"
+    },
+    {
+      "file": "review-DmqTB2sv.js",
+      "candidateSha256": "ded0e7a1ce745fc7b55db0b814130808311eaabbf04bf2936423a9beb859baa1",
+      "finalSha256": "ded0e7a1ce745fc7b55db0b814130808311eaabbf04bf2936423a9beb859baa1"
+    },
+    {
+      "file": "session-Do6IWdBj.js",
+      "candidateSha256": "645c5f681d87a7a799626d530caf25ca05c5df73746ede34d820afc3afa817de",
+      "finalSha256": "645c5f681d87a7a799626d530caf25ca05c5df73746ede34d820afc3afa817de"
+    },
+    {
+      "file": "session-DyPnYyYB.js",
+      "candidateSha256": "86174dc9fe199f39352b450397db734be566574d08b8a8a354e9b599e5694ea5",
+      "finalSha256": "86174dc9fe199f39352b450397db734be566574d08b8a8a354e9b599e5694ea5"
+    },
+    {
+      "file": "setup-BPsFZf2f.js",
+      "candidateSha256": "795a8fdbeeb7741bf870118798f2cad901a431ac2dd7dad9d7897e18d7db0577",
+      "finalSha256": "795a8fdbeeb7741bf870118798f2cad901a431ac2dd7dad9d7897e18d7db0577"
+    },
+    {
+      "file": "stages-sJs-98s6.js",
+      "candidateSha256": "c9c419bdc277ca3531b347224ab3bb9113d96bcf1a64ec9dd9610e4aa6e21578",
+      "finalSha256": "c9c419bdc277ca3531b347224ab3bb9113d96bcf1a64ec9dd9610e4aa6e21578"
+    },
+    {
+      "file": "stages-Wgvbj534.js",
+      "candidateSha256": "9dd4c5495f532d0a749c7a68cc889de0a90b3e72bb83a93e62365094d2aa4a39",
+      "finalSha256": "9dd4c5495f532d0a749c7a68cc889de0a90b3e72bb83a93e62365094d2aa4a39"
+    },
+    {
+      "file": "status-kR_h3-k8.js",
+      "candidateSha256": "a0e24ff8d61dc0be47c5df1b734d4d2d7e3a3f4607aef6e8969c215365d43df4",
+      "finalSha256": "a0e24ff8d61dc0be47c5df1b734d4d2d7e3a3f4607aef6e8969c215365d43df4"
+    },
+    {
+      "file": "tracker-6PedtFd8.js",
+      "candidateSha256": "41bb4b4d014a5b24bda249d2b8ef143a3d910747d2da3aba5901b280d66f0d65",
+      "finalSha256": "41bb4b4d014a5b24bda249d2b8ef143a3d910747d2da3aba5901b280d66f0d65"
+    },
+    {
+      "file": "tracker-g4XHv_1E.js",
+      "candidateSha256": "aef7d0a23f89ea7dbf8e83554a9b3262b86e8a28325ffce7c4824e63493e68c8",
+      "finalSha256": "aef7d0a23f89ea7dbf8e83554a9b3262b86e8a28325ffce7c4824e63493e68c8"
+    }
+  ],
+  "driverChecks": [
+    {
+      "mode": "survived",
+      "expected": "survived",
+      "actual": "survived",
+      "processExit": 0,
+      "signal": null,
+      "restored": true
+    },
+    {
+      "mode": "killed",
+      "expected": "killed",
+      "actual": "killed",
+      "processExit": 1,
+      "signal": null,
+      "restored": true
+    },
+    {
+      "mode": "timeout",
+      "expected": "infrastructure",
+      "actual": "infrastructure",
+      "processExit": 1,
+      "signal": null,
+      "restored": true
+    },
+    {
+      "mode": "runner-error",
+      "expected": "infrastructure",
+      "actual": "infrastructure",
+      "processExit": 2,
+      "signal": null,
+      "restored": true
+    },
+    {
+      "mode": "stale",
+      "expected": "infrastructure",
+      "actual": "infrastructure",
+      "processExit": 1,
+      "signal": null,
+      "restored": true
+    },
+    {
+      "mode": "buffer-error",
+      "expected": "infrastructure",
+      "actual": "infrastructure",
+      "processExit": null,
+      "signal": "SIGTERM",
+      "runnerError": "Error: spawnSync C:\\Users\\Jay\\AppData\\Local\\vite-plus\\data\\js_runtime\\node\\26.13.1\\node.exe ENOBUFS",
+      "restored": true
+    }
+  ],
+  "postFullChecks": {
+    "reason": "Standalone mutation-driver report freshness and infrastructure classification were hardened after the full run; runtime and test harness were unchanged.",
+    "commands": [
+      {
+        "command": "npm run fmt",
+        "exitCode": 0
+      },
+      {
+        "command": "npm run check",
+        "exitCode": 0
+      },
+      {
+        "command": "npm run lint",
+        "exitCode": 0
+      },
+      {
+        "command": "npm run fmt -- --check",
+        "exitCode": 0
+      },
+      {
+        "command": "npm run typecheck",
+        "exitCode": 0
+      }
+    ],
+    "driverProtocolCases": 6,
+    "driverProtocolPassed": 6,
+    "disposableSubjectsRestored": true
+  },
+  "measurementSettings": {
+    "pilot": {
+      "workers": 3,
+      "maxConcurrency": 1,
+      "files": 5,
+      "cases": 109
+    },
+    "initialBaseline": {
+      "workers": 3,
+      "maxConcurrency": 3,
+      "files": 6,
+      "cases": 112
+    },
+    "productFlow": {
+      "workers": 1,
+      "maxConcurrency": 1
+    },
+    "testTimeoutMs": 240000,
+    "startupAlternatingTrialsPerMode": 20
+  },
+  "summaries": {
+    "before": {
+      "files": [
+        {
+          "file": "flow.test.ts",
+          "seconds": 231.11616430664063,
+          "tests": 3
+        },
+        {
+          "file": "m1-review.test.ts",
+          "seconds": 230.45679809570314,
+          "tests": 21
+        },
+        {
+          "file": "m1.test.ts",
+          "seconds": 248.18678002929687,
+          "tests": 37
+        },
+        {
+          "file": "m2-admission.test.ts",
+          "seconds": 341.6540207519531,
+          "tests": 17
+        },
+        {
+          "file": "m2-fixes.test.ts",
+          "seconds": 403.22234912109377,
+          "tests": 23
+        },
+        {
+          "file": "m3-review.test.ts",
+          "seconds": 331.3002661132812,
+          "tests": 11
+        }
+      ],
+      "passed": 112,
+      "failed": 0,
+      "startupFraction": 0.05932854742097263,
+      "gitFraction": 0.8145823287903745,
+      "startupMedianMs": 336,
+      "nativePrimaryCalls": 493,
+      "commands": {
+        "ticket": {
+          "calls": 76,
+          "gitMedian": 12,
+          "ghMedian": 0,
+          "msMedian": 7854.90360000002
+        },
+        "start": {
+          "calls": 79,
+          "gitMedian": 16,
+          "ghMedian": 0,
+          "msMedian": 8516.182100000005
+        },
+        "advance": {
+          "calls": 94,
+          "gitMedian": 17,
+          "ghMedian": 0,
+          "msMedian": 9395.326299999986
+        },
+        "approve": {
+          "calls": 20,
+          "gitMedian": 19,
+          "ghMedian": 0,
+          "msMedian": 9230.837300000014
+        },
+        "proof": {
+          "calls": 22,
+          "gitMedian": 21,
+          "ghMedian": 0,
+          "msMedian": 9311.492800000007
+        },
+        "review": {
+          "calls": 34,
+          "gitMedian": 19,
+          "ghMedian": 0,
+          "msMedian": 9796.9657
+        },
+        "next": {
+          "calls": 47,
+          "gitMedian": 5,
+          "ghMedian": 0,
+          "msMedian": 1840.1944999999832
+        },
+        "handoff": {
+          "calls": 17,
+          "gitMedian": 19,
+          "ghMedian": 0,
+          "msMedian": 11193.026699999988
+        },
+        "status": {
+          "calls": 42,
+          "gitMedian": 5,
+          "ghMedian": 0,
+          "msMedian": 2346.38499999998
+        },
+        "take": {
+          "calls": 14,
+          "gitMedian": 12,
+          "ghMedian": 0,
+          "msMedian": 6469.935400000017
+        },
+        "drop": {
+          "calls": 6,
+          "gitMedian": 19,
+          "ghMedian": 0,
+          "msMedian": 15123.840100000001
+        },
+        "wait": {
+          "calls": 14,
+          "gitMedian": 16,
+          "ghMedian": 0,
+          "msMedian": 10459.042800000003
+        },
+        "regress": {
+          "calls": 14,
+          "gitMedian": 16,
+          "ghMedian": 0,
+          "msMedian": 7990.9372999999905
+        },
+        "split": {
+          "calls": 2,
+          "gitMedian": 16,
+          "ghMedian": 0,
+          "msMedian": 11230.427599999995
+        },
+        "env": {
+          "calls": 9,
+          "gitMedian": 11,
+          "ghMedian": 0,
+          "msMedian": 3554.2227999999886
+        },
+        "land": {
+          "calls": 3,
+          "gitMedian": 65,
+          "ghMedian": 9,
+          "msMedian": 19591.667799999996
+        }
+      },
+      "cliCalls": 518,
+      "cliMs": 4051988,
+      "flows": [
+        {
+          "name": "flow.ticket-to-landed",
+          "ms": 201372.0084
+        },
+        {
+          "name": "flow.evidence-ticket-done",
+          "ms": 176037.46800000002
+        },
+        {
+          "name": "flow.two-machines-handoff-then-land",
+          "ms": 231115.1642
+        }
+      ]
+    },
+    "product-c1": {
+      "files": [
+        {
+          "file": "m1-review.test.ts",
+          "seconds": 285.9977392578125,
+          "tests": 21
+        },
+        {
+          "file": "m1.test.ts",
+          "seconds": 489.37247729492185,
+          "tests": 37
+        },
+        {
+          "file": "m2-admission.test.ts",
+          "seconds": 541.933533203125,
+          "tests": 17
+        },
+        {
+          "file": "m2-fixes.test.ts",
+          "seconds": 576.0683605957031,
+          "tests": 23
+        },
+        {
+          "file": "m3-review.test.ts",
+          "seconds": 521.3386628417969,
+          "tests": 11
+        }
+      ],
+      "passed": 109,
+      "failed": 0,
+      "startupFraction": 0.059089912093264786,
+      "gitFraction": 0.8275069028270554,
+      "startupMedianMs": 227,
+      "nativePrimaryCalls": 422,
+      "commands": {
+        "ticket": {
+          "calls": 72,
+          "gitMedian": 12,
+          "ghMedian": 0,
+          "msMedian": 4363.449500000017
+        },
+        "start": {
+          "calls": 76,
+          "gitMedian": 16,
+          "ghMedian": 0,
+          "msMedian": 5117.198399999994
+        },
+        "advance": {
+          "calls": 74,
+          "gitMedian": 16,
+          "ghMedian": 0,
+          "msMedian": 5677.2650999999605
+        },
+        "approve": {
+          "calls": 22,
+          "gitMedian": 19,
+          "ghMedian": 0,
+          "msMedian": 5473.3164
+        },
+        "proof": {
+          "calls": 18,
+          "gitMedian": 21,
+          "ghMedian": 0,
+          "msMedian": 7285.678100000019
+        },
+        "review": {
+          "calls": 31,
+          "gitMedian": 19,
+          "ghMedian": 0,
+          "msMedian": 5891.027200000011
+        },
+        "next": {
+          "calls": 26,
+          "gitMedian": 4,
+          "ghMedian": 0,
+          "msMedian": 1284.0210000000661
+        },
+        "status": {
+          "calls": 35,
+          "gitMedian": 5,
+          "ghMedian": 0,
+          "msMedian": 1263.955399999977
+        },
+        "handoff": {
+          "calls": 16,
+          "gitMedian": 19,
+          "ghMedian": 0,
+          "msMedian": 6583.409199999995
+        },
+        "nonsense": {
+          "calls": 1,
+          "gitMedian": 0,
+          "ghMedian": 0,
+          "msMedian": 394.1135999999824
+        },
+        "drop": {
+          "calls": 6,
+          "gitMedian": 19,
+          "ghMedian": 0,
+          "msMedian": 9354.649900000004
+        },
+        "take": {
+          "calls": 14,
+          "gitMedian": 12,
+          "ghMedian": 0,
+          "msMedian": 3400.3053999999975
+        },
+        "wait": {
+          "calls": 14,
+          "gitMedian": 16,
+          "ghMedian": 0,
+          "msMedian": 6017.213100000052
+        },
+        "regress": {
+          "calls": 14,
+          "gitMedian": 16,
+          "ghMedian": 0,
+          "msMedian": 4972.719799999963
+        },
+        "split": {
+          "calls": 2,
+          "gitMedian": 16,
+          "ghMedian": 0,
+          "msMedian": 6149.320399999968
+        },
+        "--help": {
+          "calls": 1,
+          "gitMedian": 0,
+          "ghMedian": 0,
+          "msMedian": 218.70709999999963
+        }
+      },
+      "cliCalls": 447,
+      "cliMs": 2322918,
+      "flows": [],
+      "flowSteps": []
+    },
+    "vm-c1": {
+      "files": [
+        {
+          "file": "m1-review.test.ts",
+          "seconds": 417.44649926757813,
+          "tests": 21
+        },
+        {
+          "file": "m1.test.ts",
+          "seconds": 888.3739655761718,
+          "tests": 37
+        },
+        {
+          "file": "m2-admission.test.ts",
+          "seconds": 947.5542573242187,
+          "tests": 17
+        },
+        {
+          "file": "m2-fixes.test.ts",
+          "seconds": 685.2935427246093,
+          "tests": 23
+        },
+        {
+          "file": "m3-review.test.ts",
+          "seconds": 934.0815812988282,
+          "tests": 11
+        }
+      ],
+      "passed": 109,
+      "failed": 0,
+      "startupFraction": 0.05345756832775946,
+      "gitFraction": 0.8187104324015078,
+      "startupMedianMs": 375,
+      "nativePrimaryCalls": 26,
+      "commands": {
+        "approve": {
+          "calls": 22,
+          "gitMedian": 19,
+          "ghMedian": 0,
+          "msMedian": 10262.705699999817
+        },
+        "start": {
+          "calls": 4,
+          "gitMedian": 17,
+          "ghMedian": 0,
+          "msMedian": 7095.307499999995
+        }
+      },
+      "cliCalls": 447,
+      "cliMs": 3734020,
+      "flows": [],
+      "flowSteps": []
+    },
+    "pair-before": {
+      "files": [
+        {
+          "file": "flow.test.ts",
+          "seconds": 232.65039794921876,
+          "tests": 1
+        }
+      ],
+      "passed": 1,
+      "failed": 0,
+      "startupFraction": 0.052796507719268554,
+      "gitFraction": 0.7959914644615278,
+      "startupMedianMs": 409,
+      "nativePrimaryCalls": 38,
+      "commands": {
+        "ticket": {
+          "calls": 2,
+          "gitMedian": 11,
+          "ghMedian": 0,
+          "msMedian": 8649.324300000007
+        },
+        "start": {
+          "calls": 2,
+          "gitMedian": 18,
+          "ghMedian": 0,
+          "msMedian": 14430.606899999984
+        },
+        "advance": {
+          "calls": 12,
+          "gitMedian": 18,
+          "ghMedian": 0,
+          "msMedian": 11745.408399999986
+        },
+        "approve": {
+          "calls": 4,
+          "gitMedian": 19,
+          "ghMedian": 0,
+          "msMedian": 9764.175400000007
+        },
+        "proof": {
+          "calls": 2,
+          "gitMedian": 23,
+          "ghMedian": 0,
+          "msMedian": 11805.988899999997
+        },
+        "review": {
+          "calls": 2,
+          "gitMedian": 19,
+          "ghMedian": 0,
+          "msMedian": 10879.85620000001
+        },
+        "next": {
+          "calls": 7,
+          "gitMedian": 5,
+          "ghMedian": 0,
+          "msMedian": 2524.3591000000015
+        },
+        "env": {
+          "calls": 3,
+          "gitMedian": 11,
+          "ghMedian": 0,
+          "msMedian": 5889.935400000017
+        },
+        "land": {
+          "calls": 1,
+          "gitMedian": 65,
+          "ghMedian": 9,
+          "msMedian": 28640.78940000001
+        },
+        "status": {
+          "calls": 3,
+          "gitMedian": 5,
+          "ghMedian": 1,
+          "msMedian": 3842.5705999999773
+        }
+      },
+      "cliCalls": 38,
+      "cliMs": 344736,
+      "flows": [
+        {
+          "name": "flow.ticket-to-landed",
+          "ms": 232650.3979
+        },
+        {
+          "name": "flow.evidence-ticket-done"
+        },
+        {
+          "name": "flow.two-machines-handoff-then-land"
+        }
+      ],
+      "flowSteps": [
+        {
+          "test": "flow.ticket-to-landed",
+          "argv": [
+            "ticket",
+            "new",
+            "Greeting",
+            "--kind",
+            "change",
+            "--size",
+            "xs",
+            "--body",
+            "## Problem\nP\n## Outcome\nO\n## Out of scope\nN\n## Verification\n- `src/app.ts` is checked",
+            "--json"
+          ],
+          "ms": 8685,
+          "git": 11,
+          "gh": 0,
+          "gitAll": 19,
+          "gitIncludingStubs": 11,
+          "cwd": "C:/Users/Jay/AppData/Local/Temp/r68/adlc-run-xLdfRL/world-qSbvCn/a"
+        },
+        {
+          "test": "flow.ticket-to-landed",
+          "argv": [
+            "start",
+            "t-1",
+            "--human",
+            "verify",
+            "--json"
+          ],
+          "ms": 14463,
+          "git": 16,
+          "gh": 0,
+          "gitAll": 25,
+          "gitIncludingStubs": 16,
+          "cwd": "C:/Users/Jay/AppData/Local/Temp/r68/adlc-run-xLdfRL/world-qSbvCn/a"
+        },
+        {
+          "test": "flow.ticket-to-landed",
+          "argv": [
+            "next",
+            "t-1",
+            "--json"
+          ],
+          "ms": 2769,
+          "git": 5,
+          "gh": 0,
+          "gitAll": 5,
+          "gitIncludingStubs": 5,
+          "cwd": "C:/Users/Jay/AppData/Local/Temp/r68/adlc-run-xLdfRL/world-qSbvCn/a.wt/t-1"
+        },
+        {
+          "test": "flow.ticket-to-landed",
+          "argv": [
+            "advance",
+            "t-1",
+            "--input",
+            "-",
+            "--json"
+          ],
+          "ms": 9008,
+          "git": 16,
+          "gh": 0,
+          "gitAll": 24,
+          "gitIncludingStubs": 16,
+          "cwd": "C:/Users/Jay/AppData/Local/Temp/r68/adlc-run-xLdfRL/world-qSbvCn/a.wt/t-1"
+        },
+        {
+          "test": "flow.ticket-to-landed",
+          "argv": [
+            "approve",
+            "t-1",
+            "--json"
+          ],
+          "ms": 9785,
+          "git": 19,
+          "gh": 0,
+          "gitAll": 27,
+          "gitIncludingStubs": 19,
+          "cwd": "C:/Users/Jay/AppData/Local/Temp/r68/adlc-run-xLdfRL/world-qSbvCn/a"
+        },
+        {
+          "test": "flow.ticket-to-landed",
+          "argv": [
+            "next",
+            "t-1",
+            "--json"
+          ],
+          "ms": 2554,
+          "git": 5,
+          "gh": 0,
+          "gitAll": 5,
+          "gitIncludingStubs": 5,
+          "cwd": "C:/Users/Jay/AppData/Local/Temp/r68/adlc-run-xLdfRL/world-qSbvCn/a.wt/t-1"
+        },
+        {
+          "test": "flow.ticket-to-landed",
+          "argv": [
+            "advance",
+            "t-1",
+            "--input",
+            "-",
+            "--json"
+          ],
+          "ms": 11128,
+          "git": 18,
+          "gh": 0,
+          "gitAll": 26,
+          "gitIncludingStubs": 18,
+          "cwd": "C:/Users/Jay/AppData/Local/Temp/r68/adlc-run-xLdfRL/world-qSbvCn/a.wt/t-1"
+        },
+        {
+          "test": "flow.ticket-to-landed",
+          "argv": [
+            "next",
+            "t-1",
+            "--json"
+          ],
+          "ms": 2080,
+          "git": 5,
+          "gh": 0,
+          "gitAll": 5,
+          "gitIncludingStubs": 5,
+          "cwd": "C:/Users/Jay/AppData/Local/Temp/r68/adlc-run-xLdfRL/world-qSbvCn/a.wt/t-1"
+        },
+        {
+          "test": "flow.ticket-to-landed",
+          "argv": [
+            "advance",
+            "t-1",
+            "--input",
+            "-",
+            "--json"
+          ],
+          "ms": 11968,
+          "git": 17,
+          "gh": 0,
+          "gitAll": 25,
+          "gitIncludingStubs": 17,
+          "cwd": "C:/Users/Jay/AppData/Local/Temp/r68/adlc-run-xLdfRL/world-qSbvCn/a.wt/t-1"
+        },
+        {
+          "test": "flow.ticket-to-landed",
+          "argv": [
+            "next",
+            "t-1",
+            "--json"
+          ],
+          "ms": 1489,
+          "git": 5,
+          "gh": 0,
+          "gitAll": 5,
+          "gitIncludingStubs": 5,
+          "cwd": "C:/Users/Jay/AppData/Local/Temp/r68/adlc-run-xLdfRL/world-qSbvCn/a.wt/t-1"
+        },
+        {
+          "test": "flow.ticket-to-landed",
+          "argv": [
+            "advance",
+            "t-1",
+            "--input",
+            "-",
+            "--json"
+          ],
+          "ms": 11963,
+          "git": 18,
+          "gh": 0,
+          "gitAll": 26,
+          "gitIncludingStubs": 18,
+          "cwd": "C:/Users/Jay/AppData/Local/Temp/r68/adlc-run-xLdfRL/world-qSbvCn/a.wt/t-1"
+        },
+        {
+          "test": "flow.ticket-to-landed",
+          "argv": [
+            "next",
+            "t-1",
+            "--json"
+          ],
+          "ms": 3496,
+          "git": 5,
+          "gh": 0,
+          "gitAll": 5,
+          "gitIncludingStubs": 5,
+          "cwd": "C:/Users/Jay/AppData/Local/Temp/r68/adlc-run-xLdfRL/world-qSbvCn/a.wt/t-1"
+        },
+        {
+          "test": "flow.ticket-to-landed",
+          "argv": [
+            "env",
+            "up",
+            "t-1",
+            "--json"
+          ],
+          "ms": 6631,
+          "git": 12,
+          "gh": 0,
+          "gitAll": 14,
+          "gitIncludingStubs": 12,
+          "cwd": "C:/Users/Jay/AppData/Local/Temp/r68/adlc-run-xLdfRL/world-qSbvCn/a"
+        },
+        {
+          "test": "flow.ticket-to-landed",
+          "argv": [
+            "proof",
+            "t-1",
+            "--json"
+          ],
+          "ms": 11781,
+          "git": 23,
+          "gh": 0,
+          "gitAll": 31,
+          "gitIncludingStubs": 23,
+          "cwd": "C:/Users/Jay/AppData/Local/Temp/r68/adlc-run-xLdfRL/world-qSbvCn/a.wt/t-1"
+        },
+        {
+          "test": "flow.ticket-to-landed",
+          "argv": [
+            "advance",
+            "t-1",
+            "--json"
+          ],
+          "ms": 10181,
+          "git": 26,
+          "gh": 0,
+          "gitAll": 34,
+          "gitIncludingStubs": 26,
+          "cwd": "C:/Users/Jay/AppData/Local/Temp/r68/adlc-run-xLdfRL/world-qSbvCn/a.wt/t-1"
+        },
+        {
+          "test": "flow.ticket-to-landed",
+          "argv": [
+            "next",
+            "t-1",
+            "--json"
+          ],
+          "ms": 1549,
+          "git": 5,
+          "gh": 0,
+          "gitAll": 5,
+          "gitIncludingStubs": 5,
+          "cwd": "C:/Users/Jay/AppData/Local/Temp/r68/adlc-run-xLdfRL/world-qSbvCn/a.wt/t-1"
+        },
+        {
+          "test": "flow.ticket-to-landed",
+          "argv": [
+            "review",
+            "t-1",
+            "--stage",
+            "code",
+            "--input",
+            "-",
+            "--json"
+          ],
+          "ms": 9731,
+          "git": 19,
+          "gh": 0,
+          "gitAll": 27,
+          "gitIncludingStubs": 19,
+          "cwd": "C:/Users/Jay/AppData/Local/Temp/r68/adlc-run-xLdfRL/world-qSbvCn/a.wt/t-1"
+        },
+        {
+          "test": "flow.ticket-to-landed",
+          "argv": [
+            "advance",
+            "t-1",
+            "--json"
+          ],
+          "ms": 13003,
+          "git": 31,
+          "gh": 0,
+          "gitAll": 39,
+          "gitIncludingStubs": 31,
+          "cwd": "C:/Users/Jay/AppData/Local/Temp/r68/adlc-run-xLdfRL/world-qSbvCn/a.wt/t-1"
+        },
+        {
+          "test": "flow.ticket-to-landed",
+          "argv": [
+            "approve",
+            "t-1",
+            "--json"
+          ],
+          "ms": 7936,
+          "git": 19,
+          "gh": 0,
+          "gitAll": 27,
+          "gitIncludingStubs": 19,
+          "cwd": "C:/Users/Jay/AppData/Local/Temp/r68/adlc-run-xLdfRL/world-qSbvCn/a"
+        },
+        {
+          "test": "flow.ticket-to-landed",
+          "argv": [
+            "next",
+            "t-1",
+            "--json"
+          ],
+          "ms": 3600,
+          "git": 5,
+          "gh": 0,
+          "gitAll": 5,
+          "gitIncludingStubs": 5,
+          "cwd": "C:/Users/Jay/AppData/Local/Temp/r68/adlc-run-xLdfRL/world-qSbvCn/a.wt/t-1"
+        },
+        {
+          "test": "flow.ticket-to-landed",
+          "argv": [
+            "land",
+            "t-1",
+            "--json"
+          ],
+          "ms": 28666,
+          "git": 65,
+          "gh": 9,
+          "gitAll": 82,
+          "gitIncludingStubs": 74,
+          "cwd": "C:/Users/Jay/AppData/Local/Temp/r68/adlc-run-xLdfRL/world-qSbvCn/a.wt/t-1"
+        },
+        {
+          "test": "flow.ticket-to-landed",
+          "argv": [
+            "status",
+            "--human",
+            "--json"
+          ],
+          "ms": 3858,
+          "git": 5,
+          "gh": 3,
+          "gitAll": 9,
+          "gitIncludingStubs": 9,
+          "cwd": "C:/Users/Jay/AppData/Local/Temp/r68/adlc-run-xLdfRL/world-qSbvCn/a"
+        },
+        {
+          "test": "flow.ticket-to-landed",
+          "argv": [
+            "env",
+            "down",
+            "t-1",
+            "--json"
+          ],
+          "ms": 4172,
+          "git": 6,
+          "gh": 0,
+          "gitAll": 8,
+          "gitIncludingStubs": 6,
+          "cwd": "C:/Users/Jay/AppData/Local/Temp/r68/adlc-run-xLdfRL/world-qSbvCn/a"
+        },
+        {
+          "test": "flow.ticket-to-landed",
+          "argv": [
+            "approve",
+            "t-1",
+            "--json"
+          ],
+          "ms": 17000,
+          "git": 19,
+          "gh": 5,
+          "gitAll": 30,
+          "gitIncludingStubs": 28,
+          "cwd": "C:/Users/Jay/AppData/Local/Temp/r68/adlc-run-xLdfRL/world-qSbvCn/a"
+        },
+        {
+          "test": "flow.ticket-to-landed",
+          "argv": [
+            "status",
+            "--human",
+            "--json"
+          ],
+          "ms": 4214,
+          "git": 5,
+          "gh": 1,
+          "gitAll": 5,
+          "gitIncludingStubs": 5,
+          "cwd": "C:/Users/Jay/AppData/Local/Temp/r68/adlc-run-xLdfRL/world-qSbvCn/a"
+        },
+        {
+          "test": "flow.ticket-to-landed",
+          "argv": [
+            "status",
+            "t-1",
+            "--sync",
+            "--json"
+          ],
+          "ms": 3421,
+          "git": 6,
+          "gh": 0,
+          "gitAll": 10,
+          "gitIncludingStubs": 6,
+          "cwd": "C:/Users/Jay/AppData/Local/Temp/r68/adlc-run-xLdfRL/world-qSbvCn/a"
+        },
+        {
+          "test": "flow.ticket-to-landed",
+          "argv": [
+            "env",
+            "down",
+            "t-1",
+            "--rm",
+            "--json"
+          ],
+          "ms": 5907,
+          "git": 11,
+          "gh": 0,
+          "gitAll": 14,
+          "gitIncludingStubs": 11,
+          "cwd": "C:/Users/Jay/AppData/Local/Temp/r68/adlc-run-xLdfRL/world-qSbvCn/a"
+        }
+      ]
+    },
+    "pair-after": {
+      "files": [
+        {
+          "file": "flow.test.ts",
+          "seconds": 233.1658291015625,
+          "tests": 1
+        }
+      ],
+      "passed": 1,
+      "failed": 0,
+      "startupFraction": 0.046104521238108126,
+      "gitFraction": 0.800223162097195,
+      "startupMedianMs": 392,
+      "nativePrimaryCalls": 38,
+      "commands": {
+        "ticket": {
+          "calls": 2,
+          "gitMedian": 11,
+          "ghMedian": 0,
+          "msMedian": 9444.5245
+        },
+        "start": {
+          "calls": 2,
+          "gitMedian": 18,
+          "ghMedian": 0,
+          "msMedian": 10020.580500000011
+        },
+        "advance": {
+          "calls": 12,
+          "gitMedian": 18,
+          "ghMedian": 0,
+          "msMedian": 10594.519699999997
+        },
+        "approve": {
+          "calls": 4,
+          "gitMedian": 19,
+          "ghMedian": 0,
+          "msMedian": 13031.10599999997
+        },
+        "proof": {
+          "calls": 2,
+          "gitMedian": 23,
+          "ghMedian": 0,
+          "msMedian": 12537.450799999991
+        },
+        "review": {
+          "calls": 2,
+          "gitMedian": 19,
+          "ghMedian": 0,
+          "msMedian": 10290.891199999998
+        },
+        "next": {
+          "calls": 7,
+          "gitMedian": 5,
+          "ghMedian": 0,
+          "msMedian": 1601.9357000000018
+        },
+        "env": {
+          "calls": 3,
+          "gitMedian": 11,
+          "ghMedian": 0,
+          "msMedian": 6492.161800000002
+        },
+        "land": {
+          "calls": 1,
+          "gitMedian": 57,
+          "ghMedian": 9,
+          "msMedian": 35345.65149999998
+        },
+        "status": {
+          "calls": 3,
+          "gitMedian": 5,
+          "ghMedian": 1,
+          "msMedian": 3756.2196000000113
+        }
+      },
+      "cliCalls": 38,
+      "cliMs": 331983,
+      "flows": [
+        {
+          "name": "flow.ticket-to-landed",
+          "ms": 233165.829
+        },
+        {
+          "name": "flow.evidence-ticket-done"
+        },
+        {
+          "name": "flow.two-machines-handoff-then-land"
+        }
+      ],
+      "flowSteps": [
+        {
+          "test": "flow.ticket-to-landed",
+          "argv": [
+            "ticket",
+            "new",
+            "Greeting",
+            "--kind",
+            "change",
+            "--size",
+            "xs",
+            "--body",
+            "## Problem\nP\n## Outcome\nO\n## Out of scope\nN\n## Verification\n- `src/app.ts` is checked",
+            "--json"
+          ],
+          "ms": 7090,
+          "git": 11,
+          "gh": 0,
+          "gitAll": 19,
+          "gitIncludingStubs": 11,
+          "cwd": "C:/Users/Jay/AppData/Local/Temp/r68/adlc-run-dTK5Cn/world-oFug6S/a"
+        },
+        {
+          "test": "flow.ticket-to-landed",
+          "argv": [
+            "start",
+            "t-1",
+            "--human",
+            "verify",
+            "--json"
+          ],
+          "ms": 10047,
+          "git": 16,
+          "gh": 0,
+          "gitAll": 25,
+          "gitIncludingStubs": 16,
+          "cwd": "C:/Users/Jay/AppData/Local/Temp/r68/adlc-run-dTK5Cn/world-oFug6S/a"
+        },
+        {
+          "test": "flow.ticket-to-landed",
+          "argv": [
+            "next",
+            "t-1",
+            "--json"
+          ],
+          "ms": 1626,
+          "git": 5,
+          "gh": 0,
+          "gitAll": 5,
+          "gitIncludingStubs": 5,
+          "cwd": "C:/Users/Jay/AppData/Local/Temp/r68/adlc-run-dTK5Cn/world-oFug6S/a.wt/t-1"
+        },
+        {
+          "test": "flow.ticket-to-landed",
+          "argv": [
+            "advance",
+            "t-1",
+            "--input",
+            "-",
+            "--json"
+          ],
+          "ms": 9994,
+          "git": 16,
+          "gh": 0,
+          "gitAll": 24,
+          "gitIncludingStubs": 16,
+          "cwd": "C:/Users/Jay/AppData/Local/Temp/r68/adlc-run-dTK5Cn/world-oFug6S/a.wt/t-1"
+        },
+        {
+          "test": "flow.ticket-to-landed",
+          "argv": [
+            "approve",
+            "t-1",
+            "--json"
+          ],
+          "ms": 13636,
+          "git": 19,
+          "gh": 0,
+          "gitAll": 27,
+          "gitIncludingStubs": 19,
+          "cwd": "C:/Users/Jay/AppData/Local/Temp/r68/adlc-run-dTK5Cn/world-oFug6S/a"
+        },
+        {
+          "test": "flow.ticket-to-landed",
+          "argv": [
+            "next",
+            "t-1",
+            "--json"
+          ],
+          "ms": 2904,
+          "git": 5,
+          "gh": 0,
+          "gitAll": 5,
+          "gitIncludingStubs": 5,
+          "cwd": "C:/Users/Jay/AppData/Local/Temp/r68/adlc-run-dTK5Cn/world-oFug6S/a.wt/t-1"
+        },
+        {
+          "test": "flow.ticket-to-landed",
+          "argv": [
+            "advance",
+            "t-1",
+            "--input",
+            "-",
+            "--json"
+          ],
+          "ms": 12257,
+          "git": 18,
+          "gh": 0,
+          "gitAll": 26,
+          "gitIncludingStubs": 18,
+          "cwd": "C:/Users/Jay/AppData/Local/Temp/r68/adlc-run-dTK5Cn/world-oFug6S/a.wt/t-1"
+        },
+        {
+          "test": "flow.ticket-to-landed",
+          "argv": [
+            "next",
+            "t-1",
+            "--json"
+          ],
+          "ms": 1836,
+          "git": 5,
+          "gh": 0,
+          "gitAll": 5,
+          "gitIncludingStubs": 5,
+          "cwd": "C:/Users/Jay/AppData/Local/Temp/r68/adlc-run-dTK5Cn/world-oFug6S/a.wt/t-1"
+        },
+        {
+          "test": "flow.ticket-to-landed",
+          "argv": [
+            "advance",
+            "t-1",
+            "--input",
+            "-",
+            "--json"
+          ],
+          "ms": 8515,
+          "git": 17,
+          "gh": 0,
+          "gitAll": 25,
+          "gitIncludingStubs": 17,
+          "cwd": "C:/Users/Jay/AppData/Local/Temp/r68/adlc-run-dTK5Cn/world-oFug6S/a.wt/t-1"
+        },
+        {
+          "test": "flow.ticket-to-landed",
+          "argv": [
+            "next",
+            "t-1",
+            "--json"
+          ],
+          "ms": 1581,
+          "git": 5,
+          "gh": 0,
+          "gitAll": 5,
+          "gitIncludingStubs": 5,
+          "cwd": "C:/Users/Jay/AppData/Local/Temp/r68/adlc-run-dTK5Cn/world-oFug6S/a.wt/t-1"
+        },
+        {
+          "test": "flow.ticket-to-landed",
+          "argv": [
+            "advance",
+            "t-1",
+            "--input",
+            "-",
+            "--json"
+          ],
+          "ms": 16064,
+          "git": 18,
+          "gh": 0,
+          "gitAll": 26,
+          "gitIncludingStubs": 18,
+          "cwd": "C:/Users/Jay/AppData/Local/Temp/r68/adlc-run-dTK5Cn/world-oFug6S/a.wt/t-1"
+        },
+        {
+          "test": "flow.ticket-to-landed",
+          "argv": [
+            "next",
+            "t-1",
+            "--json"
+          ],
+          "ms": 1410,
+          "git": 5,
+          "gh": 0,
+          "gitAll": 5,
+          "gitIncludingStubs": 5,
+          "cwd": "C:/Users/Jay/AppData/Local/Temp/r68/adlc-run-dTK5Cn/world-oFug6S/a.wt/t-1"
+        },
+        {
+          "test": "flow.ticket-to-landed",
+          "argv": [
+            "env",
+            "up",
+            "t-1",
+            "--json"
+          ],
+          "ms": 6815,
+          "git": 12,
+          "gh": 0,
+          "gitAll": 14,
+          "gitIncludingStubs": 12,
+          "cwd": "C:/Users/Jay/AppData/Local/Temp/r68/adlc-run-dTK5Cn/world-oFug6S/a"
+        },
+        {
+          "test": "flow.ticket-to-landed",
+          "argv": [
+            "proof",
+            "t-1",
+            "--json"
+          ],
+          "ms": 12563,
+          "git": 23,
+          "gh": 0,
+          "gitAll": 31,
+          "gitIncludingStubs": 23,
+          "cwd": "C:/Users/Jay/AppData/Local/Temp/r68/adlc-run-dTK5Cn/world-oFug6S/a.wt/t-1"
+        },
+        {
+          "test": "flow.ticket-to-landed",
+          "argv": [
+            "advance",
+            "t-1",
+            "--json"
+          ],
+          "ms": 9881,
+          "git": 26,
+          "gh": 0,
+          "gitAll": 34,
+          "gitIncludingStubs": 26,
+          "cwd": "C:/Users/Jay/AppData/Local/Temp/r68/adlc-run-dTK5Cn/world-oFug6S/a.wt/t-1"
+        },
+        {
+          "test": "flow.ticket-to-landed",
+          "argv": [
+            "next",
+            "t-1",
+            "--json"
+          ],
+          "ms": 1502,
+          "git": 5,
+          "gh": 0,
+          "gitAll": 5,
+          "gitIncludingStubs": 5,
+          "cwd": "C:/Users/Jay/AppData/Local/Temp/r68/adlc-run-dTK5Cn/world-oFug6S/a.wt/t-1"
+        },
+        {
+          "test": "flow.ticket-to-landed",
+          "argv": [
+            "review",
+            "t-1",
+            "--stage",
+            "code",
+            "--input",
+            "-",
+            "--json"
+          ],
+          "ms": 8854,
+          "git": 19,
+          "gh": 0,
+          "gitAll": 27,
+          "gitIncludingStubs": 19,
+          "cwd": "C:/Users/Jay/AppData/Local/Temp/r68/adlc-run-dTK5Cn/world-oFug6S/a.wt/t-1"
+        },
+        {
+          "test": "flow.ticket-to-landed",
+          "argv": [
+            "advance",
+            "t-1",
+            "--json"
+          ],
+          "ms": 13323,
+          "git": 30,
+          "gh": 0,
+          "gitAll": 38,
+          "gitIncludingStubs": 30,
+          "cwd": "C:/Users/Jay/AppData/Local/Temp/r68/adlc-run-dTK5Cn/world-oFug6S/a.wt/t-1"
+        },
+        {
+          "test": "flow.ticket-to-landed",
+          "argv": [
+            "approve",
+            "t-1",
+            "--json"
+          ],
+          "ms": 13005,
+          "git": 19,
+          "gh": 0,
+          "gitAll": 27,
+          "gitIncludingStubs": 19,
+          "cwd": "C:/Users/Jay/AppData/Local/Temp/r68/adlc-run-dTK5Cn/world-oFug6S/a"
+        },
+        {
+          "test": "flow.ticket-to-landed",
+          "argv": [
+            "next",
+            "t-1",
+            "--json"
+          ],
+          "ms": 2305,
+          "git": 5,
+          "gh": 0,
+          "gitAll": 5,
+          "gitIncludingStubs": 5,
+          "cwd": "C:/Users/Jay/AppData/Local/Temp/r68/adlc-run-dTK5Cn/world-oFug6S/a.wt/t-1"
+        },
+        {
+          "test": "flow.ticket-to-landed",
+          "argv": [
+            "land",
+            "t-1",
+            "--json"
+          ],
+          "ms": 35363,
+          "git": 57,
+          "gh": 9,
+          "gitAll": 74,
+          "gitIncludingStubs": 66,
+          "cwd": "C:/Users/Jay/AppData/Local/Temp/r68/adlc-run-dTK5Cn/world-oFug6S/a.wt/t-1"
+        },
+        {
+          "test": "flow.ticket-to-landed",
+          "argv": [
+            "status",
+            "--human",
+            "--json"
+          ],
+          "ms": 4600,
+          "git": 5,
+          "gh": 3,
+          "gitAll": 9,
+          "gitIncludingStubs": 9,
+          "cwd": "C:/Users/Jay/AppData/Local/Temp/r68/adlc-run-dTK5Cn/world-oFug6S/a"
+        },
+        {
+          "test": "flow.ticket-to-landed",
+          "argv": [
+            "env",
+            "down",
+            "t-1",
+            "--json"
+          ],
+          "ms": 2477,
+          "git": 6,
+          "gh": 0,
+          "gitAll": 8,
+          "gitIncludingStubs": 6,
+          "cwd": "C:/Users/Jay/AppData/Local/Temp/r68/adlc-run-dTK5Cn/world-oFug6S/a"
+        },
+        {
+          "test": "flow.ticket-to-landed",
+          "argv": [
+            "approve",
+            "t-1",
+            "--json"
+          ],
+          "ms": 13062,
+          "git": 17,
+          "gh": 5,
+          "gitAll": 28,
+          "gitIncludingStubs": 26,
+          "cwd": "C:/Users/Jay/AppData/Local/Temp/r68/adlc-run-dTK5Cn/world-oFug6S/a"
+        },
+        {
+          "test": "flow.ticket-to-landed",
+          "argv": [
+            "status",
+            "--human",
+            "--json"
+          ],
+          "ms": 1823,
+          "git": 5,
+          "gh": 1,
+          "gitAll": 5,
+          "gitIncludingStubs": 5,
+          "cwd": "C:/Users/Jay/AppData/Local/Temp/r68/adlc-run-dTK5Cn/world-oFug6S/a"
+        },
+        {
+          "test": "flow.ticket-to-landed",
+          "argv": [
+            "status",
+            "t-1",
+            "--sync",
+            "--json"
+          ],
+          "ms": 3795,
+          "git": 6,
+          "gh": 0,
+          "gitAll": 10,
+          "gitIncludingStubs": 6,
+          "cwd": "C:/Users/Jay/AppData/Local/Temp/r68/adlc-run-dTK5Cn/world-oFug6S/a"
+        },
+        {
+          "test": "flow.ticket-to-landed",
+          "argv": [
+            "env",
+            "down",
+            "t-1",
+            "--rm",
+            "--json"
+          ],
+          "ms": 6506,
+          "git": 11,
+          "gh": 0,
+          "gitAll": 14,
+          "gitIncludingStubs": 11,
+          "cwd": "C:/Users/Jay/AppData/Local/Temp/r68/adlc-run-dTK5Cn/world-oFug6S/a"
+        }
+      ]
+    }
+  },
+  "startup": {
+    "samples": [
+      {
+        "mode": "packed",
+        "ms": 317.5852
+      },
+      {
+        "mode": "vm",
+        "ms": 52.96309999999994
+      },
+      {
+        "mode": "vm",
+        "ms": 52.86130000000003
+      },
+      {
+        "mode": "packed",
+        "ms": 279.37480000000005
+      },
+      {
+        "mode": "packed",
+        "ms": 427.1012999999998
+      },
+      {
+        "mode": "vm",
+        "ms": 50.830499999999574
+      },
+      {
+        "mode": "vm",
+        "ms": 53.11000000000013
+      },
+      {
+        "mode": "packed",
+        "ms": 238.07209999999986
+      },
+      {
+        "mode": "packed",
+        "ms": 660.8232000000003
+      },
+      {
+        "mode": "vm",
+        "ms": 71.23649999999998
+      },
+      {
+        "mode": "vm",
+        "ms": 82.56449999999995
+      },
+      {
+        "mode": "packed",
+        "ms": 292.41989999999987
+      },
+      {
+        "mode": "packed",
+        "ms": 750.8150999999998
+      },
+      {
+        "mode": "vm",
+        "ms": 57.30569999999989
+      },
+      {
+        "mode": "vm",
+        "ms": 58.626499999999396
+      },
+      {
+        "mode": "packed",
+        "ms": 227.2520000000004
+      },
+      {
+        "mode": "packed",
+        "ms": 1028.0358999999999
+      },
+      {
+        "mode": "vm",
+        "ms": 70.88559999999961
+      },
+      {
+        "mode": "vm",
+        "ms": 69.89510000000064
+      },
+      {
+        "mode": "packed",
+        "ms": 251.64260000000013
+      },
+      {
+        "mode": "packed",
+        "ms": 222.32110000000011
+      },
+      {
+        "mode": "vm",
+        "ms": 66.61059999999998
+      },
+      {
+        "mode": "vm",
+        "ms": 66.27999999999975
+      },
+      {
+        "mode": "packed",
+        "ms": 215.47839999999997
+      },
+      {
+        "mode": "packed",
+        "ms": 361.4297999999999
+      },
+      {
+        "mode": "vm",
+        "ms": 91.86689999999999
+      },
+      {
+        "mode": "vm",
+        "ms": 61.649899999999434
+      },
+      {
+        "mode": "packed",
+        "ms": 212.30079999999998
+      },
+      {
+        "mode": "packed",
+        "ms": 238.02489999999943
+      },
+      {
+        "mode": "vm",
+        "ms": 67.08299999999872
+      },
+      {
+        "mode": "vm",
+        "ms": 65.27810000000136
+      },
+      {
+        "mode": "packed",
+        "ms": 326.5970000000016
+      },
+      {
+        "mode": "packed",
+        "ms": 223.28620000000046
+      },
+      {
+        "mode": "vm",
+        "ms": 76.57860000000073
+      },
+      {
+        "mode": "vm",
+        "ms": 65.76900000000023
+      },
+      {
+        "mode": "packed",
+        "ms": 422.4222000000009
+      },
+      {
+        "mode": "packed",
+        "ms": 251.33810000000085
+      },
+      {
+        "mode": "vm",
+        "ms": 65.43629999999939
+      },
+      {
+        "mode": "vm",
+        "ms": 67.65279999999984
+      },
+      {
+        "mode": "packed",
+        "ms": 461.1129000000001
+      }
+    ],
+    "medians": {
+      "packed": 292.41989999999987,
+      "vm": 66.27999999999975
+    },
+    "memory": {
+      "before": {
+        "rss": 98639872,
+        "heapTotal": 36315136,
+        "heapUsed": 21861904,
+        "external": 6997483,
+        "arrayBuffers": 147095
+      },
+      "peak": {
+        "rss": 177995776,
+        "heapTotal": 112861184,
+        "heapUsed": 77756072,
+        "external": 7005689,
+        "arrayBuffers": 152233
+      },
+      "after": {
+        "rss": 180518912,
+        "heapTotal": 115482624,
+        "heapUsed": 71719624,
+        "external": 7002643,
+        "arrayBuffers": 152215
+      }
+    }
+  },
+  "pilot": {
+    "files": [
+      {
+        "file": "m1-review.test.ts",
+        "packedSeconds": 285.9977392578125,
+        "vmSeconds": 417.44649926757813,
+        "packedFileSeconds": 286.005,
+        "vmFileSeconds": 417.463
+      },
+      {
+        "file": "m1.test.ts",
+        "packedSeconds": 489.37247729492185,
+        "vmSeconds": 888.3739655761718,
+        "packedFileSeconds": 587.256,
+        "vmFileSeconds": 1017.853
+      },
+      {
+        "file": "m2-admission.test.ts",
+        "packedSeconds": 541.933533203125,
+        "vmSeconds": 947.5542573242187,
+        "packedFileSeconds": 639.811,
+        "vmFileSeconds": 1077.152
+      },
+      {
+        "file": "m2-fixes.test.ts",
+        "packedSeconds": 576.0683605957031,
+        "vmSeconds": 685.2935427246093,
+        "packedFileSeconds": 576.078,
+        "vmFileSeconds": 685.316
+      },
+      {
+        "file": "m3-review.test.ts",
+        "packedSeconds": 521.3386628417969,
+        "vmSeconds": 934.0815812988282,
+        "packedFileSeconds": 619.214,
+        "vmFileSeconds": 1063.662
+      }
+    ],
+    "packedSumSeconds": 2414.7107731933593,
+    "vmSumSeconds": 3872.749846191406,
+    "ratio": 1.6038152018802019,
+    "packedGroupSeconds": 1164.97,
+    "vmGroupSeconds": 1705.56,
+    "totalCliCalls": 447,
+    "correlatedNativeCalls": 26
+  },
+  "verification": [
+    {
+      "seconds": 4.241753,
+      "code": 0,
+      "name": "fmt-write",
+      "arguments": [
+        "run",
+        "fmt"
+      ]
+    },
+    {
+      "seconds": 9.7040573,
+      "code": 0,
+      "name": "check",
+      "arguments": [
+        "run",
+        "check"
+      ]
+    },
+    {
+      "seconds": 4.9652816,
+      "code": 0,
+      "name": "lint",
+      "arguments": [
+        "run",
+        "lint"
+      ]
+    },
+    {
+      "seconds": 3.6223107,
+      "code": 0,
+      "name": "fmt",
+      "arguments": [
+        "run",
+        "fmt",
+        "--",
+        "--check"
+      ]
+    },
+    {
+      "seconds": 7.4621787,
+      "code": 0,
+      "name": "typecheck",
+      "arguments": [
+        "run",
+        "typecheck"
+      ]
+    },
+    {
+      "seconds": 15.0264269,
+      "code": 0,
+      "name": "fast",
+      "arguments": [
+        "run",
+        "test:fast",
+        "--",
+        "--reporter=default",
+        "--reporter=json",
+        "--outputFile=.spike/final-fast.json"
+      ]
+    },
+    {
+      "seconds": 3956.21026,
+      "code": 0,
+      "name": "full",
+      "arguments": [
+        "test",
+        "--",
+        "--maxWorkers=3",
+        "--maxConcurrency=1",
+        "--reporter=default",
+        "--reporter=json",
+        "--outputFile=.spike/final-full.json"
+      ]
+    },
+    {
+      "seconds": 2.7061082,
+      "code": 0,
+      "name": "build",
+      "arguments": [
+        "run",
+        "build"
+      ]
+    },
+    {
+      "seconds": 5.1080565,
+      "code": 0,
+      "name": "pack",
+      "arguments": [
+        "run",
+        "pack"
+      ]
+    },
+    {
+      "seconds": 35.7875958,
+      "code": 0,
+      "name": "smoke",
+      "arguments": [
+        "run",
+        "smoke:packed-bin"
+      ]
+    }
+  ],
+  "full": {
+    "passed": 1067,
+    "failed": 0,
+    "skipped": 1,
+    "files": 84,
+    "wallSeconds": 3956.21026,
+    "filesMeasured": [
+      {
+        "file": "baseline.test.ts",
+        "seconds": 0.0632607421875
+      },
+      {
+        "file": "browser-verify.test.ts",
+        "seconds": 0.874410400390625
+      },
+      {
+        "file": "budget.test.ts",
+        "seconds": 0.06842236328125
+      },
+      {
+        "file": "closing-docs.test.ts",
+        "seconds": 5.748541748046875
+      },
+      {
+        "file": "closing-readme.test.ts",
+        "seconds": 133.25175024414062
+      },
+      {
+        "file": "closing-unit.test.ts",
+        "seconds": 2.588946044921875
+      },
+      {
+        "file": "closing.test.ts",
+        "seconds": 417.8996479492188
+      },
+      {
+        "file": "contracts.test.ts",
+        "seconds": 0.067038330078125
+      },
+      {
+        "file": "dogfood-unit.test.ts",
+        "seconds": 0.0777744140625
+      },
+      {
+        "file": "dogfood.test.ts",
+        "seconds": 245.48269653320312
+      },
+      {
+        "file": "final-fix.test.ts",
+        "seconds": 148.94753369140625
+      },
+      {
+        "file": "final-signoff.test.ts",
+        "seconds": 156.87308984375
+      },
+      {
+        "file": "final-unit.test.ts",
+        "seconds": 1.035756591796875
+      },
+      {
+        "file": "fix2-env.test.ts",
+        "seconds": 236.1704375
+      },
+      {
+        "file": "fix2-hooks.test.ts",
+        "seconds": 92.42874145507812
+      },
+      {
+        "file": "fix2-land.test.ts",
+        "seconds": 123.230603515625
+      },
+      {
+        "file": "fix2-onboarding.test.ts",
+        "seconds": 23.79346142578125
+      },
+      {
+        "file": "fix2-remote.test.ts",
+        "seconds": 192.81629467773436
+      },
+      {
+        "file": "flow.test.ts",
+        "seconds": 404.91772192382814
+      },
+      {
+        "file": "guardrails.test.ts",
+        "seconds": 11.87690234375
+      },
+      {
+        "file": "guides-load.test.ts",
+        "seconds": 244.15474780273436
+      },
+      {
+        "file": "guides-unit.test.ts",
+        "seconds": 0.207843017578125
+      },
+      {
+        "file": "human-only.test.ts",
+        "seconds": 72.17251171875
+      },
+      {
+        "file": "infra.git-cache.test.ts",
+        "seconds": 4.45280419921875
+      },
+      {
+        "file": "infra.in-process.test.ts",
+        "seconds": 10.69205322265625
+      },
+      {
+        "file": "infra.machine.test.ts",
+        "seconds": 26.2593876953125
+      },
+      {
+        "file": "infra.stubs.test.ts",
+        "seconds": 39.3941865234375
+      },
+      {
+        "file": "integration-audit.test.ts",
+        "seconds": 110.61410791015625
+      },
+      {
+        "file": "integration-fix.test.ts",
+        "seconds": 123.21429858398437
+      },
+      {
+        "file": "integration-m6-doctor.test.ts",
+        "seconds": 291.0775319824219
+      },
+      {
+        "file": "latency.test.ts",
+        "seconds": 0.212926513671875
+      },
+      {
+        "file": "layers.test.ts",
+        "seconds": 0.286115234375
+      },
+      {
+        "file": "m0-spikes.test.ts",
+        "seconds": 2.901962890625
+      },
+      {
+        "file": "m1-minor.test.ts",
+        "seconds": 171.07462817382813
+      },
+      {
+        "file": "m1-review.test.ts",
+        "seconds": 347.1553420410156
+      },
+      {
+        "file": "m1.test.ts",
+        "seconds": 391.4618022460937
+      },
+      {
+        "file": "m2-admission.test.ts",
+        "seconds": 415.4521154785156
+      },
+      {
+        "file": "m2-fixes.test.ts",
+        "seconds": 541.8813293457031
+      },
+      {
+        "file": "m2-followups.test.ts",
+        "seconds": 142.1468562011719
+      },
+      {
+        "file": "m2-protocol.test.ts",
+        "seconds": 424.0903857421875
+      },
+      {
+        "file": "m3-hooks.test.ts",
+        "seconds": 56.57238134765625
+      },
+      {
+        "file": "m3-proof.test.ts",
+        "seconds": 267.9551513671875
+      },
+      {
+        "file": "m3-review.test.ts",
+        "seconds": 395.37087109375
+      },
+      {
+        "file": "m3-setup.test.ts",
+        "seconds": 139.19489013671875
+      },
+      {
+        "file": "m3fix-onboarding.test.ts",
+        "seconds": 26.185749267578124
+      },
+      {
+        "file": "m3fix-security.test.ts",
+        "seconds": 32.99719750976563
+      },
+      {
+        "file": "m4-ci.test.ts",
+        "seconds": 353.6297927246094
+      },
+      {
+        "file": "m4-github.test.ts",
+        "seconds": 129.93131323242187
+      },
+      {
+        "file": "m4-land.test.ts",
+        "seconds": 640.4519978027344
+      },
+      {
+        "file": "m4fix-land.test.ts",
+        "seconds": 343.1664621582031
+      },
+      {
+        "file": "m4fix-tracker.test.ts",
+        "seconds": 116.6963701171875
+      },
+      {
+        "file": "m5-env.test.ts",
+        "seconds": 180.50435034179688
+      },
+      {
+        "file": "m5-remote.test.ts",
+        "seconds": 131.80971240234376
+      },
+      {
+        "file": "m5fix-console.test.ts",
+        "seconds": 3.106102294921875
+      },
+      {
+        "file": "m5fix-env.test.ts",
+        "seconds": 266.7138767089844
+      },
+      {
+        "file": "m5fix-remote.test.ts",
+        "seconds": 197.46144970703125
+      },
+      {
+        "file": "m6-features.test.ts",
+        "seconds": 111.23569140625
+      },
+      {
+        "file": "m6-onboarding.test.ts",
+        "seconds": 238.18392211914062
+      },
+      {
+        "file": "m6-unit.test.ts",
+        "seconds": 6.196399169921875
+      },
+      {
+        "file": "mutation-claim.test.ts",
+        "seconds": 147.56239477539063
+      },
+      {
+        "file": "mutation-gates.test.ts",
+        "seconds": 267.62162670898437
+      },
+      {
+        "file": "mutation-unit.test.ts",
+        "seconds": 0.83609619140625
+      },
+      {
+        "file": "mutation2-adapters.test.ts",
+        "seconds": 25.60764501953125
+      },
+      {
+        "file": "mutation2-env.test.ts",
+        "seconds": 55.580580078125
+      },
+      {
+        "file": "mutation2-hooks.test.ts",
+        "seconds": 30.012547607421876
+      },
+      {
+        "file": "mutation2-land.test.ts",
+        "seconds": 272.4548449707031
+      },
+      {
+        "file": "mutation2-review.test.ts",
+        "seconds": 89.68309106445312
+      },
+      {
+        "file": "mutation2-setup.test.ts",
+        "seconds": 55.15191552734375
+      },
+      {
+        "file": "mutation2-unit.test.ts",
+        "seconds": 7.5815654296875
+      },
+      {
+        "file": "parity.test.ts",
+        "seconds": 170.68595849609375
+      },
+      {
+        "file": "payback.test.ts",
+        "seconds": 1.980775146484375
+      },
+      {
+        "file": "proc.test.ts",
+        "seconds": 2.300287353515625
+      },
+      {
+        "file": "r62-hardening.test.ts",
+        "seconds": 68.50655810546876
+      },
+      {
+        "file": "r62-prompt.test.ts",
+        "seconds": 0.0072890625
+      },
+      {
+        "file": "review-freshness.test.ts",
+        "seconds": 108.01156274414062
+      },
+      {
+        "file": "signed-approvals.test.ts",
+        "seconds": 411.2829594726563
+      },
+      {
+        "file": "simplification-unit.test.ts",
+        "seconds": 0.00430078125
+      },
+      {
+        "file": "simplification.test.ts",
+        "seconds": 103.50571337890625
+      },
+      {
+        "file": "usage.test.ts",
+        "seconds": 1.24508349609375
+      },
+      {
+        "file": "wave.test.ts",
+        "seconds": 34.5818369140625
+      },
+      {
+        "file": "lock-stress.performance.test.ts",
+        "seconds": 93.07637768554687
+      },
+      {
+        "file": "m2-performance.test.ts",
+        "seconds": 12.670606201171875
+      },
+      {
+        "file": "m3-performance.test.ts",
+        "seconds": 4.365067138671875
+      },
+      {
+        "file": "m3fix-performance.test.ts",
+        "seconds": 14.135697998046876
+      }
+    ]
+  },
+  "projection": {
+    "method": "fixed floor + parallel window * (fixed file share + eligible file share * pilot ratio)",
+    "fixedNativeFiles": [
+      "baseline.test.ts",
+      "budget.test.ts",
+      "closing-readme.test.ts",
+      "closing-unit.test.ts",
+      "contracts.test.ts",
+      "dogfood-unit.test.ts",
+      "final-unit.test.ts",
+      "guardrails.test.ts",
+      "guides-unit.test.ts",
+      "human-only.test.ts",
+      "infra.git-cache.test.ts",
+      "infra.in-process.test.ts",
+      "infra.machine.test.ts",
+      "infra.stubs.test.ts",
+      "layers.test.ts",
+      "m3-hooks.test.ts",
+      "m3fix-security.test.ts",
+      "m6-unit.test.ts",
+      "mutation-unit.test.ts",
+      "mutation2-unit.test.ts",
+      "proc.test.ts",
+      "r62-hardening.test.ts",
+      "r62-prompt.test.ts",
+      "signed-approvals.test.ts",
+      "simplification-unit.test.ts"
+    ],
+    "eligibleFiles": [
+      "browser-verify.test.ts",
+      "closing-docs.test.ts",
+      "closing.test.ts",
+      "dogfood.test.ts",
+      "final-fix.test.ts",
+      "final-signoff.test.ts",
+      "fix2-env.test.ts",
+      "fix2-hooks.test.ts",
+      "fix2-land.test.ts",
+      "fix2-onboarding.test.ts",
+      "fix2-remote.test.ts",
+      "flow.test.ts",
+      "guides-load.test.ts",
+      "integration-audit.test.ts",
+      "integration-fix.test.ts",
+      "integration-m6-doctor.test.ts",
+      "latency.test.ts",
+      "m0-spikes.test.ts",
+      "m1-minor.test.ts",
+      "m1-review.test.ts",
+      "m1.test.ts",
+      "m2-admission.test.ts",
+      "m2-fixes.test.ts",
+      "m2-followups.test.ts",
+      "m2-protocol.test.ts",
+      "m3-proof.test.ts",
+      "m3-review.test.ts",
+      "m3-setup.test.ts",
+      "m3fix-onboarding.test.ts",
+      "m4-ci.test.ts",
+      "m4-github.test.ts",
+      "m4-land.test.ts",
+      "m4fix-land.test.ts",
+      "m4fix-tracker.test.ts",
+      "m5-env.test.ts",
+      "m5-remote.test.ts",
+      "m5fix-console.test.ts",
+      "m5fix-env.test.ts",
+      "m5fix-remote.test.ts",
+      "m6-features.test.ts",
+      "m6-onboarding.test.ts",
+      "mutation-claim.test.ts",
+      "mutation-gates.test.ts",
+      "mutation2-adapters.test.ts",
+      "mutation2-env.test.ts",
+      "mutation2-hooks.test.ts",
+      "mutation2-land.test.ts",
+      "mutation2-review.test.ts",
+      "mutation2-setup.test.ts",
+      "parity.test.ts",
+      "payback.test.ts",
+      "review-freshness.test.ts",
+      "simplification.test.ts",
+      "usage.test.ts",
+      "wave.test.ts"
+    ],
+    "parallelWindowSeconds": 3779.0881513671875,
+    "fixedFloorSeconds": 177.12210863281234,
+    "eligibleAggregateShare": 0.9195578618715695,
+    "pilotRatio": 1.6038152018802019,
+    "pilotSeconds": 6054.5225629195775,
+    "optimisticStartupOnlyRatio": 0.9543034286935338,
+    "optimisticStartupOnlySeconds": 3797.410551951868,
+    "limitation": "Time-only model; shared load, scheduling and retained VM memory prevent a validated full-suite VM forecast."
+  },
+  "mutation": {
+    "full": {
+      "killed": 111,
+      "survived": 2,
+      "obsolete-anchor": 7
+    },
+    "before": {
+      "survived": 1,
+      "killed": 11
+    },
+    "converted": [
+      {
+        "id": "CT02",
+        "status": "survived",
+        "failed": [],
+        "passed": 1,
+        "ms": 50603,
+        "beforeSha": "869f295af9a56891af093e74454eaf7cf2e96eb07dc2ba14340f486df5e9ae07",
+        "restoredSha": "869f295af9a56891af093e74454eaf7cf2e96eb07dc2ba14340f486df5e9ae07"
+      },
+      {
+        "id": "CT05",
+        "status": "killed",
+        "failed": [
+          "grill.intent-without-H-refused"
+        ],
+        "passed": 0,
+        "ms": 44434,
+        "beforeSha": "869f295af9a56891af093e74454eaf7cf2e96eb07dc2ba14340f486df5e9ae07",
+        "restoredSha": "869f295af9a56891af093e74454eaf7cf2e96eb07dc2ba14340f486df5e9ae07"
+      },
+      {
+        "id": "SE05",
+        "status": "killed",
+        "failed": [
+          "gather.cite-out-of-range-refused"
+        ],
+        "passed": 0,
+        "ms": 52249,
+        "beforeSha": "ac27c8d400312cb4283be0a9809f10c63bb62a2cfb1a1a9820ba857087684937",
+        "restoredSha": "ac27c8d400312cb4283be0a9809f10c63bb62a2cfb1a1a9820ba857087684937"
+      },
+      {
+        "id": "CL06",
+        "status": "killed",
+        "failed": [
+          "p0.at-cap-next-handoff"
+        ],
+        "passed": 0,
+        "ms": 60964,
+        "beforeSha": "a208008cb155d58bd8a1b56f917874629e2961e9fa15d691e8023a33b01f9be0",
+        "restoredSha": "a208008cb155d58bd8a1b56f917874629e2961e9fa15d691e8023a33b01f9be0"
+      },
+      {
+        "id": "GI01",
+        "status": "killed",
+        "failed": [
+          "proof.dirty-is-diagnostic"
+        ],
+        "passed": 0,
+        "ms": 60503,
+        "beforeSha": "488d1ed982dc5c7f429b74daa6154b7d94de98074f04cc17ff94b96cc3579e07",
+        "restoredSha": "488d1ed982dc5c7f429b74daa6154b7d94de98074f04cc17ff94b96cc3579e07"
+      },
+      {
+        "id": "GI05",
+        "status": "killed",
+        "failed": [
+          "state-write.ignores-staged-files"
+        ],
+        "passed": 0,
+        "ms": 22471,
+        "beforeSha": "488d1ed982dc5c7f429b74daa6154b7d94de98074f04cc17ff94b96cc3579e07",
+        "restoredSha": "488d1ed982dc5c7f429b74daa6154b7d94de98074f04cc17ff94b96cc3579e07"
+      },
+      {
+        "id": "GI07",
+        "status": "killed",
+        "failed": [
+          "state-write.preserves-edited-session"
+        ],
+        "passed": 0,
+        "ms": 55625,
+        "beforeSha": "488d1ed982dc5c7f429b74daa6154b7d94de98074f04cc17ff94b96cc3579e07",
+        "restoredSha": "488d1ed982dc5c7f429b74daa6154b7d94de98074f04cc17ff94b96cc3579e07"
+      },
+      {
+        "id": "ST05",
+        "status": "killed",
+        "failed": [
+          "regress.material-clears-later-gates"
+        ],
+        "passed": 0,
+        "ms": 53140,
+        "beforeSha": "31d9fed48136b8954a9392c7c754a6faca4e1089ac0fc688afddc78fe6cdc0b0",
+        "restoredSha": "31d9fed48136b8954a9392c7c754a6faca4e1089ac0fc688afddc78fe6cdc0b0"
+      },
+      {
+        "id": "ST06",
+        "status": "killed",
+        "failed": [
+          "regress.office-hours-clears-brief-hash"
+        ],
+        "passed": 0,
+        "ms": 46890,
+        "beforeSha": "31d9fed48136b8954a9392c7c754a6faca4e1089ac0fc688afddc78fe6cdc0b0",
+        "restoredSha": "31d9fed48136b8954a9392c7c754a6faca4e1089ac0fc688afddc78fe6cdc0b0"
+      },
+      {
+        "id": "CC01",
+        "status": "killed",
+        "failed": [
+          "json.every-nonzero-exit-has-next-cmd: policy"
+        ],
+        "passed": 5,
+        "ms": 82327,
+        "beforeSha": "0abe445c7ff4b3d0151d4c291160afb1a8df221b64d21a204b706223e46d28f9",
+        "restoredSha": "0abe445c7ff4b3d0151d4c291160afb1a8df221b64d21a204b706223e46d28f9"
+      },
+      {
+        "id": "CC03",
+        "status": "killed",
+        "failed": [
+          "json.every-nonzero-exit-has-next-cmd: usage"
+        ],
+        "passed": 0,
+        "ms": 58638,
+        "beforeSha": "0abe445c7ff4b3d0151d4c291160afb1a8df221b64d21a204b706223e46d28f9",
+        "restoredSha": "0abe445c7ff4b3d0151d4c291160afb1a8df221b64d21a204b706223e46d28f9"
+      },
+      {
+        "id": "MD03",
+        "status": "killed",
+        "failed": [
+          "ticket-rev.kind"
+        ],
+        "passed": 0,
+        "ms": 47429,
+        "beforeSha": "5e298d012f4d6ad5a32375ab50060f4dae8ab8aeac869165777eeb3242218e57",
+        "restoredSha": "5e298d012f4d6ad5a32375ab50060f4dae8ab8aeac869165777eeb3242218e57"
+      }
+    ],
+    "results": [
+      {
+        "id": "CT01",
+        "status": "killed",
+        "failed": [
+          "policy.human-only: approve exits 8 under ADLC_AGENT=1 (H2)"
+        ],
+        "passed": 0,
+        "ms": 57669,
+        "beforeSha": "869f295af9a56891af093e74454eaf7cf2e96eb07dc2ba14340f486df5e9ae07",
+        "restoredSha": "869f295af9a56891af093e74454eaf7cf2e96eb07dc2ba14340f486df5e9ae07"
+      },
+      {
+        "id": "CT02",
+        "status": "survived",
+        "failed": [],
+        "passed": 1,
+        "ms": 175973,
+        "beforeSha": "869f295af9a56891af093e74454eaf7cf2e96eb07dc2ba14340f486df5e9ae07",
+        "restoredSha": "869f295af9a56891af093e74454eaf7cf2e96eb07dc2ba14340f486df5e9ae07"
+      },
+      {
+        "id": "CT03",
+        "status": "killed",
+        "failed": [
+          "sections.refuse-headings-and-duplicates"
+        ],
+        "passed": 56,
+        "ms": 34069,
+        "beforeSha": "869f295af9a56891af093e74454eaf7cf2e96eb07dc2ba14340f486df5e9ae07",
+        "restoredSha": "869f295af9a56891af093e74454eaf7cf2e96eb07dc2ba14340f486df5e9ae07"
+      },
+      {
+        "id": "CT04",
+        "status": "killed",
+        "failed": [
+          "contracts.decisions"
+        ],
+        "passed": 302,
+        "ms": 52794,
+        "beforeSha": "869f295af9a56891af093e74454eaf7cf2e96eb07dc2ba14340f486df5e9ae07",
+        "restoredSha": "869f295af9a56891af093e74454eaf7cf2e96eb07dc2ba14340f486df5e9ae07"
+      },
+      {
+        "id": "CT05",
+        "status": "killed",
+        "failed": [
+          "grill.intent-without-H-refused"
+        ],
+        "passed": 0,
+        "ms": 192688,
+        "beforeSha": "869f295af9a56891af093e74454eaf7cf2e96eb07dc2ba14340f486df5e9ae07",
+        "restoredSha": "869f295af9a56891af093e74454eaf7cf2e96eb07dc2ba14340f486df5e9ae07"
+      },
+      {
+        "id": "CT06",
+        "status": "killed",
+        "failed": [
+          "contracts.cites"
+        ],
+        "passed": 6,
+        "ms": 4245,
+        "beforeSha": "869f295af9a56891af093e74454eaf7cf2e96eb07dc2ba14340f486df5e9ae07",
+        "restoredSha": "869f295af9a56891af093e74454eaf7cf2e96eb07dc2ba14340f486df5e9ae07"
+      },
+      {
+        "id": "CT07",
+        "status": "killed",
+        "failed": [
+          "glob.no-dot-or-empty-segments (F7) and extglob is wild"
+        ],
+        "passed": 91,
+        "ms": 68789,
+        "beforeSha": "869f295af9a56891af093e74454eaf7cf2e96eb07dc2ba14340f486df5e9ae07",
+        "restoredSha": "869f295af9a56891af093e74454eaf7cf2e96eb07dc2ba14340f486df5e9ae07"
+      },
+      {
+        "id": "CT08",
+        "status": "killed",
+        "failed": [
+          "admission.solo-labels-from-config: a configured label runs alone without the solo flag"
+        ],
+        "passed": 61,
+        "ms": 20302,
+        "beforeSha": "869f295af9a56891af093e74454eaf7cf2e96eb07dc2ba14340f486df5e9ae07",
+        "restoredSha": "869f295af9a56891af093e74454eaf7cf2e96eb07dc2ba14340f486df5e9ae07"
+      },
+      {
+        "id": "CT09",
+        "status": "killed",
+        "failed": [
+          "admission: both in one risk class"
+        ],
+        "passed": 167,
+        "ms": 52320,
+        "beforeSha": "869f295af9a56891af093e74454eaf7cf2e96eb07dc2ba14340f486df5e9ae07",
+        "restoredSha": "869f295af9a56891af093e74454eaf7cf2e96eb07dc2ba14340f486df5e9ae07"
+      },
+      {
+        "id": "CT10",
+        "status": "killed",
+        "failed": [
+          "overlap.is-symmetric-on-glob-prefixes"
+        ],
+        "passed": 84,
+        "ms": 2564,
+        "beforeSha": "869f295af9a56891af093e74454eaf7cf2e96eb07dc2ba14340f486df5e9ae07",
+        "restoredSha": "869f295af9a56891af093e74454eaf7cf2e96eb07dc2ba14340f486df5e9ae07"
+      },
+      {
+        "id": "CT11",
+        "status": "killed",
+        "failed": [
+          "status.ready-excludes a ticket dropped"
+        ],
+        "passed": 147,
+        "ms": 4437,
+        "beforeSha": "869f295af9a56891af093e74454eaf7cf2e96eb07dc2ba14340f486df5e9ae07",
+        "restoredSha": "869f295af9a56891af093e74454eaf7cf2e96eb07dc2ba14340f486df5e9ae07"
+      },
+      {
+        "id": "CT12",
+        "status": "killed",
+        "failed": [
+          "contracts.review-image-path .adlc/evidence/t-1/screen.txt"
+        ],
+        "passed": 308,
+        "ms": 57962,
+        "beforeSha": "869f295af9a56891af093e74454eaf7cf2e96eb07dc2ba14340f486df5e9ae07",
+        "restoredSha": "869f295af9a56891af093e74454eaf7cf2e96eb07dc2ba14340f486df5e9ae07"
+      },
+      {
+        "id": "CF01",
+        "status": "killed",
+        "failed": [
+          "config.rejects: escalation outside the allowlist"
+        ],
+        "passed": 152,
+        "ms": 50638,
+        "beforeSha": "1aca52339edcac07722c55a2ab11157de3669679cabd64df0f56f6d4c87cf5a5",
+        "restoredSha": "1aca52339edcac07722c55a2ab11157de3669679cabd64df0f56f6d4c87cf5a5"
+      },
+      {
+        "id": "CF02",
+        "status": "killed",
+        "failed": [
+          "card.size-starts-rung: an l ticket starts at the rung its role configures, an xs one at rung 0"
+        ],
+        "passed": 219,
+        "ms": 16795,
+        "beforeSha": "1aca52339edcac07722c55a2ab11157de3669679cabd64df0f56f6d4c87cf5a5",
+        "restoredSha": "1aca52339edcac07722c55a2ab11157de3669679cabd64df0f56f6d4c87cf5a5"
+      },
+      {
+        "id": "CF03",
+        "status": "killed",
+        "failed": [
+          "config.guide-schema: skill and file is refused"
+        ],
+        "passed": 278,
+        "ms": 49957,
+        "beforeSha": "1aca52339edcac07722c55a2ab11157de3669679cabd64df0f56f6d4c87cf5a5",
+        "restoredSha": "1aca52339edcac07722c55a2ab11157de3669679cabd64df0f56f6d4c87cf5a5"
+      },
+      {
+        "id": "CF04",
+        "status": "killed",
+        "failed": [
+          "config.rejects: profile names an unknown check"
+        ],
+        "passed": 183,
+        "ms": 40635,
+        "beforeSha": "1aca52339edcac07722c55a2ab11157de3669679cabd64df0f56f6d4c87cf5a5",
+        "restoredSha": "1aca52339edcac07722c55a2ab11157de3669679cabd64df0f56f6d4c87cf5a5"
+      },
+      {
+        "id": "CF05",
+        "status": "killed",
+        "failed": [
+          "config.rejects: unknown fallback profile"
+        ],
+        "passed": 46,
+        "ms": 5255,
+        "beforeSha": "1aca52339edcac07722c55a2ab11157de3669679cabd64df0f56f6d4c87cf5a5",
+        "restoredSha": "1aca52339edcac07722c55a2ab11157de3669679cabd64df0f56f6d4c87cf5a5"
+      },
+      {
+        "id": "CF06",
+        "status": "killed",
+        "failed": [
+          "config.rejects: unknown template in plan.tasks"
+        ],
+        "passed": 48,
+        "ms": 3357,
+        "beforeSha": "1aca52339edcac07722c55a2ab11157de3669679cabd64df0f56f6d4c87cf5a5",
+        "restoredSha": "1aca52339edcac07722c55a2ab11157de3669679cabd64df0f56f6d4c87cf5a5"
+      },
+      {
+        "id": "SE01",
+        "status": "killed",
+        "failed": [
+          "session.rejects: unknown top-level key"
+        ],
+        "passed": 37,
+        "ms": 2213,
+        "beforeSha": "ac27c8d400312cb4283be0a9809f10c63bb62a2cfb1a1a9820ba857087684937",
+        "restoredSha": "ac27c8d400312cb4283be0a9809f10c63bb62a2cfb1a1a9820ba857087684937"
+      },
+      {
+        "id": "SE02",
+        "status": "killed",
+        "failed": [
+          "session.rejects: epoch zero"
+        ],
+        "passed": 39,
+        "ms": 3479,
+        "beforeSha": "ac27c8d400312cb4283be0a9809f10c63bb62a2cfb1a1a9820ba857087684937",
+        "restoredSha": "ac27c8d400312cb4283be0a9809f10c63bb62a2cfb1a1a9820ba857087684937"
+      },
+      {
+        "id": "SE03",
+        "status": "killed",
+        "failed": [
+          "session.rejects: key differs from ticket.ref"
+        ],
+        "passed": 34,
+        "ms": 2409,
+        "beforeSha": "ac27c8d400312cb4283be0a9809f10c63bb62a2cfb1a1a9820ba857087684937",
+        "restoredSha": "ac27c8d400312cb4283be0a9809f10c63bb62a2cfb1a1a9820ba857087684937"
+      },
+      {
+        "id": "SE04",
+        "status": "survived",
+        "failed": [],
+        "passed": 1,
+        "ms": 141049,
+        "beforeSha": "ac27c8d400312cb4283be0a9809f10c63bb62a2cfb1a1a9820ba857087684937",
+        "restoredSha": "ac27c8d400312cb4283be0a9809f10c63bb62a2cfb1a1a9820ba857087684937"
+      },
+      {
+        "id": "SE05",
+        "status": "killed",
+        "failed": [
+          "gather.cite-out-of-range-refused"
+        ],
+        "passed": 0,
+        "ms": 54800,
+        "beforeSha": "ac27c8d400312cb4283be0a9809f10c63bb62a2cfb1a1a9820ba857087684937",
+        "restoredSha": "ac27c8d400312cb4283be0a9809f10c63bb62a2cfb1a1a9820ba857087684937"
+      },
+      {
+        "id": "SE06",
+        "status": "killed",
+        "failed": [
+          "fences.stale-document-and-foreign-claim-cannot-write"
+        ],
+        "passed": 0,
+        "ms": 51914,
+        "beforeSha": "ac27c8d400312cb4283be0a9809f10c63bb62a2cfb1a1a9820ba857087684937",
+        "restoredSha": "ac27c8d400312cb4283be0a9809f10c63bb62a2cfb1a1a9820ba857087684937"
+      },
+      {
+        "id": "SE07",
+        "status": "killed",
+        "failed": [
+          "fences.stale-document-and-foreign-claim-cannot-write"
+        ],
+        "passed": 0,
+        "ms": 51275,
+        "beforeSha": "ac27c8d400312cb4283be0a9809f10c63bb62a2cfb1a1a9820ba857087684937",
+        "restoredSha": "ac27c8d400312cb4283be0a9809f10c63bb62a2cfb1a1a9820ba857087684937"
+      },
+      {
+        "id": "SE08",
+        "status": "killed",
+        "failed": [
+          "session.key-must-match-its-path"
+        ],
+        "passed": 9,
+        "ms": 1692,
+        "beforeSha": "ac27c8d400312cb4283be0a9809f10c63bb62a2cfb1a1a9820ba857087684937",
+        "restoredSha": "ac27c8d400312cb4283be0a9809f10c63bb62a2cfb1a1a9820ba857087684937"
+      },
+      {
+        "id": "SE09",
+        "status": "killed",
+        "failed": [
+          "fences.stale-document-and-foreign-claim-cannot-write"
+        ],
+        "passed": 0,
+        "ms": 67384,
+        "beforeSha": "ac27c8d400312cb4283be0a9809f10c63bb62a2cfb1a1a9820ba857087684937",
+        "restoredSha": "ac27c8d400312cb4283be0a9809f10c63bb62a2cfb1a1a9820ba857087684937"
+      },
+      {
+        "id": "SE10",
+        "status": "killed",
+        "failed": [
+          "fences.stale-document-and-foreign-claim-cannot-write"
+        ],
+        "passed": 0,
+        "ms": 62785,
+        "beforeSha": "ac27c8d400312cb4283be0a9809f10c63bb62a2cfb1a1a9820ba857087684937",
+        "restoredSha": "ac27c8d400312cb4283be0a9809f10c63bb62a2cfb1a1a9820ba857087684937"
+      },
+      {
+        "id": "CL01",
+        "status": "killed",
+        "failed": [
+          "start-and-take.refused-offline"
+        ],
+        "passed": 0,
+        "ms": 1722,
+        "beforeSha": "a208008cb155d58bd8a1b56f917874629e2961e9fa15d691e8023a33b01f9be0",
+        "restoredSha": "a208008cb155d58bd8a1b56f917874629e2961e9fa15d691e8023a33b01f9be0"
+      },
+      {
+        "id": "CL02",
+        "status": "killed",
+        "failed": [
+          "start-and-take.refused-offline"
+        ],
+        "passed": 0,
+        "ms": 1765,
+        "beforeSha": "a208008cb155d58bd8a1b56f917874629e2961e9fa15d691e8023a33b01f9be0",
+        "restoredSha": "a208008cb155d58bd8a1b56f917874629e2961e9fa15d691e8023a33b01f9be0"
+      },
+      {
+        "id": "CL03",
+        "status": "killed",
+        "failed": [
+          "sync.a-holder-without-its-local-branch-is-sent-to-take"
+        ],
+        "passed": 0,
+        "ms": 1700,
+        "beforeSha": "a208008cb155d58bd8a1b56f917874629e2961e9fa15d691e8023a33b01f9be0",
+        "restoredSha": "a208008cb155d58bd8a1b56f917874629e2961e9fa15d691e8023a33b01f9be0"
+      },
+      {
+        "id": "CL04",
+        "status": "killed",
+        "failed": [
+          "handoff.refused-for-a-terminal-session-and-a-claim-that-changed"
+        ],
+        "passed": 0,
+        "ms": 1663,
+        "beforeSha": "a208008cb155d58bd8a1b56f917874629e2961e9fa15d691e8023a33b01f9be0",
+        "restoredSha": "a208008cb155d58bd8a1b56f917874629e2961e9fa15d691e8023a33b01f9be0"
+      },
+      {
+        "id": "CL05",
+        "status": "killed",
+        "failed": [
+          "handoff.refused-for-a-terminal-session-and-a-claim-that-changed"
+        ],
+        "passed": 0,
+        "ms": 2025,
+        "beforeSha": "a208008cb155d58bd8a1b56f917874629e2961e9fa15d691e8023a33b01f9be0",
+        "restoredSha": "a208008cb155d58bd8a1b56f917874629e2961e9fa15d691e8023a33b01f9be0"
+      },
+      {
+        "id": "CL06",
+        "status": "killed",
+        "failed": [
+          "p0.at-cap-next-handoff"
+        ],
+        "passed": 0,
+        "ms": 65937,
+        "beforeSha": "a208008cb155d58bd8a1b56f917874629e2961e9fa15d691e8023a33b01f9be0",
+        "restoredSha": "a208008cb155d58bd8a1b56f917874629e2961e9fa15d691e8023a33b01f9be0"
+      },
+      {
+        "id": "CL07",
+        "status": "killed",
+        "failed": [
+          "policy.human-only: start --allow-overlap exits 8 under ADLC_AGENT=1 (H2)"
+        ],
+        "passed": 0,
+        "ms": 50081,
+        "beforeSha": "a208008cb155d58bd8a1b56f917874629e2961e9fa15d691e8023a33b01f9be0",
+        "restoredSha": "a208008cb155d58bd8a1b56f917874629e2961e9fa15d691e8023a33b01f9be0"
+      },
+      {
+        "id": "CL08",
+        "status": "killed",
+        "failed": [
+          "policy.human-only: take --steal exits 8 under ADLC_AGENT=1 (H2)"
+        ],
+        "passed": 0,
+        "ms": 47484,
+        "beforeSha": "a208008cb155d58bd8a1b56f917874629e2961e9fa15d691e8023a33b01f9be0",
+        "restoredSha": "a208008cb155d58bd8a1b56f917874629e2961e9fa15d691e8023a33b01f9be0"
+      },
+      {
+        "id": "CL09",
+        "status": "killed",
+        "failed": [
+          "handoff-and-take.fence-stale-claims-dirty-trees-and-park-local-commits"
+        ],
+        "passed": 0,
+        "ms": 58195,
+        "beforeSha": "a208008cb155d58bd8a1b56f917874629e2961e9fa15d691e8023a33b01f9be0",
+        "restoredSha": "a208008cb155d58bd8a1b56f917874629e2961e9fa15d691e8023a33b01f9be0"
+      },
+      {
+        "id": "CL10",
+        "status": "killed",
+        "failed": [
+          "start.refuses a ticket blocked by open work before it writes"
+        ],
+        "passed": 4,
+        "ms": 2136,
+        "beforeSha": "a208008cb155d58bd8a1b56f917874629e2961e9fa15d691e8023a33b01f9be0",
+        "restoredSha": "a208008cb155d58bd8a1b56f917874629e2961e9fa15d691e8023a33b01f9be0"
+      },
+      {
+        "id": "GI01",
+        "status": "killed",
+        "failed": [
+          "proof.dirty-is-diagnostic"
+        ],
+        "passed": 0,
+        "ms": 45013,
+        "beforeSha": "488d1ed982dc5c7f429b74daa6154b7d94de98074f04cc17ff94b96cc3579e07",
+        "restoredSha": "488d1ed982dc5c7f429b74daa6154b7d94de98074f04cc17ff94b96cc3579e07"
+      },
+      {
+        "id": "GI02",
+        "status": "killed",
+        "failed": [
+          "fences.ref-update-is-cas-and-push-never-forces-or-overwrites"
+        ],
+        "passed": 0,
+        "ms": 45371,
+        "beforeSha": "488d1ed982dc5c7f429b74daa6154b7d94de98074f04cc17ff94b96cc3579e07",
+        "restoredSha": "488d1ed982dc5c7f429b74daa6154b7d94de98074f04cc17ff94b96cc3579e07"
+      },
+      {
+        "id": "GI03",
+        "status": "killed",
+        "failed": [
+          "fences.ref-update-is-cas-and-push-never-forces-or-overwrites"
+        ],
+        "passed": 0,
+        "ms": 46935,
+        "beforeSha": "488d1ed982dc5c7f429b74daa6154b7d94de98074f04cc17ff94b96cc3579e07",
+        "restoredSha": "488d1ed982dc5c7f429b74daa6154b7d94de98074f04cc17ff94b96cc3579e07"
+      },
+      {
+        "id": "GI04",
+        "status": "killed",
+        "failed": [
+          "fences.edited-session-file-survives-fast-forward-and-human-write"
+        ],
+        "passed": 0,
+        "ms": 48403,
+        "beforeSha": "488d1ed982dc5c7f429b74daa6154b7d94de98074f04cc17ff94b96cc3579e07",
+        "restoredSha": "488d1ed982dc5c7f429b74daa6154b7d94de98074f04cc17ff94b96cc3579e07"
+      },
+      {
+        "id": "GI05",
+        "status": "killed",
+        "failed": [
+          "state-write.ignores-staged-files"
+        ],
+        "passed": 0,
+        "ms": 22759,
+        "beforeSha": "488d1ed982dc5c7f429b74daa6154b7d94de98074f04cc17ff94b96cc3579e07",
+        "restoredSha": "488d1ed982dc5c7f429b74daa6154b7d94de98074f04cc17ff94b96cc3579e07"
+      },
+      {
+        "id": "GI06",
+        "status": "killed",
+        "failed": [
+          "lost-ack.push-accepted-then-error"
+        ],
+        "passed": 0,
+        "ms": 22969,
+        "beforeSha": "488d1ed982dc5c7f429b74daa6154b7d94de98074f04cc17ff94b96cc3579e07",
+        "restoredSha": "488d1ed982dc5c7f429b74daa6154b7d94de98074f04cc17ff94b96cc3579e07"
+      },
+      {
+        "id": "GI07",
+        "status": "killed",
+        "failed": [
+          "state-write.preserves-edited-session"
+        ],
+        "passed": 0,
+        "ms": 45949,
+        "beforeSha": "488d1ed982dc5c7f429b74daa6154b7d94de98074f04cc17ff94b96cc3579e07",
+        "restoredSha": "488d1ed982dc5c7f429b74daa6154b7d94de98074f04cc17ff94b96cc3579e07"
+      },
+      {
+        "id": "GI08",
+        "status": "killed",
+        "failed": [
+          "lock.exclusive-dead-pid-evicted-token-owned"
+        ],
+        "passed": 0,
+        "ms": 2186,
+        "beforeSha": "488d1ed982dc5c7f429b74daa6154b7d94de98074f04cc17ff94b96cc3579e07",
+        "restoredSha": "488d1ed982dc5c7f429b74daa6154b7d94de98074f04cc17ff94b96cc3579e07"
+      },
+      {
+        "id": "ST01",
+        "status": "killed",
+        "failed": [
+          "approve.no-needs-a-reason-and-never-advances"
+        ],
+        "passed": 1,
+        "ms": 1662,
+        "beforeSha": "31d9fed48136b8954a9392c7c754a6faca4e1089ac0fc688afddc78fe6cdc0b0",
+        "restoredSha": "31d9fed48136b8954a9392c7c754a6faca4e1089ac0fc688afddc78fe6cdc0b0"
+      },
+      {
+        "id": "ST02",
+        "status": "killed",
+        "failed": [
+          "approve.no-needs-a-reason-and-never-advances"
+        ],
+        "passed": 1,
+        "ms": 1684,
+        "beforeSha": "31d9fed48136b8954a9392c7c754a6faca4e1089ac0fc688afddc78fe6cdc0b0",
+        "restoredSha": "31d9fed48136b8954a9392c7c754a6faca4e1089ac0fc688afddc78fe6cdc0b0"
+      },
+      {
+        "id": "ST03",
+        "status": "killed",
+        "failed": [
+          "approve.needs-one-answer-per-question"
+        ],
+        "passed": 0,
+        "ms": 1670,
+        "beforeSha": "31d9fed48136b8954a9392c7c754a6faca4e1089ac0fc688afddc78fe6cdc0b0",
+        "restoredSha": "31d9fed48136b8954a9392c7c754a6faca4e1089ac0fc688afddc78fe6cdc0b0"
+      },
+      {
+        "id": "ST04",
+        "status": "killed",
+        "failed": [
+          "approve.blank-answer-refused-for-any-stop"
+        ],
+        "passed": 0,
+        "ms": 1714,
+        "beforeSha": "31d9fed48136b8954a9392c7c754a6faca4e1089ac0fc688afddc78fe6cdc0b0",
+        "restoredSha": "31d9fed48136b8954a9392c7c754a6faca4e1089ac0fc688afddc78fe6cdc0b0"
+      },
+      {
+        "id": "ST05",
+        "status": "killed",
+        "failed": [
+          "regress.material-clears-later-gates"
+        ],
+        "passed": 0,
+        "ms": 49685,
+        "beforeSha": "31d9fed48136b8954a9392c7c754a6faca4e1089ac0fc688afddc78fe6cdc0b0",
+        "restoredSha": "31d9fed48136b8954a9392c7c754a6faca4e1089ac0fc688afddc78fe6cdc0b0"
+      },
+      {
+        "id": "ST06",
+        "status": "killed",
+        "failed": [
+          "regress.office-hours-clears-brief-hash"
+        ],
+        "passed": 0,
+        "ms": 42965,
+        "beforeSha": "31d9fed48136b8954a9392c7c754a6faca4e1089ac0fc688afddc78fe6cdc0b0",
+        "restoredSha": "31d9fed48136b8954a9392c7c754a6faca4e1089ac0fc688afddc78fe6cdc0b0"
+      },
+      {
+        "id": "ST07",
+        "status": "killed",
+        "failed": [
+          "rounds.repair-over-cap-stops-as-stuck"
+        ],
+        "passed": 0,
+        "ms": 48056,
+        "beforeSha": "31d9fed48136b8954a9392c7c754a6faca4e1089ac0fc688afddc78fe6cdc0b0",
+        "restoredSha": "31d9fed48136b8954a9392c7c754a6faca4e1089ac0fc688afddc78fe6cdc0b0"
+      },
+      {
+        "id": "ST08",
+        "status": "killed",
+        "failed": [
+          "scope-change.rejection-restores-the-approved-brief-and-needs-an-unchanged-ticket"
+        ],
+        "passed": 6,
+        "ms": 1999,
+        "beforeSha": "31d9fed48136b8954a9392c7c754a6faca4e1089ac0fc688afddc78fe6cdc0b0",
+        "restoredSha": "31d9fed48136b8954a9392c7c754a6faca4e1089ac0fc688afddc78fe6cdc0b0"
+      },
+      {
+        "id": "ST09",
+        "status": "killed",
+        "failed": [
+          "approve.brief-with-disposition-defer-refused"
+        ],
+        "passed": 3,
+        "ms": 1969,
+        "beforeSha": "31d9fed48136b8954a9392c7c754a6faca4e1089ac0fc688afddc78fe6cdc0b0",
+        "restoredSha": "31d9fed48136b8954a9392c7c754a6faca4e1089ac0fc688afddc78fe6cdc0b0"
+      },
+      {
+        "id": "ST10",
+        "status": "killed",
+        "failed": [
+          "verify.a-risk-class-touched-by-the-change-adds-its-human-gates"
+        ],
+        "passed": 0,
+        "ms": 2199,
+        "beforeSha": "31d9fed48136b8954a9392c7c754a6faca4e1089ac0fc688afddc78fe6cdc0b0",
+        "restoredSha": "31d9fed48136b8954a9392c7c754a6faca4e1089ac0fc688afddc78fe6cdc0b0"
+      },
+      {
+        "id": "PF01",
+        "status": "killed",
+        "failed": [
+          "proof.fresh: a red row"
+        ],
+        "passed": 6,
+        "ms": 1951,
+        "beforeSha": "e57167c9eaedbee1578712bef415433a3d9f05474ff3b4571a5d4e34e1011c8d",
+        "restoredSha": "e57167c9eaedbee1578712bef415433a3d9f05474ff3b4571a5d4e34e1011c8d"
+      },
+      {
+        "id": "PF02",
+        "status": "killed",
+        "failed": [
+          "proof.fresh: proof.command-change-stales"
+        ],
+        "passed": 4,
+        "ms": 1668,
+        "beforeSha": "e57167c9eaedbee1578712bef415433a3d9f05474ff3b4571a5d4e34e1011c8d",
+        "restoredSha": "e57167c9eaedbee1578712bef415433a3d9f05474ff3b4571a5d4e34e1011c8d"
+      },
+      {
+        "id": "PF03",
+        "status": "killed",
+        "failed": [
+          "proof.fresh: product changed since"
+        ],
+        "passed": 8,
+        "ms": 1670,
+        "beforeSha": "e57167c9eaedbee1578712bef415433a3d9f05474ff3b4571a5d4e34e1011c8d",
+        "restoredSha": "e57167c9eaedbee1578712bef415433a3d9f05474ff3b4571a5d4e34e1011c8d"
+      },
+      {
+        "id": "PF04",
+        "status": "killed",
+        "failed": [
+          "proof.openspec-semantic-edit-stales: only task-box flips and archive moves are exempt"
+        ],
+        "passed": 0,
+        "ms": 1649,
+        "beforeSha": "e57167c9eaedbee1578712bef415433a3d9f05474ff3b4571a5d4e34e1011c8d",
+        "restoredSha": "e57167c9eaedbee1578712bef415433a3d9f05474ff3b4571a5d4e34e1011c8d"
+      },
+      {
+        "id": "PF05",
+        "status": "killed",
+        "failed": [
+          "proof.openspec-semantic-edit-stales: only task-box flips and archive moves are exempt"
+        ],
+        "passed": 0,
+        "ms": 1637,
+        "beforeSha": "e57167c9eaedbee1578712bef415433a3d9f05474ff3b4571a5d4e34e1011c8d",
+        "restoredSha": "e57167c9eaedbee1578712bef415433a3d9f05474ff3b4571a5d4e34e1011c8d"
+      },
+      {
+        "id": "PF06",
+        "status": "killed",
+        "failed": [
+          "proof.fresh: a machine without the label"
+        ],
+        "passed": 10,
+        "ms": 1657,
+        "beforeSha": "e57167c9eaedbee1578712bef415433a3d9f05474ff3b4571a5d4e34e1011c8d",
+        "restoredSha": "e57167c9eaedbee1578712bef415433a3d9f05474ff3b4571a5d4e34e1011c8d"
+      },
+      {
+        "id": "PF07",
+        "status": "killed",
+        "failed": [
+          "proof.fresh: another platform than the label names"
+        ],
+        "passed": 13,
+        "ms": 1896,
+        "beforeSha": "e57167c9eaedbee1578712bef415433a3d9f05474ff3b4571a5d4e34e1011c8d",
+        "restoredSha": "e57167c9eaedbee1578712bef415433a3d9f05474ff3b4571a5d4e34e1011c8d"
+      },
+      {
+        "id": "PF08",
+        "status": "killed",
+        "failed": [
+          "verify.no-selected-check-is-never-a-pass"
+        ],
+        "passed": 0,
+        "ms": 1675,
+        "beforeSha": "e57167c9eaedbee1578712bef415433a3d9f05474ff3b4571a5d4e34e1011c8d",
+        "restoredSha": "e57167c9eaedbee1578712bef415433a3d9f05474ff3b4571a5d4e34e1011c8d"
+      },
+      {
+        "id": "RV01",
+        "status": "obsolete-anchor"
+      },
+      {
+        "id": "RV02",
+        "status": "obsolete-anchor"
+      },
+      {
+        "id": "RV03",
+        "status": "killed",
+        "failed": [
+          "verify-gate.open-blocking-finding-is-a-repair-and-self-attest-is-a-config-choice"
+        ],
+        "passed": 11,
+        "ms": 1710,
+        "beforeSha": "7130c9a17535819f2c0ac4f19465f0ed57215e1e9ab0394330caf77ea10c7218",
+        "restoredSha": "7130c9a17535819f2c0ac4f19465f0ed57215e1e9ab0394330caf77ea10c7218"
+      },
+      {
+        "id": "RV04",
+        "status": "obsolete-anchor"
+      },
+      {
+        "id": "RV05",
+        "status": "killed",
+        "failed": [
+          "verify-gate.review-row: product changed since the review"
+        ],
+        "passed": 3,
+        "ms": 1701,
+        "beforeSha": "7130c9a17535819f2c0ac4f19465f0ed57215e1e9ab0394330caf77ea10c7218",
+        "restoredSha": "7130c9a17535819f2c0ac4f19465f0ed57215e1e9ab0394330caf77ea10c7218"
+      },
+      {
+        "id": "RV06",
+        "status": "killed",
+        "failed": [
+          "plan-gate.cold-read: the cold read left an open major finding"
+        ],
+        "passed": 17,
+        "ms": 1943,
+        "beforeSha": "7130c9a17535819f2c0ac4f19465f0ed57215e1e9ab0394330caf77ea10c7218",
+        "restoredSha": "7130c9a17535819f2c0ac4f19465f0ed57215e1e9ab0394330caf77ea10c7218"
+      },
+      {
+        "id": "RV07",
+        "status": "killed",
+        "failed": [
+          "waive.needs-a-reason-an-open-finding-and-no-refusal-flag"
+        ],
+        "passed": 0,
+        "ms": 1666,
+        "beforeSha": "7130c9a17535819f2c0ac4f19465f0ed57215e1e9ab0394330caf77ea10c7218",
+        "restoredSha": "7130c9a17535819f2c0ac4f19465f0ed57215e1e9ab0394330caf77ea10c7218"
+      },
+      {
+        "id": "RV08",
+        "status": "killed",
+        "failed": [
+          "waive.needs-a-reason-an-open-finding-and-no-refusal-flag"
+        ],
+        "passed": 0,
+        "ms": 1683,
+        "beforeSha": "7130c9a17535819f2c0ac4f19465f0ed57215e1e9ab0394330caf77ea10c7218",
+        "restoredSha": "7130c9a17535819f2c0ac4f19465f0ed57215e1e9ab0394330caf77ea10c7218"
+      },
+      {
+        "id": "HO01",
+        "status": "killed",
+        "failed": [
+          "hook.shell-guard echo x > adlc.yaml"
+        ],
+        "passed": 9,
+        "ms": 8547,
+        "beforeSha": "90d79520156e6a3acd11e353af9e65b354c9d60c414b14efbf99ef31e6206447",
+        "restoredSha": "90d79520156e6a3acd11e353af9e65b354c9d60c414b14efbf99ef31e6206447"
+      },
+      {
+        "id": "HO02",
+        "status": "killed",
+        "failed": [
+          "hook.shell-guard echo x > private/key"
+        ],
+        "passed": 12,
+        "ms": 10592,
+        "beforeSha": "90d79520156e6a3acd11e353af9e65b354c9d60c414b14efbf99ef31e6206447",
+        "restoredSha": "90d79520156e6a3acd11e353af9e65b354c9d60c414b14efbf99ef31e6206447"
+      },
+      {
+        "id": "HO03",
+        "status": "killed",
+        "failed": [
+          "hook.edit-path: blank, NUL, outside, owned, protected, main checkout, other branch"
+        ],
+        "passed": 19,
+        "ms": 18842,
+        "beforeSha": "90d79520156e6a3acd11e353af9e65b354c9d60c414b14efbf99ef31e6206447",
+        "restoredSha": "90d79520156e6a3acd11e353af9e65b354c9d60c414b14efbf99ef31e6206447"
+      },
+      {
+        "id": "HO04",
+        "status": "killed",
+        "failed": [
+          "hook.courtesy-deny git push --force origin adlc/t-1"
+        ],
+        "passed": 1,
+        "ms": 6095,
+        "beforeSha": "90d79520156e6a3acd11e353af9e65b354c9d60c414b14efbf99ef31e6206447",
+        "restoredSha": "90d79520156e6a3acd11e353af9e65b354c9d60c414b14efbf99ef31e6206447"
+      },
+      {
+        "id": "HO05",
+        "status": "obsolete-anchor"
+      },
+      {
+        "id": "HO06",
+        "status": "obsolete-anchor"
+      },
+      {
+        "id": "HO07",
+        "status": "killed",
+        "failed": [
+          "hook.protect-commands-denied / hook.deny.protected-command: configured commands extend built-in denies"
+        ],
+        "passed": 0,
+        "ms": 54667,
+        "beforeSha": "90d79520156e6a3acd11e353af9e65b354c9d60c414b14efbf99ef31e6206447",
+        "restoredSha": "90d79520156e6a3acd11e353af9e65b354c9d60c414b14efbf99ef31e6206447"
+      },
+      {
+        "id": "HO08",
+        "status": "killed",
+        "failed": [
+          "hook.edit-path-must-be-canonical: hard links, links and streams"
+        ],
+        "passed": 20,
+        "ms": 11832,
+        "beforeSha": "90d79520156e6a3acd11e353af9e65b354c9d60c414b14efbf99ef31e6206447",
+        "restoredSha": "90d79520156e6a3acd11e353af9e65b354c9d60c414b14efbf99ef31e6206447"
+      },
+      {
+        "id": "HO09",
+        "status": "obsolete-anchor"
+      },
+      {
+        "id": "HO10",
+        "status": "obsolete-anchor"
+      },
+      {
+        "id": "LA01",
+        "status": "killed",
+        "failed": [
+          "land.refused-when-the-verify-gate-is-gone-from-the-session"
+        ],
+        "passed": 0,
+        "ms": 52416,
+        "beforeSha": "236ce4d05713dfdb9e1219a4607f7c10ccfb7cc68a8c4dba210e90571c0eda1f",
+        "restoredSha": "236ce4d05713dfdb9e1219a4607f7c10ccfb7cc68a8c4dba210e90571c0eda1f"
+      },
+      {
+        "id": "LA02",
+        "status": "killed",
+        "failed": [
+          "land.verified-binds-the-commits-that-wrote-the-gate-and-the-round: the review round re-written after a product change"
+        ],
+        "passed": 0,
+        "ms": 57321,
+        "beforeSha": "236ce4d05713dfdb9e1219a4607f7c10ccfb7cc68a8c4dba210e90571c0eda1f",
+        "restoredSha": "236ce4d05713dfdb9e1219a4607f7c10ccfb7cc68a8c4dba210e90571c0eda1f"
+      },
+      {
+        "id": "LA03",
+        "status": "killed",
+        "failed": [
+          "approve.refuses-a-pull-request-head-that-is-not-the-session-branch-tip"
+        ],
+        "passed": 0,
+        "ms": 56988,
+        "beforeSha": "236ce4d05713dfdb9e1219a4607f7c10ccfb7cc68a8c4dba210e90571c0eda1f",
+        "restoredSha": "236ce4d05713dfdb9e1219a4607f7c10ccfb7cc68a8c4dba210e90571c0eda1f"
+      },
+      {
+        "id": "LA04",
+        "status": "killed",
+        "failed": [
+          "land.agent-opened-pr-redone-and-take-recovers"
+        ],
+        "passed": 0,
+        "ms": 48194,
+        "beforeSha": "236ce4d05713dfdb9e1219a4607f7c10ccfb7cc68a8c4dba210e90571c0eda1f",
+        "restoredSha": "236ce4d05713dfdb9e1219a4607f7c10ccfb7cc68a8c4dba210e90571c0eda1f"
+      },
+      {
+        "id": "LA05",
+        "status": "killed",
+        "failed": [
+          "approve.refuses-a-pull-request-whose-head-does-not-contain-the-base"
+        ],
+        "passed": 0,
+        "ms": 56133,
+        "beforeSha": "236ce4d05713dfdb9e1219a4607f7c10ccfb7cc68a8c4dba210e90571c0eda1f",
+        "restoredSha": "236ce4d05713dfdb9e1219a4607f7c10ccfb7cc68a8c4dba210e90571c0eda1f"
+      },
+      {
+        "id": "LA06",
+        "status": "killed",
+        "failed": [
+          "land.branch-kept: the human merges the pinned head; done is derived"
+        ],
+        "passed": 0,
+        "ms": 62425,
+        "beforeSha": "236ce4d05713dfdb9e1219a4607f7c10ccfb7cc68a8c4dba210e90571c0eda1f",
+        "restoredSha": "236ce4d05713dfdb9e1219a4607f7c10ccfb7cc68a8c4dba210e90571c0eda1f"
+      },
+      {
+        "id": "LA07",
+        "status": "killed",
+        "failed": [
+          "land.branch-kept: the human merges the pinned head; done is derived"
+        ],
+        "passed": 0,
+        "ms": 74427,
+        "beforeSha": "236ce4d05713dfdb9e1219a4607f7c10ccfb7cc68a8c4dba210e90571c0eda1f",
+        "restoredSha": "236ce4d05713dfdb9e1219a4607f7c10ccfb7cc68a8c4dba210e90571c0eda1f"
+      },
+      {
+        "id": "SU01",
+        "status": "killed",
+        "failed": [
+          "status.running-sessions-are-ordered-by-their-latest-progress"
+        ],
+        "passed": 0,
+        "ms": 3093,
+        "beforeSha": "a3ad5bac16e7cb270ab41fc3b844de904f8232a87d15495668a54282f379aa6a",
+        "restoredSha": "a3ad5bac16e7cb270ab41fc3b844de904f8232a87d15495668a54282f379aa6a"
+      },
+      {
+        "id": "SU02",
+        "status": "killed",
+        "failed": [
+          "status.ready-excludes a ticket unsized"
+        ],
+        "passed": 0,
+        "ms": 1825,
+        "beforeSha": "a3ad5bac16e7cb270ab41fc3b844de904f8232a87d15495668a54282f379aa6a",
+        "restoredSha": "a3ad5bac16e7cb270ab41fc3b844de904f8232a87d15495668a54282f379aa6a"
+      },
+      {
+        "id": "SU03",
+        "status": "killed",
+        "failed": [
+          "status.rows-name-state-and-next-command"
+        ],
+        "passed": 220,
+        "ms": 14839,
+        "beforeSha": "a3ad5bac16e7cb270ab41fc3b844de904f8232a87d15495668a54282f379aa6a",
+        "restoredSha": "a3ad5bac16e7cb270ab41fc3b844de904f8232a87d15495668a54282f379aa6a"
+      },
+      {
+        "id": "SU04",
+        "status": "killed",
+        "failed": [
+          "card.role-names-are-own-keys-of-the-config"
+        ],
+        "passed": 0,
+        "ms": 1983,
+        "beforeSha": "a3ad5bac16e7cb270ab41fc3b844de904f8232a87d15495668a54282f379aa6a",
+        "restoredSha": "a3ad5bac16e7cb270ab41fc3b844de904f8232a87d15495668a54282f379aa6a"
+      },
+      {
+        "id": "SU05",
+        "status": "killed",
+        "failed": [
+          "status.metrics-ignores-withdrawn (F2): a withdrawn finding is not tallied or promoted"
+        ],
+        "passed": 0,
+        "ms": 3706,
+        "beforeSha": "a3ad5bac16e7cb270ab41fc3b844de904f8232a87d15495668a54282f379aa6a",
+        "restoredSha": "a3ad5bac16e7cb270ab41fc3b844de904f8232a87d15495668a54282f379aa6a"
+      },
+      {
+        "id": "SUF01",
+        "status": "killed",
+        "failed": [
+          "doctor.refuses-to-regenerate-over-a-broken-managed-block-or-settings"
+        ],
+        "passed": 2,
+        "ms": 83616,
+        "beforeSha": "5fb772051616b084d9be7f0055b32d0e6032cb2cb583c458521c68df67d0f10a",
+        "restoredSha": "5fb772051616b084d9be7f0055b32d0e6032cb2cb583c458521c68df67d0f10a"
+      },
+      {
+        "id": "SUF02",
+        "status": "killed",
+        "failed": [
+          "doctor.skill-readiness-current-host: disabled Codex metadata cannot hide behind the Claude copy"
+        ],
+        "passed": 7,
+        "ms": 124041,
+        "beforeSha": "5fb772051616b084d9be7f0055b32d0e6032cb2cb583c458521c68df67d0f10a",
+        "restoredSha": "5fb772051616b084d9be7f0055b32d0e6032cb2cb583c458521c68df67d0f10a"
+      },
+      {
+        "id": "SUF03",
+        "status": "killed",
+        "failed": [
+          "precommit.skipped-when-existing"
+        ],
+        "passed": 3,
+        "ms": 157867,
+        "beforeSha": "5fb772051616b084d9be7f0055b32d0e6032cb2cb583c458521c68df67d0f10a",
+        "restoredSha": "5fb772051616b084d9be7f0055b32d0e6032cb2cb583c458521c68df67d0f10a"
+      },
+      {
+        "id": "SUF04",
+        "status": "killed",
+        "failed": [
+          "init.guides-repo-skills-only (F1): a skill in the home folder only is not proposed"
+        ],
+        "passed": 4,
+        "ms": 102582,
+        "beforeSha": "5fb772051616b084d9be7f0055b32d0e6032cb2cb583c458521c68df67d0f10a",
+        "restoredSha": "5fb772051616b084d9be7f0055b32d0e6032cb2cb583c458521c68df67d0f10a"
+      },
+      {
+        "id": "EN01",
+        "status": "killed",
+        "failed": [
+          "env.down --rm --force is human-only and removes a clean, published worktree"
+        ],
+        "passed": 0,
+        "ms": 7416,
+        "beforeSha": "ecfb01da5722f891507724734fa1adf49c4c556ad4999255008afbc654e7b412",
+        "restoredSha": "ecfb01da5722f891507724734fa1adf49c4c556ad4999255008afbc654e7b412"
+      },
+      {
+        "id": "EN02",
+        "status": "killed",
+        "failed": [
+          "env.down --rm: an untracked file beside tracked ones is kept, even in a disposable directory"
+        ],
+        "passed": 1,
+        "ms": 8077,
+        "beforeSha": "ecfb01da5722f891507724734fa1adf49c4c556ad4999255008afbc654e7b412",
+        "restoredSha": "ecfb01da5722f891507724734fa1adf49c4c556ad4999255008afbc654e7b412"
+      },
+      {
+        "id": "EN03",
+        "status": "killed",
+        "failed": [
+          "env.offline-up-refuses-before-hook"
+        ],
+        "passed": 0,
+        "ms": 50738,
+        "beforeSha": "ecfb01da5722f891507724734fa1adf49c4c556ad4999255008afbc654e7b412",
+        "restoredSha": "ecfb01da5722f891507724734fa1adf49c4c556ad4999255008afbc654e7b412"
+      },
+      {
+        "id": "EN04",
+        "status": "killed",
+        "failed": [
+          "env.up: a value that cannot be quoted is refused before anything is written"
+        ],
+        "passed": 0,
+        "ms": 11977,
+        "beforeSha": "ecfb01da5722f891507724734fa1adf49c4c556ad4999255008afbc654e7b412",
+        "restoredSha": "ecfb01da5722f891507724734fa1adf49c4c556ad4999255008afbc654e7b412"
+      },
+      {
+        "id": "PR01",
+        "status": "killed",
+        "failed": [
+          "argv, cwd, env, output tails and exit codes survive spawning"
+        ],
+        "passed": 0,
+        "ms": 2074,
+        "beforeSha": "e7aa07f659408bc0f1a2cb5d3fb409d906a5e7c182e6383fabd13c4f6d74e78c",
+        "restoredSha": "e7aa07f659408bc0f1a2cb5d3fb409d906a5e7c182e6383fabd13c4f6d74e78c"
+      },
+      {
+        "id": "PR02",
+        "status": "killed",
+        "failed": [
+          "argv, cwd, env, output tails and exit codes survive spawning"
+        ],
+        "passed": 0,
+        "ms": 2078,
+        "beforeSha": "e7aa07f659408bc0f1a2cb5d3fb409d906a5e7c182e6383fabd13c4f6d74e78c",
+        "restoredSha": "e7aa07f659408bc0f1a2cb5d3fb409d906a5e7c182e6383fabd13c4f6d74e78c"
+      },
+      {
+        "id": "PR03",
+        "status": "killed",
+        "failed": [
+          "available.a-directory-named-like-the-tool-is-not-an-executable"
+        ],
+        "passed": 0,
+        "ms": 2399,
+        "beforeSha": "e7aa07f659408bc0f1a2cb5d3fb409d906a5e7c182e6383fabd13c4f6d74e78c",
+        "restoredSha": "e7aa07f659408bc0f1a2cb5d3fb409d906a5e7c182e6383fabd13c4f6d74e78c"
+      },
+      {
+        "id": "CC01",
+        "status": "killed",
+        "failed": [
+          "json.every-nonzero-exit-has-next-cmd: policy"
+        ],
+        "passed": 5,
+        "ms": 112437,
+        "beforeSha": "0abe445c7ff4b3d0151d4c291160afb1a8df221b64d21a204b706223e46d28f9",
+        "restoredSha": "0abe445c7ff4b3d0151d4c291160afb1a8df221b64d21a204b706223e46d28f9"
+      },
+      {
+        "id": "CC02",
+        "status": "killed",
+        "failed": [
+          "usage.errors-name-the-problem-and-a-next-command"
+        ],
+        "passed": 0,
+        "ms": 51427,
+        "beforeSha": "0abe445c7ff4b3d0151d4c291160afb1a8df221b64d21a204b706223e46d28f9",
+        "restoredSha": "0abe445c7ff4b3d0151d4c291160afb1a8df221b64d21a204b706223e46d28f9"
+      },
+      {
+        "id": "CC03",
+        "status": "killed",
+        "failed": [
+          "json.every-nonzero-exit-has-next-cmd: usage"
+        ],
+        "passed": 0,
+        "ms": 59891,
+        "beforeSha": "0abe445c7ff4b3d0151d4c291160afb1a8df221b64d21a204b706223e46d28f9",
+        "restoredSha": "0abe445c7ff4b3d0151d4c291160afb1a8df221b64d21a204b706223e46d28f9"
+      },
+      {
+        "id": "GH01",
+        "status": "killed",
+        "failed": [
+          "ci.state: no checks reported"
+        ],
+        "passed": 3,
+        "ms": 6124,
+        "beforeSha": "98d63cf3e5c8d60781a7d9428d0685bf963dd8af6febcb8c42b88162f80f68b4",
+        "restoredSha": "98d63cf3e5c8d60781a7d9428d0685bf963dd8af6febcb8c42b88162f80f68b4"
+      },
+      {
+        "id": "GH02",
+        "status": "killed",
+        "failed": [
+          "protection.required-checks-and-the-agent-merge-policy"
+        ],
+        "passed": 10,
+        "ms": 9688,
+        "beforeSha": "98d63cf3e5c8d60781a7d9428d0685bf963dd8af6febcb8c42b88162f80f68b4",
+        "restoredSha": "98d63cf3e5c8d60781a7d9428d0685bf963dd8af6febcb8c42b88162f80f68b4"
+      },
+      {
+        "id": "GH03",
+        "status": "killed",
+        "failed": [
+          "protection.required-checks-and-the-agent-merge-policy"
+        ],
+        "passed": 10,
+        "ms": 9711,
+        "beforeSha": "98d63cf3e5c8d60781a7d9428d0685bf963dd8af6febcb8c42b88162f80f68b4",
+        "restoredSha": "98d63cf3e5c8d60781a7d9428d0685bf963dd8af6febcb8c42b88162f80f68b4"
+      },
+      {
+        "id": "GH04",
+        "status": "killed",
+        "failed": [
+          "pr.exactly-one-open-pr-into-the-default-branch-from-this-repository"
+        ],
+        "passed": 0,
+        "ms": 3215,
+        "beforeSha": "98d63cf3e5c8d60781a7d9428d0685bf963dd8af6febcb8c42b88162f80f68b4",
+        "restoredSha": "98d63cf3e5c8d60781a7d9428d0685bf963dd8af6febcb8c42b88162f80f68b4"
+      },
+      {
+        "id": "GH05",
+        "status": "killed",
+        "failed": [
+          "github-tracker.issues-map-to-tickets-and-one-bad-issue-is-isolated"
+        ],
+        "passed": 12,
+        "ms": 19671,
+        "beforeSha": "98d63cf3e5c8d60781a7d9428d0685bf963dd8af6febcb8c42b88162f80f68b4",
+        "restoredSha": "98d63cf3e5c8d60781a7d9428d0685bf963dd8af6febcb8c42b88162f80f68b4"
+      },
+      {
+        "id": "TI01",
+        "status": "killed",
+        "failed": [
+          "tracker.kind-names-a-registered-adapter-not-an-object-property"
+        ],
+        "passed": 0,
+        "ms": 2092,
+        "beforeSha": "49fcade411191339c636b864c29cb813dcbd94adfca2ca098a8c0b0b9340974f",
+        "restoredSha": "49fcade411191339c636b864c29cb813dcbd94adfca2ca098a8c0b0b9340974f"
+      },
+      {
+        "id": "TI02",
+        "status": "killed",
+        "failed": [
+          "ticket.usage-and-offline-writes"
+        ],
+        "passed": 0,
+        "ms": 2793,
+        "beforeSha": "49fcade411191339c636b864c29cb813dcbd94adfca2ca098a8c0b0b9340974f",
+        "restoredSha": "49fcade411191339c636b864c29cb813dcbd94adfca2ca098a8c0b0b9340974f"
+      },
+      {
+        "id": "TI03",
+        "status": "killed",
+        "failed": [
+          "ticket.usage-and-offline-writes"
+        ],
+        "passed": 0,
+        "ms": 2737,
+        "beforeSha": "49fcade411191339c636b864c29cb813dcbd94adfca2ca098a8c0b0b9340974f",
+        "restoredSha": "49fcade411191339c636b864c29cb813dcbd94adfca2ca098a8c0b0b9340974f"
+      },
+      {
+        "id": "MD01",
+        "status": "killed",
+        "failed": [
+          "policy.human-only: ticket: remove a blocker exits 8 under ADLC_AGENT=1 (H2)"
+        ],
+        "passed": 0,
+        "ms": 76898,
+        "beforeSha": "5e298d012f4d6ad5a32375ab50060f4dae8ab8aeac869165777eeb3242218e57",
+        "restoredSha": "5e298d012f4d6ad5a32375ab50060f4dae8ab8aeac869165777eeb3242218e57"
+      },
+      {
+        "id": "MD02",
+        "status": "killed",
+        "failed": [
+          "policy.human-only: ticket: remove needs-review exits 8 under ADLC_AGENT=1 (H2)"
+        ],
+        "passed": 0,
+        "ms": 70876,
+        "beforeSha": "5e298d012f4d6ad5a32375ab50060f4dae8ab8aeac869165777eeb3242218e57",
+        "restoredSha": "5e298d012f4d6ad5a32375ab50060f4dae8ab8aeac869165777eeb3242218e57"
+      },
+      {
+        "id": "MD03",
+        "status": "killed",
+        "failed": [
+          "ticket-rev.kind"
+        ],
+        "passed": 0,
+        "ms": 83463,
+        "beforeSha": "5e298d012f4d6ad5a32375ab50060f4dae8ab8aeac869165777eeb3242218e57",
+        "restoredSha": "5e298d012f4d6ad5a32375ab50060f4dae8ab8aeac869165777eeb3242218e57"
+      },
+      {
+        "id": "MD04",
+        "status": "killed",
+        "failed": [
+          "ticket.x-scalar-only: x-* keys keep scalars and refuse lists and maps (R58)"
+        ],
+        "passed": 0,
+        "ms": 1865,
+        "beforeSha": "5e298d012f4d6ad5a32375ab50060f4dae8ab8aeac869165777eeb3242218e57",
+        "restoredSha": "5e298d012f4d6ad5a32375ab50060f4dae8ab8aeac869165777eeb3242218e57"
+      }
+    ],
+    "original": [
+      {
+        "id": "CT02",
+        "status": "survived",
+        "failed": [],
+        "passed": 1,
+        "ms": 4675,
+        "beforeSha": "869f295af9a56891af093e74454eaf7cf2e96eb07dc2ba14340f486df5e9ae07",
+        "restoredSha": "869f295af9a56891af093e74454eaf7cf2e96eb07dc2ba14340f486df5e9ae07"
+      },
+      {
+        "id": "CT05",
+        "status": "killed",
+        "failed": [
+          "grill.intent-without-H-refused"
+        ],
+        "passed": 0,
+        "ms": 8821,
+        "beforeSha": "869f295af9a56891af093e74454eaf7cf2e96eb07dc2ba14340f486df5e9ae07",
+        "restoredSha": "869f295af9a56891af093e74454eaf7cf2e96eb07dc2ba14340f486df5e9ae07"
+      },
+      {
+        "id": "SE05",
+        "status": "killed",
+        "failed": [
+          "gather.cite-out-of-range-refused"
+        ],
+        "passed": 0,
+        "ms": 8696,
+        "beforeSha": "ac27c8d400312cb4283be0a9809f10c63bb62a2cfb1a1a9820ba857087684937",
+        "restoredSha": "ac27c8d400312cb4283be0a9809f10c63bb62a2cfb1a1a9820ba857087684937"
+      },
+      {
+        "id": "CL06",
+        "status": "killed",
+        "failed": [
+          "p0.at-cap-next-handoff"
+        ],
+        "passed": 0,
+        "ms": 29787,
+        "beforeSha": "a208008cb155d58bd8a1b56f917874629e2961e9fa15d691e8023a33b01f9be0",
+        "restoredSha": "a208008cb155d58bd8a1b56f917874629e2961e9fa15d691e8023a33b01f9be0"
+      },
+      {
+        "id": "GI01",
+        "status": "killed",
+        "failed": [
+          "proof.dirty-is-diagnostic"
+        ],
+        "passed": 0,
+        "ms": 6903,
+        "beforeSha": "c410922c89fe63b2d68d1c832e4b4226554fa5f4a968d6f16ae809a995833dda",
+        "restoredSha": "c410922c89fe63b2d68d1c832e4b4226554fa5f4a968d6f16ae809a995833dda"
+      },
+      {
+        "id": "GI05",
+        "status": "killed",
+        "failed": [
+          "state-write.ignores-staged-files"
+        ],
+        "passed": 0,
+        "ms": 7293,
+        "beforeSha": "c410922c89fe63b2d68d1c832e4b4226554fa5f4a968d6f16ae809a995833dda",
+        "restoredSha": "c410922c89fe63b2d68d1c832e4b4226554fa5f4a968d6f16ae809a995833dda"
+      },
+      {
+        "id": "GI07",
+        "status": "killed",
+        "failed": [
+          "state-write.preserves-edited-session"
+        ],
+        "passed": 0,
+        "ms": 6162,
+        "beforeSha": "c410922c89fe63b2d68d1c832e4b4226554fa5f4a968d6f16ae809a995833dda",
+        "restoredSha": "c410922c89fe63b2d68d1c832e4b4226554fa5f4a968d6f16ae809a995833dda"
+      },
+      {
+        "id": "ST05",
+        "status": "killed",
+        "failed": [
+          "regress.material-clears-later-gates"
+        ],
+        "passed": 0,
+        "ms": 6255,
+        "beforeSha": "31d9fed48136b8954a9392c7c754a6faca4e1089ac0fc688afddc78fe6cdc0b0",
+        "restoredSha": "31d9fed48136b8954a9392c7c754a6faca4e1089ac0fc688afddc78fe6cdc0b0"
+      },
+      {
+        "id": "ST06",
+        "status": "killed",
+        "failed": [
+          "regress.office-hours-clears-brief-hash"
+        ],
+        "passed": 0,
+        "ms": 6509,
+        "beforeSha": "31d9fed48136b8954a9392c7c754a6faca4e1089ac0fc688afddc78fe6cdc0b0",
+        "restoredSha": "31d9fed48136b8954a9392c7c754a6faca4e1089ac0fc688afddc78fe6cdc0b0"
+      },
+      {
+        "id": "CC01",
+        "status": "killed",
+        "failed": [
+          "json.every-nonzero-exit-has-next-cmd: policy"
+        ],
+        "passed": 4,
+        "ms": 32032,
+        "beforeSha": "0abe445c7ff4b3d0151d4c291160afb1a8df221b64d21a204b706223e46d28f9",
+        "restoredSha": "0abe445c7ff4b3d0151d4c291160afb1a8df221b64d21a204b706223e46d28f9"
+      },
+      {
+        "id": "CC03",
+        "status": "killed",
+        "failed": [
+          "json.every-nonzero-exit-has-next-cmd: usage"
+        ],
+        "passed": 0,
+        "ms": 16267,
+        "beforeSha": "0abe445c7ff4b3d0151d4c291160afb1a8df221b64d21a204b706223e46d28f9",
+        "restoredSha": "0abe445c7ff4b3d0151d4c291160afb1a8df221b64d21a204b706223e46d28f9"
+      },
+      {
+        "id": "MD03",
+        "status": "killed",
+        "failed": [
+          "ticket-rev.kind"
+        ],
+        "passed": 0,
+        "ms": 48514,
+        "beforeSha": "5e298d012f4d6ad5a32375ab50060f4dae8ab8aeac869165777eeb3242218e57",
+        "restoredSha": "5e298d012f4d6ad5a32375ab50060f4dae8ab8aeac869165777eeb3242218e57"
+      }
+    ]
+  },
+  "limitations": [
+    "Seven final-sol operators are obsolete before this spike, never counted as kills.",
+    "CT02 and SE04 remain survivors of the inherited covering selections.",
+    "Original 3x3 baseline passed; one subsequent loaded run aborted, another completed with four timeouts and is excluded from speed claims.",
+    "An additional attempted serial control actually inherited concurrency three and was aborted after a UI timeout; the configuration override was verified before the final pair.",
+    "Native and VM pilot runs overlapped different work in another checkout; measured wall-time difference is not a causal estimate of runner overhead.",
+    "Full-suite projection is an estimate, not a whole-suite VM run."
+  ]
+}

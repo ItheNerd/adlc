@@ -45,6 +45,7 @@ export class Git {
     if (this.refs.has(ref)) return this.refs.get(ref)!;
     if (this.absent(ref)) return null;
     const r = await this.run(['rev-parse', '--verify', ref]);
+    if (r.code === 0 && isSha(ref)) this.refs.set(ref, r.stdout.trim());
     return r.code === 0 ? r.stdout.trim() : null;
   }
   async show(ref: string, path: string) {
@@ -52,6 +53,7 @@ export class Git {
     const object = `${this.refs.get(ref) ?? ref}:${path}`;
     if (this.objects.has(object)) return this.objects.get(object)!;
     const r = await this.run(['show', `${ref}:${path}`]);
+    if (r.code === 0 && isSha(ref)) this.objects.set(object, r.stdout);
     return r.code === 0 ? r.stdout : null;
   }
   async files(ref: string, path = '') {
@@ -74,9 +76,7 @@ export class Git {
     return !(await this.exec(['status', '--porcelain'], { cwd }));
   }
   async fetch() {
-    this.refs.clear();
-    this.objects.clear();
-    this.trees.clear();
+    for (const cache of [this.refs, this.objects, this.trees]) cache.clear();
     this.refsLoaded = false;
     this.stale =
       (

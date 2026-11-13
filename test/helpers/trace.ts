@@ -26,9 +26,14 @@ export async function traced<T>(
     return await run(kind === 'cli' ? { GIT_TRACE2_EVENT: trace2, ...env } : env);
   } finally {
     let git: number | undefined;
+    let events: unknown[] = [];
     if (kind === 'cli') {
       try {
-        git = readFileSync(trace2, 'utf8').split('"event":"start"').length - 1;
+        events = readFileSync(trace2, 'utf8')
+          .trim()
+          .split('\n')
+          .map((line) => JSON.parse(line));
+        git = events.filter((e) => (e as { event: string }).event === 'start').length;
       } catch {
         git = 0;
       }
@@ -42,6 +47,8 @@ export async function traced<T>(
       argv: argv.slice(0, 3),
       ms: Math.round(performance.now() - began),
       git,
+      events: process.env.ADLC_SPIKE_DETAILS === '1' ? events : undefined,
+      trace: process.env.ADLC_SPIKE_DETAILS === '1' ? trace2 : undefined,
     };
     appendFileSync(file, JSON.stringify(row) + '\n');
   }

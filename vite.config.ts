@@ -17,6 +17,7 @@ export default defineConfig({
   test: {
     // A committed `.only` fails the run instead of silently skipping the rest of the suite.
     allowOnly: false,
+    execArgv: ['--experimental-vm-modules'],
     // A global core.fsmonitor=true would leave one daemon per temp repo. Housekeeping is off
     // too: every fetch and every push otherwise starts a detached `git maintenance run --auto`
     // that finds nothing to do in a repo of ten commits (two of a step's ~25 processes).
@@ -39,7 +40,7 @@ export default defineConfig({
     // on a quiet 20-thread Windows machine 6 files x 3 tests ran the suite in 430 s where 4 x 3
     // took 613 s, with the same time per test (ADR 0017). `--maxWorkers=3` on a busy machine.
     maxWorkers: Math.max(1, Math.min(6, Math.floor(availableParallelism() / 2))),
-    maxConcurrency: 3,
+    maxConcurrency: Number(process.env.ADLC_TEST_CONCURRENCY ?? 3),
     // Full-ticket flows drive over twenty CLI steps; under Windows suite load they take 200 s.
     testTimeout: 240_000,
     hookTimeout: 240_000,

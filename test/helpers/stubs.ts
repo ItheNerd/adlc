@@ -80,9 +80,10 @@ export function exec(
   /** Pid of the descendant that made `until` true (a stub at its `hang` point), when known. */
   hung?: () => number | undefined,
 ): Promise<Result> {
-  const cli = argv[0] === process.execPath && (argv[1] ?? '').endsWith('cli.js');
+  const entry = argv.findIndex((arg, i) => i > 0 && arg.endsWith('cli.js'));
+  const cli = argv[0] === process.execPath && entry > 0;
   const kind = cli ? 'cli' : argv[0] === 'git' ? 'git' : 'exec';
-  return traced(kind, cli ? argv.slice(2) : argv, options.env, (env) =>
+  return traced(kind, cli ? argv.slice(entry + 1) : argv, options.env, (env) =>
     start(argv, { ...options, env }, until, hung),
   );
 }

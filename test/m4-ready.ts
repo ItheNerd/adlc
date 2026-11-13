@@ -7,8 +7,8 @@ import { reviewInput } from '../src/review.js';
 import type { z } from 'zod';
 import { packedCli } from './helpers/cli.js';
 import { built, repo, toStage, type Repo } from './helpers/repo.js';
-import { exec, installStubs, launcher, pathKey } from './helpers/stubs.js';
-import { terminalArgs } from './helpers/terminal.js';
+import { installStubs, launcher, pathKey } from './helpers/stubs.js';
+import { cliRun } from './helpers/cli-run.js';
 
 /** Branch protection and CI as a repository ready to land has them. */
 export const green = {
@@ -142,14 +142,11 @@ export async function ready(o: Options = {}) {
     /** The CLI with the stubs first on PATH; returns the JSON envelope. */
     async run(args: string[], { at: cwd = at, env, input }: Run = {}) {
       const all = { ADLC_AGENT: '0', [pathKey]: stubs.path(), ...env };
-      const result = await exec(
-        [process.execPath, ...terminalArgs(args, env), bin, ...args, '--json'],
-        {
-          cwd,
-          env: all,
-          input,
-        },
-      );
+      const result = await cliRun(bin, [...args, '--json'], {
+        cwd,
+        env: all,
+        input,
+      });
       try {
         return JSON.parse(result.stdout);
       } catch {
