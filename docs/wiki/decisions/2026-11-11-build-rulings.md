@@ -297,6 +297,20 @@ cache adds invalidation risk for no measured gain; the harness shows no reliable
 unmerged as a record. The remaining levers are process ones from R65: fast lane while iterating, one full
 suite per milestone, never two suites at once, and the full suite on Linux CI once the owner pushes.
 
+## R72: sign all human authority; a real accident-guard parser; fewer commands (2026-11-13)
+
+Sol's adversarial independent count for run 4 at `adlc@162e63a` ([COUNT-4-sol](../../benchmark/COUNT-4-sol.md)):
+signed Brief protection held, but human answers and waivers are unsigned and forgeable (C2 partial); on a
+non-hosted origin any tool's base can be pushed by an agent with filesystem access (C4, tie class for all
+four); symphony-forge's shlex-based recursive deny parser is a stronger accident guard than ADLC's flat
+rows; ADLC needs more commands than symphony-forge on S3, S4 and S7 (21/20/16 vs 13/18/13).
+
+Ruling: (1) every human-only authority — intent answers, waivers, `--steal`, `--allow-overlap` — is recorded
+as a signed tag and verified by `land` and base CI; (2) the hook gets a small tokenizer (split on shell
+separators, unwrap `bash -c`/`sh -c`/`cmd /c`/`pwsh -c`, strip `env`/`sudo`/assignment prefixes, basename
+match), at least as strong as symphony-forge's, documented as an accident guard; (3) cut S3, S4 and S7 to at
+or below symphony-forge's counts without hiding a gate. Then reconcile with Spark's RESULTS-4.
+
 ## Environment facts learned
 
 - On 2026-11-11 the owner's global git config had `core.fsmonitor=true`; each temporary test repo left a
