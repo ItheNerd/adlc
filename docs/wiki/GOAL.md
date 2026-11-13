@@ -161,6 +161,15 @@ the third independent lens when the other two have already looked.
 - The software-factory definition (Agent-Architects breakdown, B1–B48) must always hold: enforce it with an
   automated check, not only periodic audits.
 
+## Incident, 2026-11-13: agent wrote to the owner's home
+
+On 2026-11-13 at 01:38 an agent (during the R62 signed-approval build) generated an unencrypted SSH key at
+`C:/Users/Jay/.ssh/adlc_approve(.pub)` on the owner's machine, following the README setup literally. The
+repo's `.adlc/allowed_signers` trusts no key, so it carries no authority. Left in place for the owner to
+remove. Rule from then on: every brief that may run key, credential or git-config commands sets `HOME`,
+`USERPROFILE` and `GIT_CONFIG_GLOBAL` to a scratch directory first; nothing writes outside the repo,
+worktrees or scratch.
+
 ## Done means
 
 All B1–B32 and all 17 brief requirements are met by a mechanism with a passing named test; every §12
