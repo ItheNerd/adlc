@@ -324,7 +324,7 @@ Ruling: (1) F-J is a defect: the human `land` at a non-hosted boundary issues th
 tree it pushes, so later lands verify base history; batch land runs literally. (2) F-H: `env down --rm`
 pushes the session's unpushed evidence itself. (3) F25 stacking is CUT for v1: the council skipped it in
 the comparative report because a part built on an unmerged base must be re-reviewed on every base change,
-and ADLC's overlap check plus `After` ordering already sequence dependent work; revisit on owner demand.
+and ADLC's overlap check plus `blocked_by` ordering already sequence dependent work; revisit on owner demand.
 Both (1) and (2) go to Sol after the R72 pass (same modules); then run 5.
 
 ## Environment facts learned
