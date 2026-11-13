@@ -13,7 +13,7 @@ Historical record of the effort to build the ADLC software factory. Every claim 
 - [Director rulings, 2026-11-11](decisions/2026-11-11-director-rulings.md): 24 rulings after council rounds 1–2, R25–R36 after round-3 grilling, and what was cut.
 - [Round-3 dispositions, 2026-11-11](../council/round3-dispositions.md): the outcome of each of the 60 round-3 grilling findings and the DESIGN section changed.
 - [Round-4 rulings, 2026-11-11](decisions/2026-11-11-director-rulings.md#rulings-after-the-baseline-reference-round-4): R37–R49 after the baseline became the base requirement; cut-list changes.
-- [Build rulings, 2026-11-11–12](decisions/2026-11-11-build-rulings.md): R50–R58 recorded budgets, reviews, round-5 features and round-6 guides dispositions; R59 ruled on the closing traceability ledger.
+- [Build rulings, 2026-11-11–13](decisions/2026-11-11-build-rulings.md): R50–R58 recorded budgets, reviews, round-5 features and round-6 guides dispositions; R59 ruled on the closing traceability ledger; R60–R73 (2026-11-12–13) ruled dogfood fixes, the objective benchmark, signed approvals, parity, test value, structural enforcement, the signed default and the run-4 reconciliation.
 - [Round-4 dispositions, 2026-11-11](../council/round4-dispositions.md): each baseline gap and conflict, the three votes, the decision, line cost; section-3 features adopted and deferred; final module budgets.
 
 ## Design
@@ -35,6 +35,8 @@ Historical record of the effort to build the ADLC software factory. Every claim 
 
 These historical records are bounded by their dates and reviewed revisions.
 
+Extended 2026-11-13 at `adlc@bc3df8c` with the reviews, ADRs, benchmark, research, dogfood, release and baseline records below; the 2026-11-12 reconciliation above is unchanged.
+
 ### Wiki pages
 
 - [Brief: the ADLC software factory](brief.md)
@@ -46,6 +48,9 @@ These historical records are bounded by their dates and reviewed revisions.
 ### Reviews
 
 - [Whole-repo audit: design, leanness, performance (Spark)](../reviews/audit-spark.md)
+- [Final sign-off review, hand-driven correctness (Opus)](../reviews/final-opus.md): ship after fixes; 2 major gate-integrity bypasses F1/F2 at `196b7b1`.
+- [Final sign-off, mutation sample (Sol)](../reviews/final-sol.md): 120-mutant sample at `196b7b1`, 118/120 killed (98.3%), two real survivors.
+- [Final sign-off, design and experience (Spark)](../reviews/final-spark.md): no blocker or major at `196b7b1`, 5 minors.
 - [Guardrail violations](../reviews/guardrail-violations.md)
 - [M1 test-veracity review by mutation (Fable)](../reviews/m1-fable-mutation.md)
 - [M1 review: correctness and spec conformance (Opus)](../reviews/m1-opus.md)
@@ -61,9 +66,18 @@ These historical records are bounded by their dates and reviewed revisions.
 - [M6 review (Opus): correctness, trust boundaries, first-run reality](../reviews/m6-opus.md)
 - [M6 experience review: agent + human surface (Spark)](../reviews/m6-spark.md)
 - [Defects found while hardening the suite against mutants](../reviews/mutation-defects.md)
+- [Second mutation campaign](../reviews/mutation2.md): 595 first-order mutants over the review, hook, land, env and guides code; two real defects fixed.
+- [Parity pass review (Spark)](../reviews/parity-spark.md): 1 blocker (`ticket new --start`), 2 majors against ADR 0031/0032.
+- [R62 independent review (Astra)](../reviews/r62-independent.md): no remaining blocker or major after two major fixes; no signature bypass established.
+- [R62 adversarial re-verification (Opus)](../reviews/r62-opus.md): N1–N3 closed structurally at `976231b`; GitHub fence and key hygiene remain.
+- [R62 adversarial review (Spark)](../reviews/r62-spark.md): sign off with minors; test removal R65-compliant.
+- [R67 adversarial review (Spark)](../reviews/r67-spark.md): F-E fix held at `5113ce0`; text-matching bypasses generalized into R69.
+- [Re-verification of the final sign-off fixes (Opus)](../reviews/reverify-final.md): not ready at `6d67cbe`; both majors reachable via new variants.
 - [Re-verification of the M3 and M4 fix passes (Opus)](../reviews/reverify-m3-m4.md)
 - [M5 independent re-verification — e8cb55d](../reviews/reverify-m5.md)
+- [Test-value audit (Spark)](../reviews/test-value.md): 82 files / 1,044 tests at `72449e7`; no no-ops; suite time is process creation (R68).
 - [Traceability audit — de16f19 (2026-11-12)](../reviews/traceability.md)
+- [Traceability re-audit — cc0bd7f (2026-11-12)](../reviews/traceability-2.md): baseline B1–B48 all met; 827 passed, 1 skipped.
 
 ### Council rounds and dispositions
 
@@ -114,4 +128,46 @@ These historical records are bounded by their dates and reviewed revisions.
 - [ADR 0022: Integrating M6 and completing the readiness audit](../adr/0022-integration-m6-and-audit.md)
 - [ADR 0023: Final fix-and-trim pass](../adr/0023-final-fix-and-trim.md)
 - [ADR 0024: Traceability closing pass](../adr/0024-closing-pass.md)
+- [ADR 0025: Hook continuation joining and program matching](../adr/0025-hook-normalisation.md): fixes the two real mutation-2 defects.
+- [ADR 0026: Shared review freshness and verification docs](../adr/0026-review-freshness-and-doc-drift.md): `proof.unchanged` everywhere; fixes traceability-2 F1–F3.
+- [ADR 0027: Dogfood fixes](../adr/0027-dogfood-fixes.md): R60 pass at cap 5,300; prefers data, templates and better NEXTs.
+- [ADR 0028: Simplification pass 3](../adr/0028-simplification-pass-3.md): 5,258 → 5,198 lines; restores the 5,200 ceiling.
+- [ADR 0029: Final sign-off fixes](../adr/0029-final-sign-off-fixes.md): implements the final-opus and final-spark findings.
+- [ADR 0030: SSH-signed human approvals (R62)](../adr/0030-signed-approvals.md): authority from signed tags over the Brief digest / exact tree.
+- [ADR 0031: R64 parity-pass build specification](../adr/0031-parity-pass.md): G1–G10 plus usability; core ≤ 5,350.
+- [ADR 0032: Parity pass as built (R64–R66)](../adr/0032-parity-pass-build.md): no new dependency, command, problem id, layer or stage.
+- [ADR 0033: R62 hardening and the permanent baseline check](../adr/0033-r62-hardening.md): R62-A/B fixes; TRACE.yaml becomes a permanent suite check.
+- [ADR 0034: Spark parity review fixes](../adr/0034-parity-fixes.md): the parity-spark blocker and majors, each with a failing-first regression.
+- [ADR 0035: Last benchmark losses (R67)](../adr/0035-last-losses.md): F-E, safety rows, scoped repair; cap 5,420.
+- [ADR 0037: Structural enforcement (R69)](../adr/0037-structural-enforcement.md): authority lives in git history and the host.
+- [ADR 0038: Signed approvals by default (R70.1)](../adr/0038-signed-default.md): the unsigned mode becomes an explicit, warned opt-in.
+
+ADR 0036 (R68 spike) exists only on the unmerged `spike/test-speed` branch at `334c58a`; R71 ruled on 2026-11-13 not to adopt it.
+
 - [Architecture decision records](../adr/README.md)
+
+### Benchmark (R61, R66–R73)
+
+- [Benchmark protocol](../benchmark/PROTOCOL.md): objective head-to-head vs super-board, symphony-forge and sdlc-loop; "objectively better" means zero GAPs and zero LOSS.
+- [Run 1 results](../benchmark/RESULTS.md): at `6d67cbe`, NOT objectively better; 12 GAP rows, usability LOSS vs super-board/symphony-forge.
+- [Run 2 results](../benchmark/RESULTS-2.md): at `7fac0d6`, 12 GAPs closed, 1 new GAP; usability/safety LOSS vs symphony-forge.
+- [Run 3 results](../benchmark/RESULTS-3.md): at `5113ce0`, "objectively better by protocol" — overturned by the audit.
+- [Honesty audit of run 3 (Opus)](../benchmark/AUDIT.md): verdict does not stand; C2 self-approval and uneven counting led to R70.
+- [Run 4 independent count (Sol)](../benchmark/COUNT-4-sol.md): signed Brief held; wait-answers forgeable; the S3/S4/S7 command gap led to R72.
+- [Run 4 results (Spark)](../benchmark/RESULTS-4.md): at `162e63a`, 10 WIN / 3 TIE / 2 LOSS; F-J, F-H and the stacking CUT led to R73.
+
+### Research essence
+
+- [sdlc-loop essence vs ADLC](../research/sdlc-loop-essence.md), 2026-11-13: 19 elements, 10 preserved / 8 weakened / 1 deliberately dropped; R66 restores 2–5.
+
+### Dogfood
+
+- [Dogfood run: ticket t-2 through ADLC itself](../dogfood/RUN.md), 2026-11-12: done through every stage; 8 major usability faults; landed patch in `change.patch`.
+
+### Release
+
+- [0.1.0 release notes](../release/0.1.0.md): draft; the `<<SHA>>`/`<<TESTS>>`/`<<LINES>>` placeholders were still open at `adlc@bc3df8c`.
+
+### Baseline check
+
+- [Software-factory capability ledger](../baseline/TRACE.yaml): B1–B48 with per-item evidence; enforced by a permanent suite test since `d8e2382`.

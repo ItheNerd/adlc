@@ -177,3 +177,83 @@ acceptance test exists and passes; budgets hold; the three review lenses report 
 the final tree; `init --yes` on a fresh repo ends with `doctor` green; the README quickstart works
 literally; and the remaining unverified items (Linux, macOS, Node 24, live Claude Code hooks, hosted CI,
 npm publish) are listed plainly for the owner.
+
+## State as of `adlc@bc3df8c` (2026-11-13) — supersedes the states above
+
+- Done since `a484927`: dogfood fixes under R60 (`a748f7e` own fixture config for F1;
+  `2334651` friction F2–F5, F7–F16, F18, F21; ADR 0027 at `c8bfcd9`; re-run `fdb745d`),
+  then simplification pass 3 back to 5,198/5,200 (`196b7b1`, ADR 0028) and draft release
+  notes (`8390308`).
+- Final sign-off at `196b7b1`: Opus hand-driven correctness (`3b91913`, 2 major gate
+  bypasses F1/F2), Spark design (`508d876`, minors only), Sol mutation sample (`e0d2ca5`,
+  118/120 = 98.3%); fixes at `6d67cbe` (ADR 0029); Opus adversarial re-verification
+  (`1c15bbc`) showed both majors still reachable (12 of 22 shell variants, two non-force
+  push sequences) → council round 7 and R62.
+- R62 signed approvals (`f25caee`, `4ddab11`, ADR 0030): human authority only from
+  SSH-signed tags over the Brief digest / exact tree; verified (`976231b`), adversarially
+  reviewed (Opus `d22ece4`, Spark, Astra independent), hardened with the baseline trace
+  merged (`e6b784b`, ADR 0033). The build generated a key in the owner's home at 01:38;
+  the scratch-HOME rule was recorded (`d5a19b7`, `51340af`).
+- R63 (owner skills as default slots) was ruled (`ed2f7f5`) then superseded the same day
+  at the owner's request (`6153555`); slots stay `builtin`.
+- R61 objective benchmark (protocol `23be793`): run 1 at `6d67cbe` (`d9051ee`) — NOT
+  objectively better: 12 GAP rows (G1–G10), usability LOSS vs super-board and
+  symphony-forge. R64 parity pass: spec ADR 0031 (`cf29955`), examples `38b0e8f`,
+  protocols/usability `7fac0d6` (ADR 0032); Spark parity review (`10be3c1`, 1 blocker +
+  2 majors) fixed (`3543c94`, ADR 0034).
+- sdlc-loop essence study (`cf29955`): 19 elements, 10 preserved / 8 weakened / 1
+  deliberately dropped; R66 restores 2–5 (`540b6eb`, `ef41264`); owner: essence only,
+  never prose.
+- Baseline traceability made permanent: `d8e2382` checks `docs/baseline/TRACE.yaml` in
+  the suite.
+- R65 test-value audit (`6c8d33f`); audit at `72449e7` (`8b36972`, R68): 82 files / 1,044
+  tests, ~40 min quiet / ~69 loaded, no no-ops, ~8% safe savings; the time is process
+  creation. The R68 speed spike measured no gain and was not adopted, branch unmerged
+  (R71, `fb19f86`).
+- Benchmark run 2 at `7fac0d6` (`72449e7`, R67): 12 GAPs closed, 1 new GAP (SB-n7
+  secret guards), usability LOSS and safety LOSS vs symphony-forge including the F-E
+  push-then-sync bypass. R67 fixes at `5113ce0` (ADR 0035; cap 5,420 authorized); Spark's
+  R67 review (`d8d9389`) led to R69 structural enforcement (`a9cacae`, ADR 0037):
+  hooks and rows are accident guards; `land`, base CI and host protection enforce.
+- Benchmark run 3 at `5113ce0` (`f8651bf`): "objectively better by protocol" — overturned
+  by Opus's honesty audit (`cf0ade6`, AUDIT.md): C2 self-approval in unsigned mode,
+  `cmd`/`bash -c` wrappers passed the hook, unreviewed code reached main, uneven command
+  counting; corrected to usability LOSS vs symphony-forge / TIE vs super-board, safety TIE
+  vs symphony-forge. R70 (`f6d611f`): signed approvals the default (`162e63a`, ADR 0038),
+  a counting checklist in PROTOCOL.md, run 4 with two independent counters.
+- Benchmark run 4 at `162e63a`: Sol's independent count (`9966f08`) and Spark's results
+  (`4176f73`): 10 WIN / 3 TIE / 2 LOSS — not objectively better. Forgeable wait-answers
+  (F-K) and the S3/S4/S7 command gap went to R72 (`5cd6645`, in flight at this commit);
+  F-J second landing on a non-hosted origin, F-H env-down push, and the F25 stacking CUT
+  went to R73 (`dc57570`, `bc3df8c`).
+- Measured caps at this commit (read from `test/budget.test.ts` on 2026-11-13, suite not
+  run): runtime source ≤ 5,420 (R67, ADR 0035); shipped agent prose ≤ 900; per-module
+  ceilings equal measured size rounded up to ten (DESIGN §11 + ADR 0037 overrides);
+  `problems.json` ≤ 303; skill ≤ 100 lines, cards ≤ 40 each; AGENTS.md ≤ 25,
+  CONTRIBUTING.md ≤ 80.
+- In flight at this commit: R72 fix pass (sign all human authority; a tokenizer
+  accident-guard parser; cut S3/S4/S7 to at or below symphony-forge).
+- Remaining, in order:
+  1. Land the R72 pass; reconcile with RESULTS-4.
+  2. R73 fixes (Sol, same modules, after R72): F-J second landing on a non-hosted
+     origin (human `land` issues the signed merge tag over the tree it pushes; batch
+     land runs literally); F-H `env down --rm` pushes the session's unpushed evidence
+     itself.
+  3. Re-verification of both passes by models other than the fixers (owner rules of
+     2026-11-12 ~22:45).
+  4. Benchmark run 5 with two counters; repeat targeted passes until zero GAP and zero
+     LOSS.
+  5. Best-of-three release verdict (Spark, Opus, Fable).
+  6. Release notes `docs/release/0.1.0.md` (the `<<SHA>>`/`<<TESTS>>`/`<<LINES>>`
+     placeholders are still open).
+  7. Owner-only list: push, hosted CI, live Claude Code and Codex sessions, a real
+     GitHub landing, Linux/macOS/Node 24, npm publish under `adlc-loop`.
+
+## Note, 2026-11-13 at `adlc@bc3df8c`: "Done means" baseline is B1–B48 and 18 requirements
+
+The older text above is kept as written; these numbers supersede it. "Done" is measured
+against baseline B1–B48 and all 18 brief requirements (traceability-2 at `cc0bd7f`,
+GOAL state at `a484927` on 2026-11-12), not the B1–B32 / 17 baseline written 2026-11-11.
+The runtime source cap is 5,420, via R58 (5,200, superseding R51's 4,600) → R60 (5,300
+for the dogfood pass, back to 5,200 after) → R64 (5,350 for the parity pass) → R67
+(5,420, ADR 0035); the 4,600 in "Non-negotiables" item 2 is stale history.
