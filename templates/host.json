@@ -85,6 +85,14 @@
     [
       "(?:^|[;&|()])\\s*(?:(?:\\S+=\\S+|env|sudo|command)\\s+)*gh\\s+api\\b[^\\r\\n;&|]*(?:(?:-X|--method[=\\s]+)\\s*(?:PATCH|PUT|POST|DELETE)\\b|(?:-f|-F|--(?:raw-)?field)[=\\s])",
       "API writes are human-only; use adlc land"
+    ],
+    [
+      "GIT_CONFIG_(?:PARAMETERS|COUNT|KEY_\\d+)\\s*=",
+      "Git configuration overrides may skip hooks; use the published policy"
+    ],
+    [
+      "(?:^|[;&|()])\\s*adlc\\s+start\\b[^\\r\\n;&|]*--allow-overlap",
+      "Run human-only commands yourself"
     ]
   ],
   "secretFiles": "(?:^|[\\\\/\\s:\"'=])(?:[\\w-]*\\.env[\\d]*(?:\\.(?!(?:example|sample|template)(?:$|[^\\w.-]))[\\w.-]+)?|\\.adlc\\.env|id_(?:rsa|ed25519|ecdsa)|\\.npmrc|\\.git-credentials|credentials(?:\\.json)?|service-account[\\w.-]*\\.json|[^\\s\\\\/]+\\.pem)(?=$|[^\\w.-])",

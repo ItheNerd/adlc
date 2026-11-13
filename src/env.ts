@@ -1,4 +1,5 @@
 import { commandInfo } from './contracts.js';
+import { approval } from './approval.js';
 import { createHash } from 'node:crypto';
 import { cp, lstat, readdir, readFile, realpath, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -175,6 +176,10 @@ async function entries(git: Git, cwd: string, disposable: string[], force: boole
 export async function down(git: Git, config: Config, key: string, remove: boolean, force: boolean) {
   refuse(!force || remove, 'env.flags', `adlc env down ${key}`, '--force needs --rm');
   refuse(!force || !isAgent(), 'env.force-human', `adlc env down ${key} --rm`);
+  if (force) {
+    const doc = await loadSession(git, key);
+    await approval(git, config, doc, doc.tip!, 'force', 'sign');
+  }
   const main = dirname(git.common),
     retry = `cd "${main}" && adlc env down ${key} --rm${force ? ' --force' : ''}`,
     recovery = join(git.common, 'adlc', 'env', key),

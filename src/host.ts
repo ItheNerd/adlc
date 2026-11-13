@@ -8,7 +8,7 @@ import { type Config, command, configSchema, warnUnsigned } from './config.js';
 
 import { repository, Git } from './git.js';
 import { inScope, isAgent, within, commandMatches, refuse, refusal } from './contracts.js';
-import { Refusal, type Command, type ProblemId } from './contracts.js';
+import { Refusal, type Command } from './contracts.js';
 
 import { proc } from './proc.js';
 
@@ -21,20 +21,46 @@ const hookPayload = z.looseObject({
 });
 
 const passed = { data: null, output: '', next: { cmd: 'adlc next', why: 'Guard passed' } };
-function guard(ok: unknown, id: ProblemId, cmd = 'adlc next'): asserts ok {
-  refuse(ok, id, cmd);
-}
 const deny = (text: string, pattern: string, why: string) =>
   refuse(!new RegExp(pattern, 'i').test(text), 'hook.deny', 'adlc next', why);
+// shortcut: bounded literal shell parsing; computed programs and arbitrary scripts need host isolation.
+function shellCommands(text: string, depth = 0): string[] {
+  if (depth > 4) return [];
+  const chunks = text.replaceAll('`', '(').match(/(?:"[^"]*"|'[^']*'|[^;&|()\n])+/g) ?? [];
+  const result: string[] = [];
+  const program = (s = '') => s.replace(/^(?!\w+=).*[/\\]|\.(exe|cmd|bat)$/gi, '').toLowerCase();
+  for (const chunk of chunks) {
+    const words = (chunk.match(/(?:[^\s"']|"[^"]*"|'[^']*')+/g) ?? []).map((t) =>
+      t.replace(/(["'])(.*?)\1/g, '$2'),
+    );
+    for (const word of words)
+      if (word.includes('$(')) result.push(...shellCommands(word, depth + 1));
+    while (/^(\w+=|env$|sudo$|command$|exec$|nohup$|npx$)/.test(program(words[0]))) {
+      words.shift();
+      while (words[0]?.startsWith('-')) {
+        const option = words.shift()!;
+        if (/^(-[ugUa]|--(user|group|unset|argv0))$/.test(option)) words.shift();
+      }
+    }
+    if (!words.length) continue;
+    words[0] = program(words[0]);
+    const shell = /^(bash|sh|zsh|dash|ksh|cmd|pwsh|powershell|eval)$/.test(words[0]!);
+    const at =
+      words[0] === 'eval' ? 0 : words.findIndex((w) => /^(-[a-z]*c|\/c|-command)$/i.test(w));
+    if (shell && at >= 0) result.push(...shellCommands(words.slice(at + 1).join(' '), depth + 1));
+    result.push(words.map((w) => (/\s/.test(w) ? JSON.stringify(w) : w)).join(' '));
+  }
+  return result;
+}
 async function paths(input: Record<string, unknown>, cwd: string) {
   const value = input.file_path ?? input.notebook_path;
-  guard(typeof value === 'string' && value.trim() && !value.includes('\0'), 'hook.path');
+  refuse(typeof value === 'string' && value.trim() && !value.includes('\0'), 'hook.path');
   const path = resolve(cwd, value);
   let parent = path;
   while (!existsSync(parent)) parent = dirname(parent);
   const canonical = resolve(await realpath(parent), relative(parent, path));
-  guard(!existsSync(path) || statSync(path).nlink === 1, 'hook.symlink');
-  guard(!/:(?![\\/])/.test(path.slice(2)) && fold(canonical) === fold(path), 'hook.symlink');
+  refuse(!existsSync(path) || statSync(path).nlink === 1, 'hook.symlink');
+  refuse(!/:(?![\\/])/.test(path.slice(2)) && fold(canonical) === fold(path), 'hook.symlink');
   return canonical;
 }
 async function feedback(git: Git, config: Config, files: string[]) {
@@ -82,20 +108,20 @@ export const commands: Command<Git, Config>[] = [
           }, 8_000).unref()
         : undefined;
       try {
-        guard(policy.events.includes(event ?? ''), 'hook.event');
+        refuse(policy.events.includes(event ?? ''), 'hook.event');
         let input: Record<string, unknown> = {},
           tool = '',
           text = '',
           path = '';
         if (pre || event === 'PostToolUse') {
           const raw = await proc.stdin();
-          guard(raw.length < 2_000_000, 'hook.payload');
+          refuse(raw.length < 2_000_000, 'hook.payload');
           const payload = hookPayload.parse(JSON.parse(raw));
           tool = payload.tool_name;
           input = payload.tool_input;
-          guard(event !== 'PostToolUse' || editTools.includes(tool), 'hook.tool');
+          refuse(event !== 'PostToolUse' || editTools.includes(tool), 'hook.tool');
           if (shellTools.includes(tool)) {
-            guard(
+            refuse(
               typeof input.command === 'string' &&
                 input.command.trim() &&
                 !input.command.includes('\0'),
@@ -106,7 +132,7 @@ export const commands: Command<Git, Config>[] = [
             text = [input.file_path, input.path, input.glob]
               .filter((s) => typeof s === 'string')
               .join(' ');
-            guard(text.trim() && !text.includes('\0'), 'hook.path');
+            refuse(text.trim() && !text.includes('\0'), 'hook.path');
           } else path = await paths(input, cwd);
         }
         if (pre) {
@@ -121,13 +147,17 @@ export const commands: Command<Git, Config>[] = [
           })
         ).stdout;
         if (event === 'pre-commit' && !raw) return unavailable();
-        guard(raw, 'hook.config');
+        refuse(raw, 'hook.config');
         const config = configSchema.parse(parse(raw));
         warnUnsigned(config);
         const metadata = new URL('../package.json', import.meta.url);
         const version = JSON.parse(readFileSync(metadata, 'utf8')).version as string;
         if (event === 'pre-commit' && config.requires !== version) return unavailable();
-        guard(config.requires === version, 'hook.version', `npm i -g adlc-loop@${config.requires}`);
+        refuse(
+          config.requires === version,
+          'hook.version',
+          `npm i -g adlc-loop@${config.requires}`,
+        );
         if (readTools.includes(tool)) return passed;
         const writes = [...text.matchAll(new RegExp(policy.writes, 'gi'))];
         if (pre && shellTools.includes(tool)) {
@@ -136,10 +166,12 @@ export const commands: Command<Git, Config>[] = [
           const git = /\bpush\b/.test(text) ? await repository(cwd) : null,
             base = git?.branch ?? 'main';
           const escaped = base.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+          const commands = [text, ...shellCommands(text)];
           for (const [pattern, why] of policy.denies)
-            deny(text, pattern.replaceAll('{base}', escaped), why);
+            for (const command of commands)
+              deny(command, pattern.replaceAll('{base}', escaped), why);
           if (git && (await git.exec(['branch', '--show-current'])) === base)
-            deny(text, policy.implicitPush, policy.pushReason);
+            for (const command of commands) deny(command, policy.implicitPush, policy.pushReason);
           if (!writes.length) return passed;
         }
         if (event === 'PostToolUse' && !config.verify.on_edit.length) return passed;
@@ -149,9 +181,9 @@ export const commands: Command<Git, Config>[] = [
           (/^adlc\/t-[1-9]\d*$/.test(await git.exec(['branch', '--show-current'])) &&
             resolve(git.root, '.git') !== git.common);
         const guardEdit = async (name: string, next = 'adlc next') => {
-          guard(!inScope(name, Object.values(owned).map(fold)), 'hook.managed');
-          guard(!inScope(name, config.protect.paths.map(fold)), 'hook.protected');
-          guard(await editable(), 'hook.main-checkout', next);
+          refuse(!inScope(name, Object.values(owned).map(fold)), 'hook.managed');
+          refuse(!inScope(name, config.protect.paths.map(fold)), 'hook.protected');
+          refuse(await editable(), 'hook.main-checkout', next);
         };
         if (event === 'SessionStart') {
           const r = await proc([process.execPath, process.argv[1]!, 'next'], { cwd });
@@ -166,8 +198,8 @@ export const commands: Command<Git, Config>[] = [
             .filter(Boolean);
           if (isAgent())
             for (const path of files.map(fold)) {
-              guard(!inScope(path, [owned.sessions]), 'hook.managed');
-              guard(!inScope(path, config.protect.paths.map(fold)), 'hook.protected');
+              refuse(!inScope(path, [owned.sessions]), 'hook.managed');
+              refuse(!inScope(path, config.protect.paths.map(fold)), 'hook.protected');
             }
           await feedback(git, config, files);
         } else if (event === 'ci') {
@@ -178,7 +210,7 @@ export const commands: Command<Git, Config>[] = [
             refuse(r.code === 0 && !r.timedOut, 'hook.check', 'adlc hook ci', name);
           }
         } else if (event === 'PostToolUse') {
-          guard(within(git.root, path), 'hook.outside');
+          refuse(within(git.root, path), 'hook.outside');
           await feedback(git, config, [relative(git.root, path).replaceAll('\\', '/')]);
         } else if (shellTools.includes(tool)) {
           for (const target of writes) {
@@ -189,7 +221,7 @@ export const commands: Command<Git, Config>[] = [
           }
         } else {
           const name = fold(relative(git.root, path).replaceAll('\\', '/'));
-          guard(within(git.root, path), 'hook.outside');
+          refuse(within(git.root, path), 'hook.outside');
           await guardEdit(name, 'adlc status --ready');
         }
         return passed;

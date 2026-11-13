@@ -1,21 +1,28 @@
-import { confirmApproval, approval } from './approval.js';
+import { refuse, refusal, Refusal, type Command, type Flags } from './contracts.js';
+import type { Stage } from './contracts.js';
+import { hash, validCite, loadSession, now, writeSession, readInput } from './session.js';
+import { badInput, pushFirst, checkpoint, recordAnswers } from './session.js';
+import {
+  stop,
+  view,
+  type Document,
+  type Gate,
+  type Approval,
+  type ApprovalRule,
+} from './session.js';
+import { authorize, approval } from './approval.js';
 import { createTracker } from './tracker/index.js';
 import { parse } from 'yaml';
 import { readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import * as C from './contracts.js';
-import { refuse, refusal, Refusal, type Command, type Flags } from './contracts.js';
-import { type Stage } from './contracts.js';
 
-import { type Config, command, slotFor, template } from './config.js';
+import { type Config, command, slotFor } from './config.js';
 
 import type { Git } from './git.js';
 import { proc } from './proc.js';
 import { taskFile, verifyProofs, runProof } from './proof.js';
-import { hash, validCite, loadSession, now, writeSession, readInput } from './session.js';
-import { badInput, pushFirst, recordAnswers, stop, view, type Document } from './session.js';
-import { type Gate, type Approval, type ApprovalRule } from './session.js';
 
 import { revision, type Ticket } from './tracker/markdown.js';
 
@@ -72,6 +79,7 @@ export async function integrity(
     const cmd = frozen ? out : `adlc ${inspect ? 'advance' : 'approve'} ${s.key}`;
     throw refusal('scope.changed', cmd);
   }
+  await approval(git, config, doc, doc.tip!, 'human');
   if (s.stage !== 'office-hours' && !s.wait) await approval(git, config, doc, doc.tip!, 'brief');
   for (const key of ticket.blocked_by)
     refuse(await tracker.done(key), 'ticket.blocked', `adlc status ${key}`, key);
@@ -242,26 +250,6 @@ async function buildGate({ git, config, doc }: GateContext) {
   refuse(published, 'build.unpublished', `git push origin adlc/${key}`);
 }
 
-async function checkpoint(git: Git, config: Config, doc: Document) {
-  const { key, scope } = doc.meta,
-    ref = `adlc/${key}`,
-    paths = (await git.exec(['status', '--porcelain', '-z', '-uall', '--no-renames']))
-      .split('\0')
-      .flatMap((row) => (row ? [row.slice(3)] : []));
-  const tasks = template(config.plan.tasks, key, git.root);
-  const allowed = [...scope, tasks, `openspec/changes/${key}/**`],
-    outside = paths.filter(
-      (p) => !C.inScope(p, allowed) || C.inScope(p, config.protect.paths) || p.startsWith('.adlc/'),
-    );
-  refuse(!outside.length, 'build.scope', 'git status', outside.join(', '));
-  if (!paths.length) return;
-  await git.exec(['add', '-A', '--pathspec-from-file=-', '--pathspec-file-nul'], {
-    input: paths.map((p) => `:(literal)${p}\0`).join(''),
-  });
-  await git.exec(['commit', '-qm', `adlc ${key}: ${doc.meta.stage} work`]);
-  git.refs.set(ref, (doc.tip = (await git.tip('HEAD'))!));
-  refuse(await git.accepted(doc.tip, ref), 'session.moved', `adlc take ${key}`);
-}
 type AnswerRule = Extract<ApprovalRule, { run: Approval }>;
 const approvalHandlers: Record<string, Approval> = {
   'approve-brief': async ({ git, config, doc, no }) => {
@@ -326,8 +314,7 @@ export async function approve(
   values: Flags = {},
 ) {
   const s = doc.meta,
-    key = s.key,
-    wait = s.wait;
+    { key, wait } = s;
   refuse(wait, 'approve.no-stop', `adlc next ${key}`);
   const action = approvals.find((a) => (a.flag ? values[a.flag] : a.reason === wait.reason));
   const needsAnswer = !action?.flag && C.answerReasons.includes(wait.reason);
@@ -501,8 +488,7 @@ export function commands(
         const input = C.stringFlag(values, 'input'),
           approvingBrief =
             ['approve-brief', 'scope-change'].includes(doc.meta.wait?.reason ?? '') && !values.no;
-        C.refuse(input !== '-', 'usage.args', `adlc approve ${key} -m "Answer"`);
-        if (!approvingBrief) await confirmApproval(git, doc);
+        refuse(input !== '-', 'usage.args', `adlc approve ${key} -m "Answer"`);
         const no = !!values.no,
           messages = input
             ? (await readInput(input, 'approve', key)).trim().split(/\r?\n/)
@@ -522,8 +508,8 @@ export function commands(
           await approve(git, config, d, messages, no, answers, values);
         };
         const approved = await pushFirst(git, key, change, true, async (candidate, sha) => {
+          await authorize(git, config, true)(candidate, sha);
           if (!approvingBrief) return;
-          await confirmApproval(git, candidate, sha);
           if (candidate.meta.brief_hash)
             await approval(git, config, candidate, sha, 'brief', 'sign');
         });
@@ -542,7 +528,7 @@ export function commands(
           drop(d, reason, !!v.defer);
           await extension.leave?.(git, d);
         };
-        const doc = await pushFirst(git, key, change, true);
+        const doc = await pushFirst(git, key, change, true, authorize(git, config));
         const status = v.defer ? 'open' : 'dropped';
         await tracker.write(key, { status }, v.defer ? undefined : body);
         return output(doc, 0);

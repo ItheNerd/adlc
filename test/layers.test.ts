@@ -26,9 +26,10 @@ const layers: Record<string, number> = {
 const sameLayer: Record<string, string[]> = {
   config: ['git'],
   setup: ['host'],
-  claim: ['env'],
+  claim: ['env', 'approval'],
+  env: ['approval'],
   proof: ['env'],
-  review: ['proof'],
+  review: ['proof', 'approval'],
 };
 const ioModules = new Set([
   'fs',

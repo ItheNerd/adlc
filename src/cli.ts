@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import policy from '../templates/cli.json' with { type: 'json' };
 import { parseArgs } from 'node:util';
 import { resolve } from 'node:path';
 import { z } from 'zod';
@@ -47,14 +48,10 @@ const globals = { ...flagOptions('boolean', 'json help version'), ...flagOptions
 const purpose = (c: Command<Git, Config, Document>) =>
   `${c.humanOnly ? 'Human-only. ' : ''}${c.purpose}`;
 const usage =
-  'Usage: adlc <command> [--json] [-C <path>]   (adlc <command> --help: flags, exits, example)\n\n' +
-  `  ${'Command / arguments'.padEnd(100)} Purpose\n` +
-  definitions.map((c) => `  ${`${c.name} ${c.synopsis}`.padEnd(100)} ${purpose(c)}`).join('\n');
-// DESIGN §5 exit classes, and which of them each command can return (help is data, not prose).
-const meaning =
-  '0 ok|2 invalid input|3 gate refused: follow NEXT|4 human stop|5 conflict|7 retry later|8 human-only';
-const exits =
-  'init:0237 doctor:0237 ticket:023578 status:0237 start:023578 next:023457 advance:023457 regress:023457 proof:023457 review:0234578 handoff:0234578 take:023578 wait:23457 approve:0234578 split:02357 drop:023578 env:023578 land:0234578 update:023457 hook:02';
+  policy.usage +
+  definitions
+    .map((c) => '  ' + (c.name + ' ' + c.synopsis).padEnd(100) + ' ' + purpose(c))
+    .join('\n');
 function help(c: Command<Git, Config, Document>) {
   let example = `adlc ${c.name} ${c.synopsis}`;
   while (example.includes('[')) example = example.replace(/\s*\[[^[\]]*\]/g, '');
@@ -63,18 +60,16 @@ function help(c: Command<Git, Config, Document>) {
   const flags = Object.entries(c.args ?? {}).map(
     ([n, o]) => `${n.length > 1 ? '--' : '-'}${n}${o.type === 'string' ? ' <value>' : ''}`,
   );
-  const codes = exits.match(new RegExp(`\\b${c.name}:(\\d+)`))![1]!;
-  return [
-    `adlc ${c.name} ${c.synopsis}`,
-    purpose(c),
-    `Flags: ${[...flags, '--json', '-C <path>'].join(', ')}`,
-    `Exits: ${meaning
-      .split('|')
-      .filter((m) => codes.includes(m[0]!))
-      .join(', ')}; 1 is a bug`,
-    `Example: ${example}`,
-    c.help ?? '',
-  ].join('\n');
+  const codes = policy.exits[c.name as keyof typeof policy.exits];
+  const values: Record<string, string> = {
+    synopsis: 'adlc ' + c.name + ' ' + c.synopsis,
+    purpose: purpose(c),
+    flags: [...flags, '--json', '-C <path>'].join(', '),
+    exits: policy.meaning.filter((m) => codes.includes(m[0]!)).join(', '),
+    example,
+    help: c.help ?? '',
+  };
+  return policy.help.replace(/\{\{(\w+)\}\}/g, (_, key: string) => values[key]!);
 }
 let json = false;
 let data: unknown = null;
@@ -168,6 +163,12 @@ async function main() {
   const context = { cwd, git, config, key, stale, arg, rest, doc: doc!, values: v };
   if (readOnly) syncAge = await git.syncAge();
   let result = await command.run(context);
+  if (command.name === 'review' && v.advance && !result.code)
+    result = await commands.get('advance')!.run!({ ...context, values: {} });
+  if (command.name === 'env' && (result.data as { removed?: boolean })?.removed) {
+    const status = await commands.get('status')!.run!({ ...context, values: {} });
+    result.data = { ...(result.data as object), status: status.data };
+  }
   if (command.name === 'ticket' && v.start)
     result = await commands.get('start')!.run!({
       ...context,

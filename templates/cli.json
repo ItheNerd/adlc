@@ -1,0 +1,35 @@
+{
+  "usage": "Usage: adlc <command> [--json] [-C <path>]   (adlc <command> --help: flags, exits, example)\n\n  Command / arguments                                                                                  Purpose\n",
+  "meaning": [
+    "0 ok",
+    "2 invalid input",
+    "3 gate refused: follow NEXT",
+    "4 human stop",
+    "5 conflict",
+    "7 retry later",
+    "8 human-only"
+  ],
+  "exits": {
+    "init": "0237",
+    "doctor": "0237",
+    "ticket": "023578",
+    "status": "0237",
+    "start": "023578",
+    "next": "023457",
+    "advance": "023457",
+    "regress": "023457",
+    "proof": "023457",
+    "review": "0234578",
+    "handoff": "0234578",
+    "take": "023578",
+    "wait": "23457",
+    "approve": "0234578",
+    "split": "02357",
+    "drop": "023578",
+    "env": "023578",
+    "land": "0234578",
+    "update": "023457",
+    "hook": "02"
+  },
+  "help": "{{synopsis}}\n{{purpose}}\nFlags: {{flags}}\nExits: {{exits}}; 1 is a bug\nExample: {{example}}\n{{help}}"
+}

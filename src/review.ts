@@ -1,7 +1,8 @@
+import { refuse, refusal, type Command, type ProblemId } from './contracts.js';
 import { parse } from 'yaml';
+import { authorize } from './approval.js';
 import { z } from 'zod';
 import * as C from './contracts.js';
-import { refuse, refusal, type Command, type ProblemId } from './contracts.js';
 
 import type { Git } from './git.js';
 import { type Config, template } from './config.js';
@@ -57,6 +58,10 @@ export const commands: Command<Git, Config, session.Document>[] = [
         if (!ok) throw refusal(id, cmd, detail, C.reviewExample);
       };
       check(stage === 'plan' || stage === 'code', 'review.stage');
+      check(
+        !values.advance || (stage === 'code' && ['verify', 'land'].includes(doc.meta.stage)),
+        'review.stage',
+      );
       session.refuseIfWaiting(doc, 'review');
       const cwd = await git.worktree(`adlc/${key}`);
       refuse(cwd === git.root, 'review.cwd', cwd ? `cd "${cwd}"` : `adlc take ${key}`);
@@ -152,7 +157,7 @@ export const commands: Command<Git, Config, session.Document>[] = [
 ];
 export const approvals: session.ApprovalRule[] = [
   {
-    async external({ git, doc, values, messages, no }) {
+    async external({ git, config, doc, values, messages, no }) {
       const id = C.stringFlag(values, 'waive');
       if (!id) return;
       const key = doc.meta.key;
@@ -165,7 +170,7 @@ export const approvals: session.ApprovalRule[] = [
         f.status = 'waived';
         f.resolution = { why: messages.join('; '), cite: answer };
       };
-      const updated = await session.pushFirst(git, key, waive, true);
+      const updated = await session.pushFirst(git, key, waive, true, authorize(git, config, true));
       return {
         data: session.view(updated),
         next: { cmd: `adlc next ${key}`, why: 'Accepted risk recorded; any human stop remains' },

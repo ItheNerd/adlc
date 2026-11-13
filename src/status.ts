@@ -1,8 +1,9 @@
+import entities from '../templates/entities.json' with { type: 'json' };
+import { refuse, refusal, Refusal, type Command } from './contracts.js';
 import { proc } from './proc.js';
 import { command } from './config.js';
 import { readFile } from 'node:fs/promises';
 import * as C from './contracts.js';
-import { refuse, refusal, Refusal, type Command } from './contracts.js';
 
 import { createTracker } from './tracker/index.js';
 import type { Git } from './git.js';
@@ -291,25 +292,12 @@ async function metrics(git: Git, config: Config) {
 }
 
 async function report(data: unknown) {
-  const escape = (value: unknown): string =>
-    (typeof value === 'string' ? value : JSON.stringify(value ?? 'unknown'))
-      .replace(
-        /[&<>"']/g,
-        (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!,
-      )
-      .replaceAll('{{', '&#123;&#123;');
-  const table = (value: unknown): string =>
-    value && typeof value === 'object'
-      ? `<table>${
-          Object.entries(value)
-            .map(([k, v]) => `<tr><th>${escape(k)}</th><td>${table(v)}</td></tr>`)
-            .join('') || '<tr><td>None recorded</td></tr>'
-        }</table>`
-      : escape(value);
-  return C.fillReport(
-    await readFile(new URL('../templates/report.html', import.meta.url), 'utf8'),
-    table(data),
+  const text = JSON.stringify(data, null, 2).replace(
+    /[&<>"']|\{\{/g,
+    (c) => entities[c as keyof typeof entities],
   );
+  const page = await readFile(new URL('../templates/report.html', import.meta.url), 'utf8');
+  return C.fillReport(page, '<pre>' + text + '</pre>');
 }
 
 export const commands: Command<Git, Config, Document>[] = [

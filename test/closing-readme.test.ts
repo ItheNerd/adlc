@@ -1,4 +1,4 @@
-import { readFile, rename, writeFile } from 'node:fs/promises';
+import { chmod, readFile, rename, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -42,17 +42,30 @@ test(
       blocks = [...quickstart.matchAll(/```sh\n([\s\S]*?)\n```/g)].map((m) => m[1]);
     expect(blocks.length).toBe(6);
     // Expected publish/approval stops retain their real exit codes; all other shell failures stop.
+    // A Brief now signs both the authority record and the Brief; supply each real SSH prompt.
+    const askpass = join(w.dir, 'readme-askpass.sh');
+    await writeFile(askpass, "#!/bin/sh\nprintf '%s\\n' readme-test-passphrase\n");
+    await chmod(askpass, 0o700);
     const script = `set -e
 adlc() {
   command adlc "$@" && code=0 || code=$?
   case "$code" in 0|4) return 0 ;; 3) test "$1" = init ;; *) return "$code" ;; esac
 }
-${blocks.join('\n').replace('ssh-keygen -t', 'ssh-keygen -N readme-test-passphrase -t').replaceAll('adlc approve t-1', "printf 'readme-test-passphrase\\n' | adlc approve t-1")}
+${blocks.join('\n').replace('ssh-keygen -t', 'ssh-keygen -N readme-test-passphrase -t')}
 adlc status --json
 `;
     const file = join(w.dir, 'readme.sh');
     await writeFile(file, script);
-    const ran = await a.exec([await posixShell(), file], { at: app, env, timeoutMs: 300_000 });
+    const ran = await a.exec([await posixShell(), file], {
+      at: app,
+      env: {
+        ...env,
+        SSH_ASKPASS: askpass.replaceAll('\\', '/'),
+        SSH_ASKPASS_REQUIRE: 'force',
+        DISPLAY: ':0',
+      },
+      timeoutMs: 300_000,
+    });
     expect(ran.killed, ran.stdout + ran.stderr).toBe(false);
     expect(ran.code, ran.stdout + ran.stderr).toBe(0);
     expect(existsSync(join(w.dir, 'app.wt/t-1'))).toBe(false);

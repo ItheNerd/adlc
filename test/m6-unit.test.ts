@@ -39,7 +39,7 @@ test('status.html-renders-stages-and-gates / status.html-escapes-facts / status.
     config,
     values: { html: true },
   });
-  expect(html.data).toContain('&lt;img src=x onerror=alert(1)&gt; &amp; &quot;hi&quot;');
+  expect(html.data).toContain('&lt;img src=x onerror=alert(1)&gt; &amp; \\&quot;hi\\&quot;');
   expect(html.data).not.toContain('<img');
   const empty = await run(status, 'status', { git: memoryGit([]), config, values: { html: true } });
   expect(empty.data).toContain('No tickets');

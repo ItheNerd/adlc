@@ -55,12 +55,12 @@ spikes have explicit ADR 0001 rationales in the spec-sync allowlist.
 | No unused export in `src/`                                                                                                                                        | `test/guardrails.test.ts`                    |
 | Every DESIGN §12 acceptance id of a built milestone names a test                                                                                                  | `test/guardrails.test.ts` (`built` list)     |
 | Human-only commands, flags and fields exit 8 under `ADLC_AGENT=1`                                                                                                 | `test/human-only.test.ts`                    |
-| Every `src/` file has a line cap (DESIGN §11; ADR 0028 measured ceilings); 5,420 source (R67, ADR 0035) and 900 prose lines; `AGENTS.md` 25, `CONTRIBUTING.md` 80 | `test/budget.test.ts`                        |
+| Every `src/` file has a line cap (DESIGN §11; ADR 0028 measured ceilings); 5,480 source (R72, ADR 0039) and 900 prose lines; `AGENTS.md` 25, `CONTRIBUTING.md` 80 | `test/budget.test.ts`                        |
 | `DESIGN.md` changes only with an ADR                                                                                                                              | `spec` job in `.github/workflows/ci.yml`     |
 
 Budgets count non-blank lines. Raising a cap is an ADR naming the feature it
 buys, with its number in the override table in `test/budget.test.ts`. The explicit config → git, setup → host and
-claim → env and proof → env edges are allowed within a layer. New modules need a layer assignment in
+claim → env/approval, review → proof/approval, env → approval and proof → env edges are allowed within a layer. New modules need a layer assignment in
 `test/layers.test.ts` and a row in DESIGN §11.
 
 Implement one milestone from `docs/design/DESIGN.md` §12 at a time, on a branch.

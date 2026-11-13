@@ -32,7 +32,7 @@
   },
   "claim.handoff": {
     "name": "handoff",
-    "synopsis": "key -m \"note\" | --input - [--to machine]",
+    "synopsis": "key -m \"note\" | --input - [--to machine] [--commit]",
     "purpose": "Release the claim; --to takes it and spawns its agent on a machine",
     "key": "required",
     "session": "holder",
@@ -48,8 +48,12 @@
       "to": {
         "type": "string",
         "multiple": false
+      },
+      "commit": {
+        "type": "boolean"
       }
-    }
+    },
+    "help": "--commit checkpoints only scoped session paths before releasing the claim; run it in the session worktree. --to takes the claim and spawns the agent remotely."
   },
   "env.env": {
     "name": "env",
@@ -65,7 +69,8 @@
       "force": {
         "type": "boolean"
       }
-    }
+    },
+    "help": "Successful down --rm also reports status from this invocation's sync, including staleness in JSON."
   },
   "proof.proof": {
     "name": "proof",
@@ -77,7 +82,7 @@
   },
   "review.review": {
     "name": "review",
-    "synopsis": "key --stage plan|code [--input -]",
+    "synopsis": "key --stage plan|code [--input -] [--advance]",
     "purpose": "Submit independent findings and AC evidence",
     "key": "required",
     "session": "holder",
@@ -90,8 +95,12 @@
       },
       "attest": {
         "type": "string"
+      },
+      "advance": {
+        "type": "boolean"
       }
-    }
+    },
+    "help": "--advance runs the ordinary verify gate after a code review at verify or land; findings, proof and human stops still apply."
   },
   "setup.doctor": {
     "name": "doctor",

@@ -1,5 +1,9 @@
-import * as C from './contracts.js';
 import { quote, refuse, refusal, Refusal, type Command } from './contracts.js';
+import { identity, holds, loadSession, now, commitSession, sessionPath } from './session.js';
+import { park, pushFirst, checkpoint, readInput, view } from './session.js';
+import { recordAnswers, type Document, type Session } from './session.js';
+import * as C from './contracts.js';
+import { authorize } from './approval.js';
 
 import { z } from 'zod';
 import { type Tracker, createTracker } from './tracker/index.js';
@@ -10,9 +14,6 @@ import { dirname } from 'node:path';
 import { type Config, worktreePath, command } from './config.js';
 
 import { type Git, lock } from './git.js';
-
-import { identity, holds, loadSession, now, commitSession, sessionPath } from './session.js';
-import { park, pushFirst, readInput, view, type Document, type Session } from './session.js';
 
 import { proc } from './proc.js';
 import { agent, remote } from './env.js';
@@ -114,7 +115,8 @@ async function take(git: Git, config: Config, key: string, steal: boolean) {
           d.body = C.putSection(d.body, 'Handoff', `stolen from ${holder}@${d.meta.claim.epoch}`);
         d.meta.claim = { holder: me, epoch: d.meta.claim.epoch + 1, at: now() };
       },
-      false,
+      steal,
+      steal ? authorize(git, config) : undefined,
     );
   const current = await git.tip(ref);
   if (current !== doc.tip)
@@ -198,7 +200,10 @@ export const commands: Command<Git, Config, Document>[] = [
           review: null,
           findings: [],
         };
-        const sha = await commitSession(git, { meta, body: C.putSection('', 'Brief', '') }, base);
+        const doc = { meta, body: C.putSection('', 'Brief', '') };
+        if (v['allow-overlap']) recordAnswers(doc, ['start --allow-overlap'], false);
+        const sha = await commitSession(git, doc, base);
+        if (v['allow-overlap']) await authorize(git, config)(doc, sha);
         if (!(await git.accepted(sha, ref, true)))
           throw refusal('start.exists', 'adlc next', 'Another clone started this ticket');
         await git.update(ref, sha);
@@ -232,8 +237,9 @@ export const commands: Command<Git, Config, Document>[] = [
         'handoff.note',
         `adlc handoff ${key} --input -`,
       );
-      refuse(!cwd || (await git.clean(cwd)), 'handoff.dirty', 'git commit');
       refuse(!C.terminal(doc.meta), 'session.terminal', 'adlc status --ready');
+      if (v.commit) await checkpoint(git, config, doc);
+      refuse(!cwd || (await git.clean(cwd)), 'handoff.dirty', 'git commit');
       const { holder, epoch } = doc.meta.claim;
       const release = (d: Document) => {
         const same = d.meta.claim.holder === holder && d.meta.claim.epoch === epoch;
@@ -252,12 +258,12 @@ export const commands: Command<Git, Config, Document>[] = [
         // T4: never strand a released claim. Take it back unless the machine (or anyone) holds it.
         const back = await take(git, config, key, false).catch(() => null);
         await git.fetch();
-        const now = view(await loadSession(git, key, `origin/adlc/${key}`)),
+        const current = view(await loadSession(git, key, `origin/adlc/${key}`)),
           e = error as Refusal;
-        if (!now.claim.holder) e.cmd = e.fix = `adlc take ${key}`;
+        if (!current.claim.holder) e.cmd = e.fix = `adlc take ${key}`;
         else if (!back && e.cmd === retry) e.cmd = e.fix = go.recover;
-        e.message += `; claim ${back ? 'is back on' : 'held by'} ${now.claim.holder}`;
-        throw Object.assign(e, { data: now });
+        e.message += `; claim ${back ? 'is back on' : 'held by'} ${current.claim.holder}`;
+        throw Object.assign(e, { data: current });
       }
     },
   },

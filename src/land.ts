@@ -1,17 +1,18 @@
+import { refuse, refusal, Refusal } from './contracts.js';
+
 import policy from '../templates/approval.json' with { type: 'json' };
 import { dirname } from 'node:path';
 import { down } from './env.js';
 import { fileURLToPath } from 'node:url';
 import { parseDocument } from 'yaml';
 import * as C from './contracts.js';
-import { refuse, refusal, type Refusal } from './contracts.js';
 
 import type { Command, CommandGuard, DoctorCheck, ProblemId } from './contracts.js';
 import { type Config, command, template } from './config.js';
 
 import { type Git, commitMessage, repository } from './git.js';
 
-import { approval, baseHistory } from './approval.js';
+import { approval, authorize, baseHistory, confirmApproval } from './approval.js';
 import { proc } from './proc.js';
 import { blocking, hash, loadSession, sessionPath, pushFirst } from './session.js';
 import { recordAnswers, view, writeSession } from './session.js';
@@ -149,6 +150,7 @@ const required = (git: Git) =>
   });
 async function land(git: Git, config: Config, doc: Document, input: unknown) {
   await baseHistory(git);
+  await approval(git, config, doc, doc.tip!, 'human');
   const s = doc.meta,
     key = s.key,
     ref = `adlc/${key}`,
@@ -229,7 +231,7 @@ async function land(git: Git, config: Config, doc: Document, input: unknown) {
     throw refusal(id as ProblemId, `adlc next ${key}`, why);
   }
   const boundary = await required(git);
-  if (boundary instanceof C.Refusal) throw boundary;
+  if (boundary instanceof Refusal) throw boundary;
   if (s.base.sha !== base || head !== (await git.tip(tip))) {
     s.base.sha = base;
     await writeSession(git, doc);
@@ -302,7 +304,12 @@ export const approvals: ApprovalRule[] = [
         live = landing(doc) && !doc.meta.wait,
         pr = live && (await openPr(git, key, `adlc approve ${key}`));
       if (!pr) return undefined;
-      if (!no) return (await integrity(git, config, doc), finish(git, config, doc, pr, true));
+      if (!no)
+        return (
+          await confirmApproval(git, doc),
+          await integrity(git, config, doc),
+          finish(git, config, doc, pr, true)
+        );
       const cmd = `adlc approve ${key} --no -m "Answer"`;
       refuse(messages.length, 'approve.no-answer', cmd);
       const reject = async (d: Document) => {
@@ -310,7 +317,7 @@ export const approvals: ApprovalRule[] = [
         recordAnswers(d, messages, true);
         regressTo(d, 4, 'narrow', 'The human refused the merge');
       };
-      const out = await pushFirst(git, key, reject, true);
+      const out = await pushFirst(git, key, reject, true, authorize(git, config, true));
       return { data: view(out), next: next(out), code: out.meta.wait ? 4 : 0 };
     },
   },
@@ -355,6 +362,7 @@ export const doctorChecks: Record<'local' | 'ci', DoctorCheck<Git, Config>[]> = 
           .filter((p) => /^\.adlc\/sessions\/t-[1-9]\d*\.md$/.test(p) && present.includes(p))
           .map((path) => loadSession(git, path.slice(15, -3), head)),
       );
+      for (const doc of docs) await approval(git, config, doc, head, 'human');
       if (head !== (await git.tip(base)) || !approvedBase)
         await approval(git, config, docs.at(-1) ?? null, head, 'merge');
       for (const doc of docs) {

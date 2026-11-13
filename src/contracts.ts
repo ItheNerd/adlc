@@ -31,12 +31,9 @@ export class Refusal extends Error {
   }
 }
 export type ProblemId = keyof typeof problems;
+type Problem = [number, string?, Record<string, string>?];
 export function refusal(id: ProblemId, cmd: string, detail = '', fix: string | number = cmd) {
-  const [primary, msg = '{}', alternate = {}] = problems[id] as [
-    number,
-    string?,
-    Record<string, string>?,
-  ];
+  const [primary, msg = '{}', alternate = {}] = problems[id] as Problem;
   const code = typeof fix === 'number' ? fix : primary,
     text = code === primary ? msg : alternate[code];
   if (text === undefined) throw new Error(`Uncatalogued exit ${code} for ${id}`);
@@ -46,7 +43,7 @@ export function refusal(id: ProblemId, cmd: string, detail = '', fix: string | n
   return new Refusal(code, id, message, cmd, repair);
 }
 
-export function refuse(ok: unknown, id: ProblemId, cmd: string, detail?: string): asserts ok {
+export function refuse(ok: unknown, id: ProblemId, cmd = 'adlc next', detail?: string): asserts ok {
   if (!ok) throw refusal(id, cmd, detail);
 }
 export function reason(error: unknown) {
@@ -307,6 +304,7 @@ export function human(value: unknown): string {
   if (typeof value === 'string') return value;
   if (!value || typeof value !== 'object') return 'No state';
   const d = value as Record<string, unknown>;
+  if (d.removed && d.status) return `${human(d.status)}; worktree removed`;
   if (typeof d.area === 'string')
     return [d.area, d.state, d.detail, '|', d.fix, `(${d.effort as string})`].join(' ');
   if (Array.isArray(d.metrics)) return d.metrics.join('\n');

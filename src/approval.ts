@@ -15,7 +15,20 @@ const { signingNext, signersPath } = policy;
 const base = (git: Git) => `origin/${git.branch}`;
 const tree = (git: Git, head: string) => git.exec(['rev-parse', `${head}^{tree}`]);
 const tagName = (purpose: string, key: string, digest: string, t: string) =>
-  purpose === 'brief' ? `adlc/${key}/brief/${digest.slice(7)}` : `adlc/merge/${t}`;
+  purpose === 'merge' || purpose === 'force'
+    ? `adlc/${purpose}/${t}`
+    : `adlc/${key}/${purpose}/${digest.slice(7)}`;
+const humanRecord = (doc: Document, config: Config) => {
+  const { meta: s, body } = doc;
+  const records = [
+    section(body, 'Answers'),
+    s.authority ?? [],
+    s.rounds.cap === config.rounds.cap ? null : s.rounds.cap,
+    s.findings.filter((f) => f.status === 'waived'),
+    Object.entries(s.gates).filter(([stage, g]) => stage !== 'office-hours' && g?.by === 'human'),
+  ];
+  return records.some((r) => (Array.isArray(r) ? r.length : r)) ? JSON.stringify(records) : '';
+};
 const message = (config: Config, doc: Document | null, purpose: string, b: string, t: string) =>
   JSON.stringify([
     'adlc-approval-v1',
@@ -27,11 +40,12 @@ const message = (config: Config, doc: Document | null, purpose: string, b: strin
     doc ? hash(section(doc.body, 'Brief')) : '',
     doc?.meta.ticket.rev ?? '',
     doc ? hash(section(doc.body, 'Answers')) : '',
+    ...(purpose === 'human' && doc ? [hash(humanRecord(doc, config))] : []),
   ]);
 const options = (file: string) =>
-  Object.entries({ ...policy.git, 'gpg.ssh.allowedSignersFile': file }).flatMap(([key, value]) => [
+  Object.entries({ ...policy.git, 'gpg.ssh.allowedSignersFile': file }).flatMap((entry) => [
     '-c',
-    `${key}=${value}`,
+    entry.join('='),
   ]);
 
 async function signature(git: Git, object: string, signers: string, raw = false) {
@@ -53,33 +67,29 @@ export async function approval(
   config: Config,
   doc: Document | null,
   head: string,
-  purpose: 'brief' | 'merge',
+  purpose: 'brief' | 'merge' | 'human' | 'force',
   action: 'verify' | 'sign' = 'verify',
   against?: string,
 ) {
-  if (
-    config.human.unsigned &&
-    !against &&
-    (purpose !== 'merge' ||
-      !(await git.diff(base(git), head)).some((p) =>
-        inScope(p, [...config.protect.paths, 'adlc.yaml', signersPath]),
-      ))
-  )
-    return;
+  if (purpose === 'human' && doc && !humanRecord(doc, config)) return;
+  if (config.human.unsigned && !against) {
+    if (purpose !== 'merge') return;
+    const protectedPaths = [...config.protect.paths, 'adlc.yaml', signersPath];
+    if (!(await git.diff(base(git), head)).some((p) => inScope(p, protectedPaths))) return;
+  }
   const key = doc?.meta.key ?? '',
     next = key ? `adlc approve ${key}` : 'adlc status',
-    digest = doc ? hash(section(doc.body, 'Brief')) : '',
+    digest = doc
+      ? hash(purpose === 'human' ? humanRecord(doc, config) : section(doc.body, 'Brief'))
+      : '',
     t = await tree(git, head),
     name = tagName(purpose, key, digest, t),
     ref = `refs/${action === 'sign' ? 'tags' : 'adlc-approvals'}/${name}`,
     b = (await git.tip(against ?? base(git)))!;
   try {
-    const signers = await git.show(b, signersPath);
-    refuse(
-      signers && config.approval_repository && inScope(signersPath, config.protect.paths),
-      'ci.approval',
-      signingNext,
-    );
+    const signers = await git.show(b, signersPath),
+      configured = config.approval_repository && inScope(signersPath, config.protect.paths);
+    refuse(signers && configured, 'ci.approval', signingNext);
     if (action === 'sign') {
       refuse(config.human.key, 'ci.approval', signingNext);
       const privateKey = resolve(config.human.key.replace(/^~(?=[/\\])/, homedir())),
@@ -108,13 +118,17 @@ export async function approval(
       match[3] === message(config, signed, purpose, signedBase, targetTree) &&
       (await git.ancestor(signedBase, b)) &&
       (await git.ancestor(signedBase, target)) &&
-      (purpose === 'merge'
+      (purpose === 'merge' || purpose === 'force'
         ? targetTree === t
-        : signed &&
-          hash(section(signed.body, 'Brief')) === digest &&
-          signed.meta.ticket.rev === doc?.meta.ticket.rev);
+        : purpose === 'human'
+          ? signed && humanRecord(signed, config) === humanRecord(doc!, config)
+          : signed &&
+            hash(section(signed.body, 'Brief')) === digest &&
+            signed.meta.ticket.rev === doc?.meta.ticket.rev);
     refuse(bound, 'ci.approval', next, name);
     refuse(await signature(git, object, signers), 'ci.approval', next, name);
+    if (purpose === 'merge' && signed)
+      await approval(git, config, signed, target, 'human', 'verify', against);
     if (action === 'sign') {
       await git.exec(['push', '--force', 'origin', `${object}:refs/tags/${name}`]);
       await git.exec(['update-ref', `refs/adlc-approvals/${name}`, object]);
@@ -125,14 +139,20 @@ export async function approval(
   }
 }
 
+export const authorize =
+  (git: Git, config: Config, confirm = false) =>
+  async (doc: Document, sha: string) => {
+    if (doc.tip)
+      await approval(git, config, await loadSession(git, doc.meta.key, doc.tip), doc.tip, 'human');
+    if (confirm) await confirmApproval(git, doc, sha);
+    await approval(git, config, doc, sha, 'human', 'sign');
+  };
+
 export async function baseHistory(git: Git) {
   const head = (await git.tip(base(git)))!,
     commits = (await git.exec(['rev-list', '--first-parent', '--reverse', head])).split('\n');
-  await snapshot(
-    git,
-    '',
-    commits.flatMap((c) => [`${c}:adlc.yaml`, `${c}:${signersPath}`]),
-  );
+  const paths = commits.flatMap((c) => [`${c}:adlc.yaml`, `${c}:${signersPath}`]);
+  await snapshot(git, '', paths);
   let trusted: { sha: string; config: Config } | undefined;
   let verified = false;
   for (const sha of commits) {
@@ -163,15 +183,10 @@ export async function confirmApproval(git: Git, doc: Document, head = doc.tip!) 
   const key = doc.meta.key,
     t = await tree(git, head),
     text = section(doc.body, 'Brief'),
-    disposition = text.match(/^Disposition: (.+)$/m)?.[1] ?? 'unsubmitted',
     reviewed = doc.meta.review?.sha ?? doc.meta.base.sha,
-    stat = await git.exec(['diff', '--no-renames', '--stat', reviewed, head]);
-  process.stderr.write(
-    `Approve: ${key}\nhead: ${head}\ntree: ${t}\nBrief: ${disposition} — ${text}\nAnswers:\n${section(doc.body, 'Answers')}\nDiff vs reviewed commit:\n${stat}\n`.replace(
-      /[^\P{Cc}\t\n\r]|\p{Cf}|\r(?!\n)/gu,
-      '?',
-    ),
-  );
+    stat = await git.exec(['diff', '--no-renames', '--stat', reviewed, head]),
+    prompt = `Approve: ${key}\nhead: ${head}\ntree: ${t}\nBrief: ${text}\nAnswers:\n${section(doc.body, 'Answers')}\nDiff vs reviewed commit:\n${stat}\n`;
+  process.stderr.write(prompt.replace(/[^\P{Cc}\t\n\r]|\p{Cf}|\r(?!\n)/gu, '?'));
   const input = createInterface({ input: process.stdin, output: process.stderr });
   try {
     refuse((await input.question('Type yes to approve: ')).trim() === 'yes', 'approve.human', cmd);

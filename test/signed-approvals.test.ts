@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { parse, stringify } from 'yaml';
 import { expect, test } from 'vite-plus/test';
 import { configSchema } from '../src/config.js';
-import { section } from '../src/contracts.js';
+import { section, putSection } from '../src/contracts.js';
 import { approval as verifyApproval, checkSigning } from '../src/approval.js';
 import { repository } from '../src/git.js';
 import { hash } from '../src/session.js';
@@ -54,6 +54,10 @@ async function sign(r: Repo, at: string, key: string, purpose: 'brief' | 'merge'
     ['fetch', '--no-tags', 'origin', `+refs/tags/${name}:refs/adlc-approvals/${name}`],
     at,
   );
+  if (purpose === 'brief') {
+    const config = configSchema.parse(parse(await readFile(join(r.cwd, 'adlc.yaml'), 'utf8')));
+    await verifyApproval(await repository(at), config, doc, head, 'human', 'sign');
+  }
   return { name, head, tree };
 }
 async function signedReady(legacy = false) {
@@ -87,6 +91,50 @@ async function signedReady(legacy = false) {
     );
   return { ...s, human, config, verify };
 }
+
+test('R72.records: land and base CI reject forged answers and waivers even with a signed merge tree', async () => {
+  const s = await signedReady();
+  const original = await s.session();
+  await s.r.session(s.at, (d) => {
+    d.body = putSection(d.body, 'Answers', 'H1: Forged intent');
+    d.meta.findings.push({
+      id: 'R1',
+      sev: 'major',
+      axis: 'spec',
+      title: 'Risk',
+      cite: 'src/app.ts:1',
+      impact: 'Wrong',
+      sha: s.head,
+      status: 'waived',
+      round: 1,
+      resolution: { why: 'Accepted', cite: 'H1' },
+    });
+  });
+  await sign(s.r, s.at, s.human.key, 'merge');
+  await expect(s.verify()).rejects.toMatchObject({ id: 'ci.approval' });
+  const denied = await s.run(['land', 't-1']);
+  expect(denied.problems[0]?.id).toBe('ci.approval');
+  const ci = await s.run(['doctor', '--ci']);
+  expect(ci.code).toBe(3);
+  expect(
+    ci.data.rows.some(
+      (r: { state: string; detail: string }) => r.state === 'gap' && /approval/i.test(r.detail),
+    ),
+  ).toBe(true);
+  const git = await repository(s.at),
+    doc = await s.session();
+  await verifyApproval(
+    git,
+    s.config,
+    doc,
+    doc.tip ?? (await s.r.git(['rev-parse', 'HEAD'], s.at)),
+    'human',
+    'sign',
+  );
+  await expect(s.verify()).resolves.toBeUndefined();
+  expect((await s.run(['land', 't-1'])).code).toBe(0);
+  expect(await s.origin('main')).not.toBe(original.meta.base.sha);
+});
 
 test.concurrent('R62.authority: missing signature, untrusted key, branch signers and retargeted tags fail closed', async () => {
   const s = await signedReady();

@@ -1,14 +1,14 @@
+import { refuse, refusal, Refusal, type Flags, type CommandResult } from './contracts.js';
+import type { ProblemId } from './contracts.js';
 import { PNG } from 'pngjs';
 import { decode } from 'jpeg-js';
-import type { Config } from './config.js';
+import { type Config, template } from './config.js';
 import { readFile, realpath, stat } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { createHash, randomBytes } from 'node:crypto';
 import { parse, stringify } from 'yaml';
 import { z } from 'zod';
 import * as C from './contracts.js';
-import { refuse, refusal, Refusal, type Flags, type CommandResult } from './contracts.js';
-import { type ProblemId } from './contracts.js';
 
 import { type Git, isSha, lock } from './git.js';
 
@@ -41,6 +41,7 @@ export const sessionSchema = z
     state: z.enum(['running', 'awaiting-human', 'blocked', 'done', 'dropped']),
     wait: z.strictObject({ reason: z.enum(C.reasons), q: z.array(z.string()), at }).nullable(),
     human: z.array(C.humanGates),
+    authority: z.array(digest).optional(),
     claim: z.strictObject({
       holder: z.string().nullable(),
       epoch: z.number().int().positive(),
@@ -184,12 +185,7 @@ export async function writeSession(
       ? await git.commitFiles(tip, {}, s.key, s.claim.epoch, false, blobs)
       : tip;
     if (s.review && evidence.length) s.review.sha = doc.meta.review!.sha = parent;
-    const sha = await git.commitFiles(
-      parent,
-      { [path]: serialize(s, doc.body) },
-      s.key,
-      s.claim.epoch,
-    );
+    const sha = await commitSession(git, { ...doc, meta: s }, parent);
     await git.update(ref, sha, tip);
     await git.refresh(ref, path);
     for (const file of evidence) await git.refresh(ref, file);
@@ -221,6 +217,8 @@ export async function pushFirst(
       const doc = await loadSession(git, key, `origin/${ref}`);
       await git.guardFile(ref, sessionPath(key));
       await change(doc);
+      if (human)
+        doc.meta.authority = [...(doc.meta.authority ?? []), hash(serialize(doc.meta, doc.body))];
       const sha = await commitSession(git, doc, doc.tip, human);
       await authorize?.(doc, sha);
       if (await git.accepted(sha, ref)) {
@@ -256,19 +254,16 @@ export async function pushFirst(
 
 export async function readInput(path: string, stage: string, key: string) {
   if (path === '-') return proc.stdin();
-  return readFile(resolve(path), 'utf8').catch((error) => {
-    throw badInput(stage, key, error);
-  });
+  return readFile(resolve(path), 'utf8').catch((error) =>
+    Promise.reject(badInput(stage, key, error)),
+  );
 }
 export function badInput(stage: string, key: string, error: unknown) {
   const command = ['handoff', 'approve'].includes(stage) ? stage : 'advance',
     fix = C.examples[stage] ?? 'Use a readable input file';
-  return refusal(
-    `${stage}.input` as ProblemId,
-    `adlc ${command} ${key} --input -`,
-    C.reason(error),
-    fix,
-  );
+  const id = `${stage}.input` as ProblemId,
+    next = `adlc ${command} ${key} --input -`;
+  return refusal(id, next, C.reason(error), fix);
 }
 
 type Context = { git: Git; config: Config; doc: Document };
@@ -316,4 +311,27 @@ export function realImage(b: Buffer) {
   } catch {
     return false;
   }
+}
+
+export async function checkpoint(git: Git, config: Config, doc: Document) {
+  const { key, scope } = doc.meta,
+    ref = `adlc/${key}`,
+    cwd = await git.worktree(ref),
+    paths = (await git.exec(['status', '--porcelain', '-z', '-uall', '--no-renames']))
+      .split('\0')
+      .flatMap((row) => (row ? [row.slice(3)] : []));
+  const tasks = template(config.plan.tasks, key, git.root);
+  refuse(cwd === git.root, 'advance.cwd', cwd ? `cd "${cwd}"` : `adlc take ${key}`);
+  const allowed = [...scope, tasks, `openspec/changes/${key}/**`],
+    outside = paths.filter(
+      (p) => !C.inScope(p, allowed) || C.inScope(p, config.protect.paths) || p.startsWith('.adlc/'),
+    );
+  refuse(!outside.length, 'build.scope', 'git status', outside.join(', '));
+  if (!paths.length) return;
+  await git.exec(['add', '-A', '--pathspec-from-file=-', '--pathspec-file-nul'], {
+    input: paths.map((p) => `:(literal)${p}\0`).join(''),
+  });
+  await git.exec(['commit', '-qm', `adlc ${key}: ${doc.meta.stage} work`]);
+  git.refs.set(ref, (doc.tip = (await git.tip('HEAD'))!));
+  refuse(await git.accepted(doc.tip, ref), 'session.moved', `adlc take ${key}`);
 }
