@@ -7,23 +7,12 @@ import { section } from '../src/contracts.js';
 import { approval as verifyApproval, checkSigning } from '../src/approval.js';
 import { repository } from '../src/git.js';
 import { hash } from '../src/session.js';
-import { proc } from '../src/proc.js';
 import { packedCli } from './helpers/cli.js';
-import { temp, localRepo } from './helpers/local.js';
 import { repo, started, briefText, type Repo } from './helpers/repo.js';
 import { exec, pathKey, posixShell } from './helpers/stubs.js';
+import { keypair } from './helpers/approval.js';
 import { green, ready } from './m4-ready.js';
 
-async function keypair() {
-  const dir = await temp('human key with spaces'),
-    key = join(dir, 'approval');
-  const r = await proc(['ssh-keygen', '-q', '-t', 'ed25519', '-N', '', '-f', key]);
-  expect(r.code, r.stderr).toBe(0);
-  return {
-    key,
-    allowed: `human@example.invalid namespaces="git" ${await readFile(key + '.pub', 'utf8')}`,
-  };
-}
 async function sign(r: Repo, at: string, key: string, purpose: 'brief' | 'merge') {
   const doc = await r.session(at),
     head = await r.git(['rev-parse', 'HEAD'], at),
@@ -95,34 +84,16 @@ async function signedReady() {
   return { ...s, human, config, verify };
 }
 
-test.concurrent('R62.doctor: test verification leaves the repository object database intact', async () => {
-  const human = await keypair();
-  const r = await localRepo((c) => {
-    c.human = { gates: ['merge'], key: human.key, unsigned: false };
-    c.approval_repository = 'doctor-probe';
-    c.protect.paths.push('.adlc/allowed_signers');
-  });
-  await mkdir(join(r.root, '.adlc'), { recursive: true });
-  await writeFile(join(r.root, '.adlc/allowed_signers'), human.allowed);
-  await r.commit('add a human');
-  await checkSigning(await repository(r.root), r.config);
-  const checked = await proc(['git', 'fsck', '--full'], { cwd: r.root });
-  expect(checked.code, checked.stderr).toBe(0);
-  expect(
-    await checkSigning(await repository(r.root), {
-      ...r.config,
-      human: { ...r.config.human, unsigned: true },
-    }),
-  ).toContain('accident guard');
-});
-
 test.concurrent('R62.authority: missing signature, untrusted key, branch signers and retargeted tags fail closed', async () => {
   const s = await signedReady();
   await expect(s.verify()).rejects.toMatchObject({ id: 'ci.approval' });
   const tag = await sign(s.r, s.at, s.human.key, 'merge');
   const trustedObject = await s.r.git(['rev-parse', `refs/tags/${tag.name}`], s.at);
   await expect(s.verify()).resolves.toBeUndefined();
-  expect(await checkSigning(await repository(s.at), s.config)).toBeUndefined();
+  await expect(checkSigning(await repository(s.at), s.config)).rejects.toMatchObject({
+    id: 'ci.approval',
+    message: expect.stringContaining('no passphrase'),
+  });
   const unknown = await keypair();
   await sign(s.r, s.at, unknown.key, 'merge');
   await expect(s.verify()).rejects.toMatchObject({ id: 'ci.approval' });
@@ -204,6 +175,19 @@ test.concurrent('R62.authority: missing signature, untrusted key, branch signers
   await expect(s.verify()).resolves.toBeUndefined();
   const out = await s.run(['doctor', '--ci']);
   expect(out.code, JSON.stringify(out)).toBe(0);
+  // Locally planted tracking refs must not replace the server's trust root.
+  const trustedBase = await s.origin('main');
+  const poisoned = { ...s.config, human: { unsigned: true } };
+  await writeFile(join(s.at, 'adlc.yaml'), stringify(poisoned));
+  await s.r.git(['add', 'adlc.yaml'], s.at);
+  await s.r.git(['commit', '-m', 'local-only poisoned policy'], s.at);
+  await s.r.git(['update-ref', 'refs/remotes/origin/main', 'HEAD'], s.at);
+  expect((await s.run(['doctor', '--ci'])).code).toBe(3);
+  expect(await s.r.git(['rev-parse', 'origin/main'], s.at)).toBe(trustedBase);
+  await s.r.git(['remote', 'set-url', 'origin', join(s.r.dir, 'offline.git')], s.at);
+  const offline = await s.run(['doctor', '--ci']);
+  expect(offline.code).toBe(7);
+  expect(offline.problems[0]?.id).toBe('publish.offline');
 });
 
 test.concurrent('R62.N2-N3: replacing a branch and plumbing clear/re-add cannot reuse a signed tree', async () => {

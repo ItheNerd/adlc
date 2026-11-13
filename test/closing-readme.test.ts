@@ -47,7 +47,7 @@ adlc() {
   command adlc "$@" && code=0 || code=$?
   case "$code" in 0|4) return 0 ;; 3) test "$1" = init ;; *) return "$code" ;; esac
 }
-${blocks.join('\n').replace('ssh-keygen -t', "ssh-keygen -N '' -t")}
+${blocks.join('\n').replace('ssh-keygen -t', 'ssh-keygen -N readme-test-passphrase -t').replaceAll('adlc approve t-1', "printf 'readme-test-passphrase\\n' | adlc approve t-1")}
 adlc status --json
 `;
     const file = join(w.dir, 'readme.sh');

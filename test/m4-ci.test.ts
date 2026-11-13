@@ -156,7 +156,10 @@ test('ci.version-from-base: the template reads `requires` from the base adlc.yam
 
   const check = steps.find((step) => step.run?.includes('doctor --ci'))!;
   expect(check.if).toBe("steps.adlc.outputs.version != ''");
-  expect(check.run).toBe(
+  expect(check).toMatchObject({ env: { ADLC_FETCH_TOKEN: '${{ github.token }}' } });
+  expect(check.run).toContain('GIT_CONFIG_KEY_0=http.extraheader');
+  expect(check.run).toContain('GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $auth"');
+  expect(check.run).toContain(
     `npx -y ${pkg.name}@\${{ steps.adlc.outputs.version }} -C "$GITHUB_WORKSPACE" doctor --ci`,
   );
   // F8: the witness runs from the base branch's copy of the workflow, and only there.
@@ -246,11 +249,11 @@ test.concurrent('doctor.branch-protection-check: required checks; agent merge ne
   const open = await doctor();
   expect([open.code, open.gaps.map((r) => r.detail)]).toEqual([
     3,
-    ['Branch is unprotected: main requires no status checks; a human protects it'],
+    [
+      'Branch is unprotected: main requires no status checks; require CI and the base adlc workflow in a ruleset with no bypass actors',
+    ],
   ]);
-  expect(open.gaps[0]!.fix).toContain(
-    'gh api -X PUT repos/{owner}/{repo}/branches/main/protection',
-  );
+  expect(open.gaps[0]!.fix).toContain('gh browse --settings');
   await github({ rules: [{ match: ['api'], code: 1, stderr: 'HTTP 502\n' }] });
   const down = await doctor();
   expect([down.code, down.unknown.map((r) => r.detail)]).toEqual([

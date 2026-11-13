@@ -1,12 +1,13 @@
 # adlc: CI is the final witness. Merge this file to the default branch as .github/workflows/adlc.yml,
 # keep `.github/workflows/**` in `protect.paths`, and require the `adlc` job (and your own checks)
-# in the default branch's protection. `adlc doctor` checks all three.
+# in the default branch's protection. Signed mode also needs a no-bypass required-workflow
+# rule for this repository, refs/heads/<base> and .github/workflows/adlc.yml; doctor checks it.
 name: adlc
 on:
   # pull_request_target runs this file as the base branch has it: a pull request cannot edit or
   # remove the job that judges it. Never add a step here that runs code from the pull request.
   pull_request_target:
-    types: [opened, synchronize, reopened]
+    types: [opened, synchronize, reopened, edited]
 permissions:
   contents: read
 jobs:
@@ -48,7 +49,7 @@ jobs:
               exit 1
               ;;
           esac
-          git remote set-head origin "$GITHUB_BASE_REF" # doctor reads the base without the network
+          git remote set-head origin "$GITHUB_BASE_REF" # select the current PR base for doctor
           echo "version=$version" >> "$GITHUB_OUTPUT"
       - name: Session, config and protected paths, judged by the base's config
         if: steps.adlc.outputs.version != ''
@@ -56,7 +57,12 @@ jobs:
         working-directory: ${{ runner.temp }}
         env:
           GIT_NO_REPLACE_OBJECTS: 1
-        run: npx -y adlc-loop@${{ steps.adlc.outputs.version }} -C "$GITHUB_WORKSPACE" doctor --ci
+          ADLC_FETCH_TOKEN: ${{ github.token }}
+        run: |
+          auth=$(printf 'x-access-token:%s' "$ADLC_FETCH_TOKEN" | base64 | tr -d '\n')
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.extraheader
+          export GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $auth"
+          npx -y adlc-loop@${{ steps.adlc.outputs.version }} -C "$GITHUB_WORKSPACE" doctor --ci
 # Your project checks run the pull request's code, so they live in a second workflow on
 # `pull_request` (never here): templates/checks.yml, drafted as .github/workflows/adlc-checks.yml,
 # runs every `verify.checks` entry through `adlc hook ci`. Require its `checks` job too.

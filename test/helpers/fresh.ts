@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { parse, stringify } from 'yaml';
 import { green } from '../m4-ready.js';
 import { world, type Machine, type RunResult, type World } from './machine.js';
-import { launcher, posixShell } from './stubs.js';
+import { gitEnv, launcher, posixShell } from './stubs.js';
 
 /** A `codex` on PATH beside the `claude` stub, so both agent hosts are detected on any machine. */
 export const bothHosts = (w: World) =>
@@ -12,7 +12,7 @@ export const bothHosts = (w: World) =>
 /**
  * A repository `adlc init` has never seen: an empty clone of an empty bare origin inside a
  * world (for its stubs and env), with a `package.json` whose scripts init drafts checks from.
- * `home` is an empty directory to pass as the user's home, so skills installed on the machine
+ * `home` isolates the user profile and Git defaults, so skills installed on the machine
  * running the tests do not resolve.
  */
 export async function fresh(scripts: Record<string, string> = { test: 'node -e ""' }) {
@@ -33,7 +33,7 @@ export async function fresh(scripts: Record<string, string> = { test: 'node -e "
   ])
     await a.git(args, cwd);
   await writeFile(join(cwd, 'package.json'), JSON.stringify({ scripts }));
-  const env = { USERPROFILE: home, HOME: home };
+  const env = { USERPROFILE: home, HOME: home, ...(await gitEnv(home)) };
   return { w, a, cwd, env };
 }
 /** Explicit accident mode for tests of onboarding unrelated to cryptographic authority. */

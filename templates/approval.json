@@ -1,0 +1,15 @@
+{
+  "git": {
+    "gpg.format": "ssh",
+    "gpg.ssh.program": "ssh-keygen",
+    "gpg.minTrustLevel": "fully"
+  },
+  "policy": "Add each human public key to .adlc/allowed_signers; protect it and publish human.key plus approval_repository on base",
+  "missing": "Configured human.key is missing; create a passphrase-protected approval key",
+  "unencrypted": "human.key has no passphrase; any local process can sign",
+  "invalid": "human.key must be a valid passphrase-protected private key",
+  "binding": "Require this repository base .github/workflows/adlc.yml in a required-workflow ruleset with no bypass actors; a check name or app alone is insufficient",
+  "workflow": ".github/workflows/adlc.yml",
+  "signingNext": "ssh-keygen -t ed25519 -f ~/.ssh/adlc_approve",
+  "signersPath": ".adlc/allowed_signers"
+}

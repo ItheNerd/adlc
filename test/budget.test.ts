@@ -24,7 +24,7 @@ test('budget.prose: at most 900 non-blank shipped agent prose lines', () => {
   ].filter(existsSync);
   expect(lines(paths)).toBeLessThanOrEqual(900);
 });
-// ADR 0032: measured sizes rounded up to ten; no speculative module headroom.
+// ADRs 0032 and 0033: measured sizes rounded up to ten; no speculative module headroom.
 const overrides: Record<string, number> = {
   'approval.ts': 160,
   'claim.ts': 280,
@@ -39,10 +39,10 @@ const overrides: Record<string, number> = {
   'proof.ts': 230,
   'review.ts': 180,
   'session.ts': 320,
-  'setup.ts': 540,
+  'setup.ts': 530,
   'stages.ts': 570,
   'status.ts': 410,
-  'tracker/github.ts': 240,
+  'tracker/github.ts': 250,
   'tracker/index.ts': 80,
   'tracker/markdown.ts': 240,
 };

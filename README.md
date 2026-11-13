@@ -51,14 +51,17 @@ adlc init --yes
 
 Set up human signing before publishing. Use a passphrase and keep this private key and the signing
 profile outside agent access; never load it with `ssh-add`. Git 2.40+ and OpenSSH with SSH signing
-are required (Git for Windows includes them). In Git Bash, including on Windows:
+are required (Git for Windows includes them). Run interactively in Git Bash, including on Windows. Enter and confirm a nonempty passphrase at the prompts; never create an unencrypted approval key or pass `-N ""`. Keep the passphrase secret from agents too:
 
 ```sh
+mkdir -p ~/.ssh
 ssh-keygen -t ed25519 -f ~/.ssh/adlc_approve
+# Enter passphrase (empty for no passphrase): [enter a secret, never leave empty]
+# Enter same passphrase again: [repeat it]
 printf '%s namespaces="git" %s\n' 'you@example.com' "$(cat ~/.ssh/adlc_approve.pub)" >> .adlc/allowed_signers
 ```
 
-`init` drafts `human: {key: ~/.ssh/adlc_approve, gates: [merge]}` and a stable `approval_repository`
+`init` never generates keys. `doctor` refuses missing or unencrypted configured private keys; agent-only machines use `doctor --ci`, which verifies signatures without the private key. `init` drafts `human: {key: ~/.ssh/adlc_approve, gates: [merge]}` and a stable `approval_repository`
 from origin. Keep `.adlc/allowed_signers` in `protect.paths`; add one public-key line per human in a
 human-controlled base PR. Each teammate creates the same private-key filename in their own profile.
 Existing configs replace the old `human: [merge]` array with this object; legacy arrays are rejected.

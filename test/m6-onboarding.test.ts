@@ -1,4 +1,4 @@
-import { readFile, rm, writeFile } from 'node:fs/promises';
+import { access, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { parse, stringify } from 'yaml';
 import { expect, test } from 'vite-plus/test';
@@ -46,6 +46,7 @@ test('doctor.env-keys-present-empty-missing / doctor.env-keys-hide-values', asyn
 test.concurrent('init.fresh-repo-yes and smoke.packed-bin: init --yes, ticket new, start, next on a fresh repo from the installed tarball', async () => {
   const { a, cwd, env } = await fresh();
   const done = await onboard(a, cwd, env);
+  await expect(access(join(env.HOME, '.ssh'))).rejects.toMatchObject({ code: 'ENOENT' });
   expect(done.code, done.stdout + done.stderr).toBe(0);
   expect(done.json.next.cmd).toBe('adlc ticket new "First change"');
   const config = parse(await readFile(join(cwd, 'adlc.yaml'), 'utf8'));

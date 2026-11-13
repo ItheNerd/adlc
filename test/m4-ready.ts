@@ -12,6 +12,18 @@ import { terminalArgs } from './helpers/terminal.js';
 
 /** Branch protection and CI as a repository ready to land has them. */
 export const green = {
+  api: {
+    'repos/acme/widgets/rules/branches/main': [
+      {
+        type: 'workflows',
+        parameters: {
+          workflows: [
+            { path: '.github/workflows/adlc.yml', repository_id: 123, ref: 'refs/heads/main' },
+          ],
+        },
+      },
+    ],
+  },
   protection: { required_status_checks: { strict: true, contexts: ['adlc', 'ci'] } },
   checks: [
     { name: 'ci', bucket: 'pass' },

@@ -1,3 +1,4 @@
+import policy from '../../templates/approval.json' with { type: 'json' };
 import { type ProblemId, ticketBody, reason, refuse, refusal } from '../contracts.js';
 import { z } from 'zod';
 
@@ -86,34 +87,45 @@ export async function ciRead(git: Git, pr: number, ci: Config['land']['ci'], ret
 const branch = z.object({
   protection: z.object({ required_status_checks: z.object({ contexts: z.array(text) }) }),
 });
-const api = (git: Git, path: string) => gh(git, ['api', `repos/{owner}/{repo}/${path}`]);
+const api = (git: Git, path = '') => gh(git, ['api', `repos/{owner}/{repo}${path && '/' + path}`]);
 export async function required(git: Git) {
   const at = `branches/${git.branch}`,
-    { contexts } = reply(await api(git, at), branch).protection.required_status_checks,
-    fix = `gh api -X PUT repos/{owner}/{repo}/${at}/protection -F "required_status_checks[strict]=true" -f "required_status_checks[contexts][]=adlc" -f "required_status_checks[contexts][]=ci" -F "enforce_admins=true" -F "required_pull_request_reviews=null" -F "restrictions=null"`;
-  const why = `${git.branch} requires no status checks; a human protects it`;
-  refuse(contexts.length, 'land.unprotected', fix, why);
+    { contexts } = reply(await api(git, at), branch).protection.required_status_checks;
+  const why = `${git.branch} requires no status checks; require CI and the base adlc workflow in a ruleset with no bypass actors`;
+  refuse(contexts.length, 'land.unprotected', 'gh browse --settings', why);
   return contexts;
 }
 const flag = z.object({ strict: z.boolean() }),
-  rules = z.array(z.object({ type: text }));
-export async function unattended(
-  git: Git,
-  contexts: string[],
-  witness: string[],
-  allowQueue = true,
-) {
+  parameters = z.object({ workflows: z.array(z.record(text, z.unknown())).optional() }).optional(),
+  rules = z.array(z.object({ type: text, parameters }));
+export async function unattended(git: Git, checks: string[], jobs: string[], queue = true) {
   const strict = await api(git, `branches/${git.branch}/protection/required_status_checks`),
-    witnessed = witness.some((job) => contexts.includes(job)),
+    witnessed = jobs.some((job) => checks.includes(job)),
     human = 'adlc status --human';
   let safe = !strict.code && reply(strict, flag).strict;
-  if (!safe && allowQueue) {
+  if (!safe && queue) {
     const queue = await api(git, `rules/branches/${git.branch}`);
     safe = !queue.code && reply(queue, rules).some((rule) => rule.type === 'merge_queue');
   }
-  // A token without admin rights cannot read the strict flag: unknown, not a policy deny.
   if (!safe && /HTTP 403|Not Found/.test(strict.stderr))
     throw refusal('land.protection-unreadable', human, strict.stderr.trim());
+  if (!queue) {
+    const rule = await api(git, `rules/branches/${git.branch}`);
+    const unreadable = `Cannot read required-workflow binding: ${rule.stderr.trim()}`;
+    refuse(!rule.code, 'land.protection-unreadable', human, unreadable);
+    const repo = reply(await api(git), z.object({ id: z.number() }));
+    const bound = reply(rule, rules).some(
+      (r) =>
+        r.type === 'workflows' &&
+        r.parameters?.workflows?.some(
+          (w) =>
+            w.path === policy.workflow &&
+            w.repository_id === repo.id &&
+            w.ref === `refs/heads/${git.branch}`,
+        ),
+    );
+    refuse(bound, 'land.agent-merge', 'gh browse --settings', policy.binding);
+  }
   const why = 'Agent merge needs the witness job required, and strict checks or a merge queue';
   refuse(safe && witnessed, 'land.agent-merge', human, why);
 }

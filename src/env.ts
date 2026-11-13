@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { createServer } from 'node:net';
 import { basename, dirname, join, posix } from 'node:path';
 import { parseEnv } from 'node:util';
-import { type Command, inScope, isAgent, within, refuse, refusal } from './contracts.js';
+import { type Command, inScope, isAgent, within, refuse, refusal, quote } from './contracts.js';
 
 import { type Config, command, worktreePath } from './config.js';
 
@@ -238,7 +238,6 @@ export async function agent(git: Git, config: Config, key: string) {
   const log = join(git.common, 'adlc', 'logs', key, 'agent.log');
   return (cwd: string) => proc.spawnDetached(cmd, cwd, log);
 }
-export const quote = (s: string) => `'${s.replaceAll("'", `'\\''`)}'`;
 type Envelope = { ok: boolean; code: number; data?: { worktree?: unknown } } & Refused;
 type Refused = { next?: { cmd?: string }; problems?: { id?: string; msg?: string }[] };
 const envelopes = (stdout: string) =>

@@ -65,6 +65,7 @@ test.each([
   'adlc drop t-1',
   'adlc take t-1 --steal',
   'gh pr merge 1',
+  'GH pr merge 1',
 ])('hook.courtesy-deny %s', async (command) => {
   expect((await shell(command)).code).toBe(2);
 });

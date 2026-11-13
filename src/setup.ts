@@ -1,3 +1,4 @@
+import hostPolicy from '../templates/host.json' with { type: 'json' };
 import { parseEnv } from 'node:util';
 import doctorRows from '../templates/doctor.json' with { type: 'json' };
 import { z } from 'zod';
@@ -11,13 +12,12 @@ import { type Git, repository, setIdentity, snapshot, writeAtomic } from './git.
 
 import { identity, machine as machineName } from './session.js';
 import { proc } from './proc.js';
-import { quote } from './env.js';
 import { gh, repoView, required } from './tracker/github.js';
 import { adapters } from './tracker/index.js';
 import { owned } from './host.js';
 import { currentHost, guideFile, hosts, skillFile } from './stages.js';
 import { type Command, type DoctorCheck, refuse, refusal, Refusal } from './contracts.js';
-import { stringFlag } from './contracts.js';
+import { quote, stringFlag } from './contracts.js';
 import { checkSigning } from './approval.js';
 
 const hookEntry = z.looseObject({
@@ -27,6 +27,7 @@ const settingsSchema = z.looseObject({
   env: z.record(z.string(), z.string()).optional(),
   hooks: z.record(z.string(), z.array(hookEntry)).optional(),
 });
+
 const meta = await readFile(new URL('../package.json', import.meta.url), 'utf8');
 const pkg = JSON.parse(meta) as { version: string; name: string };
 
@@ -89,11 +90,7 @@ async function generate(git: Git, config: Config, fix: boolean) {
   files[owned.instructions] = marker.test(agents)
     ? agents.replace(marker, () => block)
     : agents.trimEnd() + (agents.trim() ? '\n\n' : '') + block;
-  for (const [path, lines] of [
-    [owned.claude, ['@AGENTS.md']],
-    ['.gitignore', ['.adlc.env', '.adlc/evidence/']],
-    ['.prettierignore', ['.adlc/']], // CLI-written session files are not formatter input
-  ] as const) {
+  for (const [path, lines] of Object.entries(hostPolicy.append)) {
     let text = await read(join(git.root, path));
     for (const line of lines)
       if (!text.split(/\r?\n/).includes(line))
@@ -138,15 +135,15 @@ async function fallback(git: Git, fix: boolean) {
 type Id = keyof typeof doctorRows;
 type Result = [boolean | string, string?, string?];
 function settled(error: unknown): Result {
+  if (error instanceof Refusal && error.id === 'land.protection-unreadable')
+    return ['warning', error.message, error.cmd];
   if (error instanceof Refusal)
     return [error.code === 7 ? 'unknown' : false, error.message, error.cmd];
   if ((error as NodeJS.ErrnoException).code) return ['unknown', (error as Error).message];
   throw error;
 }
 async function each<T>(items: T[], probe: (item: T) => Promise<Result>) {
-  const rows: Result[] = [];
-  for (const item of items) rows.push(await probe(item).catch(settled));
-  return rows;
+  return Promise.all(items.map((item) => probe(item).catch(settled)));
 }
 const warn = (bad: unknown, detail?: string, fix?: string): Result => [
   bad ? 'warning' : true,
@@ -166,7 +163,10 @@ export function commands(
       const git = await repository(cwd),
         ci = !!values.ci,
         fix = !!values.fix && !ci;
-      if (ci) await snapshot(git, 'adlc/tickets');
+      if (ci) {
+        refuse(await git.fetch(), 'publish.offline', 'git fetch origin');
+        await snapshot(git, 'adlc/tickets');
+      }
       const config = ci
         ? configSchema.parse(parse((await git.show(`origin/${git.branch}`, 'adlc.yaml')) ?? ''))
         : (await loadConfig(git, pkg.version, pkg.name, !!values.fix)).config;
@@ -203,20 +203,11 @@ export function commands(
         { builder, reviewer } = config.roles;
       const probes: Record<Id, () => Promise<boolean | string | Result | Result[] | undefined>> = {
         envkeys: async () => {
-          let text = '';
-          for (const name of ['.env.local', '.env']) {
-            const found = await readFile(join(git.root, name), 'utf8').catch(
-              (e: NodeJS.ErrnoException) => {
-                if (e.code !== 'ENOENT') throw e;
-                return null;
-              },
+          const envfile = (name: string) =>
+            readFile(join(git.root, name), 'utf8').catch((e: NodeJS.ErrnoException) =>
+              e.code === 'ENOENT' ? null : Promise.reject(e),
             );
-            if (found !== null) {
-              text = found;
-              break;
-            }
-          }
-          const vars = parseEnv(text);
+          const vars = parseEnv((await envfile('.env.local')) ?? (await envfile('.env')) ?? '');
           return config.env.required.map((key): Result => {
             const state = !Object.hasOwn(vars, key) ? 'missing' : vars[key] ? 'present' : 'empty';
             return [

@@ -8,13 +8,21 @@ import { commands as setupCommands } from '../src/setup.js';
 import { git, localRepo, refusal } from './helpers/local.js';
 
 // Second mutation campaign (docs/reviews/mutation2.md): `adlc doctor` and `adlc init` on their
-// owner, against a repository with no remote and no CLI process; the land checks are left out
+// owner, against local repositories and no CLI process; CI fetches a local bare origin. Land checks are left out
 // (`test/m4-ci.test.ts` owns them). Trailing ids name the mutants killed.
 process.env.ADLC_AGENT = '0';
 const [init, doctor] = setupCommands({ local: [], ci: [] });
 type Row = { area: string; state: string; detail: string; fix: string };
 type Repo = Awaited<ReturnType<typeof localRepo>>;
 async function rows(r: Repo, values: Record<string, boolean> = {}) {
+  if (values.ci) {
+    const origin = join(r.dir, 'origin.git');
+    if (!existsSync(origin)) {
+      await git(r.dir, 'init', '--bare', '--initial-branch=main', origin);
+      await git(r.root, 'remote', 'add', 'origin', origin);
+    }
+    await git(r.root, 'push', 'origin', 'main');
+  }
   const result = await doctor!.bootstrap!({ cwd: r.root, key: '', rest: [], values });
   const all = (result.data as { rows: Row[] }).rows;
   const row = (detail: string) => all.find((x) => x.detail.includes(detail));

@@ -42,5 +42,10 @@
     ["kubectl", "(?:[^;&|]*\\s)?delete\\b", "Ask a human before deleting cluster resources"]
   ],
   "writes": "(?:>{1,2}\\s*|\\b(?:tee|Set-Content|Add-Content|Out-File|Remove-Item)\\s+)(\\S+)|\\b(?:cp|mv|copy|move)\\s+\\S+\\s+(\\S+)",
-  "unavailable": "ADLC feedback unavailable until config is published and the required CLI installed; gates and CI still apply.\n"
+  "unavailable": "ADLC feedback unavailable until config is published and the required CLI installed; gates and CI still apply.\n",
+  "append": {
+    "CLAUDE.md": ["@AGENTS.md"],
+    ".gitignore": [".adlc.env", ".adlc/evidence/"],
+    ".prettierignore": [".adlc/"]
+  }
 }

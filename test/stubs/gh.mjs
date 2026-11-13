@@ -329,6 +329,7 @@ function github(s, argv) {
         }),
       );
     if (s.api && path in s.api) return json(s.api[path]);
+    if (path === `repos/${s.repo}`) return json({ id: 123 });
     const m =
       /^repos\/([^/]+\/[^/]+)\/branches\/(.+?)(\/protection(\/required_status_checks)?)?$/.exec(
         path,

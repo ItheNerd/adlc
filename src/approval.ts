@@ -1,15 +1,16 @@
-import { mkdtemp, writeFile, rm } from 'node:fs/promises';
+import policy from '../templates/approval.json' with { type: 'json' };
+import { mkdtemp, writeFile, rm, stat } from 'node:fs/promises';
 import { tmpdir, homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import type { Config } from './config.js';
 import { type Git, isSha } from './git.js';
-import { section, inScope, refuse, refusal, Refusal } from './contracts.js';
+import { section, inScope, refuse, refusal, Refusal, quote } from './contracts.js';
 import { hash, loadSession, type Document } from './session.js';
 import probe from '../templates/signing-test.json' with { type: 'json' };
+import { proc } from './proc.js';
 
-const signingNext = 'ssh-keygen -t ed25519 -f ~/.ssh/adlc_approve';
-const signersPath = '.adlc/allowed_signers';
+const { signingNext, signersPath } = policy;
 const base = (git: Git) => `origin/${git.branch}`;
 const tree = (git: Git, head: string) => git.exec(['rev-parse', `${head}^{tree}`]);
 const tagName = (purpose: string, key: string, digest: string, t: string) =>
@@ -27,12 +28,10 @@ const message = (config: Config, doc: Document | null, purpose: string, b: strin
     doc ? hash(section(doc.body, 'Answers')) : '',
   ]);
 const options = (file: string) =>
-  Object.entries({
-    'gpg.format': 'ssh',
-    'gpg.ssh.program': 'ssh-keygen',
-    'gpg.ssh.allowedSignersFile': file,
-    'gpg.minTrustLevel': 'fully',
-  }).flatMap(([key, value]) => ['-c', `${key}=${value}`]);
+  Object.entries({ ...policy.git, 'gpg.ssh.allowedSignersFile': file }).flatMap(([key, value]) => [
+    '-c',
+    `${key}=${value}`,
+  ]);
 
 async function signature(git: Git, object: string, signers: string, raw = false) {
   const dir = await mkdtemp(join(tmpdir(), 'adlc-signers-')),
@@ -58,6 +57,7 @@ export async function approval(
 ) {
   if (config.human.unsigned) return;
   const key = doc?.meta.key ?? '',
+    next = key ? `adlc approve ${key}` : 'adlc status',
     digest = doc ? hash(section(doc.body, 'Brief')) : '',
     t = await tree(git, head),
     name = tagName(purpose, key, digest, t),
@@ -75,21 +75,17 @@ export async function approval(
       const privateKey = resolve(config.human.key.replace(/^~(?=[/\\])/, homedir())),
         request = message(config, doc, purpose, b, t),
         args = ['tag', '-s', '-f', '-m', request, name, head];
-      const signed = await git.run(
-        [...options(''), '-c', `user.signingKey=${privateKey}`, ...args],
-        {
-          env: { SSH_AUTH_SOCK: undefined },
-          terminal: true,
-        },
-      );
-      refuse(signed.code === 0, 'ci.approval', `adlc approve ${key}`);
+      const argv = [...options(''), '-c', `user.signingKey=${privateKey}`, ...args];
+      const signed = await git.run(argv, { env: { SSH_AUTH_SOCK: undefined }, terminal: true });
+      refuse(signed.code === 0, 'ci.approval', next);
     }
-    const object = await git.exec(['rev-parse', '--verify', ref]);
+    const object = (await git.run(['rev-parse', '--verify', ref])).stdout.trim();
+    refuse(object, 'ci.approval', next, 'No approval tag for this tree');
     const raw = await git.exec(['cat-file', 'tag', object]);
     const match = raw.match(
       /^object ([a-f0-9]+)\ntype commit\ntag ([^\n]+)\ntagger [^\n]+\n\n([^\n]+)\n-----BEGIN SSH SIGNATURE-----\n/,
     );
-    refuse(match?.[2] === name, 'ci.approval', `adlc approve ${key}`, name);
+    refuse(match?.[2] === name, 'ci.approval', next, name);
     const target = match[1]!,
       targetTree = await tree(git, target),
       signed = purpose === 'merge' ? doc : await loadSession(git, key, target).catch(() => null),
@@ -105,15 +101,15 @@ export async function approval(
         : signed &&
           hash(section(signed.body, 'Brief')) === digest &&
           signed.meta.ticket.rev === doc?.meta.ticket.rev);
-    refuse(bound, 'ci.approval', `adlc approve ${key}`, name);
-    refuse(await signature(git, object, signers), 'ci.approval', `adlc approve ${key}`, name);
+    refuse(bound, 'ci.approval', next, name);
+    refuse(await signature(git, object, signers), 'ci.approval', next, name);
     if (action === 'sign') {
       await git.exec(['push', '--force', 'origin', `${object}:refs/tags/${name}`]);
       await git.exec(['update-ref', `refs/adlc-approvals/${name}`, object]);
     }
   } catch (error) {
     if (error instanceof Refusal && error.id === 'ci.approval') throw error;
-    throw refusal('ci.approval', `adlc approve ${key}`, (error as Error).message);
+    throw refusal('ci.approval', next, (error as Error).message);
   }
 }
 
@@ -127,7 +123,7 @@ export async function confirmApproval(git: Git, doc: Document, head = doc.tip!) 
     reviewed = doc.meta.review?.sha ?? doc.meta.base.sha,
     stat = await git.exec(['diff', '--no-renames', '--stat', reviewed, head]);
   process.stderr.write(
-    `Approve: ${key}\nhead: ${head}\ntree: ${t}\nBrief: ${disposition} — ${text}\nDiff vs reviewed commit:\n${stat}\n`.replace(
+    `Approve: ${key}\nhead: ${head}\ntree: ${t}\nBrief: ${disposition} — ${text}\nAnswers:\n${section(doc.body, 'Answers')}\nDiff vs reviewed commit:\n${stat}\n`.replace(
       /[^\P{Cc}\t\n\r]|\p{Cf}|\r(?!\n)/gu,
       '?',
     ),
@@ -150,12 +146,17 @@ export async function checkSigning(git: Git, config: Config) {
       config.approval_repository,
     'ci.approval',
     signingNext,
-    'Add each human public key to .adlc/allowed_signers; protect it and publish human.key plus approval_repository on base',
+    policy.policy,
   );
-  refuse(
-    await signature(git, probe.tag, probe.signers, true),
-    'ci.approval',
-    'git --version',
-    'Git must verify SSH signatures',
-  );
+  const capable = await signature(git, probe.tag, probe.signers, true);
+  refuse(capable, 'ci.approval', 'git --version', 'Git must verify SSH signatures');
+  const key = resolve(config.human.key!.replace(/^~(?=[/\\])/, homedir())),
+    create = `ssh-keygen -t ed25519 -f ${quote(key)}`,
+    change = `ssh-keygen -p -f ${quote(key)}`,
+    exists = await stat(key).catch(() => false);
+  refuse(exists, 'ci.approval', create, policy.missing);
+  const unlocked = await proc(['ssh-keygen', '-y', '-P', '', '-f', key]);
+  const secure = unlocked.code !== 0 && /incorrect passphrase/i.test(unlocked.stderr),
+    detail = unlocked.code === 0 ? policy.unencrypted : policy.invalid;
+  refuse(secure, 'ci.approval', change, detail);
 }

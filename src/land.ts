@@ -1,3 +1,4 @@
+import policy from '../templates/approval.json' with { type: 'json' };
 import { dirname } from 'node:path';
 import { down } from './env.js';
 import { fileURLToPath } from 'node:url';
@@ -40,9 +41,12 @@ async function witness(git: Git, config: Config, code = 3) {
   for (const path of await git.files(ref, '.github/workflows/')) {
     const flow = parseDocument((await git.show(ref, path)) ?? '').toJS() ?? {},
       on = [flow.on].flat().flatMap((e) => (typeof e === 'string' ? e : Object.keys(e ?? {})));
+    const trusted =
+      config.human.unsigned ||
+      (path === policy.workflow && flow.on?.pull_request_target?.types?.includes('edited'));
     for (const [id, job] of Object.entries<Job>(flow.jobs ?? {})) {
       if (on.some((event) => /^pull_request(_target)?$/.test(event))) onPr.push(job?.name ?? id);
-      const doctor = job?.steps?.some((step) => step.run?.includes('doctor --ci'));
+      const doctor = trusted && job?.steps?.some((step) => step.run?.includes('doctor --ci'));
       if (doctor && on.includes('pull_request_target') && C.inScope(path, config.protect.paths))
         doctors.push(job?.name ?? id);
     }
@@ -332,13 +336,10 @@ export const doctorChecks: Record<'local' | 'ci', DoctorCheck<Git, Config>[]> = 
       const repo = await hosted(git, config);
       if (!repo) return skipped;
       await protection(git, config);
+      await witness(git, config);
       return repo.deleteBranchOnMerge
         ? 'GitHub deletes merged branches: adlc/<key> is the attempt log'
         : undefined;
-    },
-    async (git, config) => {
-      if (!(await hosted(git, config))) return skipped;
-      await witness(git, config);
     },
   ],
   ci: [

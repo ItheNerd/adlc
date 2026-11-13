@@ -437,3 +437,5 @@ export type CommandGuard<G, C> = (
 
 export const flagOptions = (type: 'string' | 'boolean', names: string, multiple = false) =>
   Object.fromEntries(names.split(' ').map((name) => [name, { type, multiple }]));
+
+export const quote = (s: string) => `'${s.replaceAll("'", `'\\''`)}'`;

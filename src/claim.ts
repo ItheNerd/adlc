@@ -1,5 +1,5 @@
 import * as C from './contracts.js';
-import { refuse, refusal, Refusal, type Command } from './contracts.js';
+import { quote, refuse, refusal, Refusal, type Command } from './contracts.js';
 
 import { z } from 'zod';
 import { type Tracker, createTracker } from './tracker/index.js';
@@ -15,7 +15,7 @@ import { identity, holds, loadSession, now, commitSession, sessionPath } from '.
 import { park, pushFirst, readInput, view, type Document, type Session } from './session.js';
 
 import { proc } from './proc.js';
-import { agent, quote, remote } from './env.js';
+import { agent, remote } from './env.js';
 import { type Ticket, ranked, revision } from './tracker/markdown.js';
 
 export async function sync(git: Git, key: string, stale: boolean, human = false) {

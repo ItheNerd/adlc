@@ -360,7 +360,7 @@ void at;
 // ---- land: the CI witness on the default branch
 test('witness.needs-a-protected-pull_request_target-workflow-that-runs-doctor-ci', async () => {
   const { doctorChecks } = await import('../src/land.js');
-  await github({});
+  await github({ protection: { required_status_checks: { contexts: ['adlc', 'ci'] } } });
   const flow = (on: string, run: string, name = 'adlc') =>
     `on: ${on}\njobs:\n  ${name}:\n    runs-on: ubuntu-latest\n    steps:\n      - run: ${run}\n`;
   const check = async (files: Record<string, string>, edits: Record<string, unknown> = {}) => {
@@ -373,7 +373,7 @@ test('witness.needs-a-protected-pull_request_target-workflow-that-runs-doctor-ci
     const config = configSchema.parse(
       Object.entries(edits).reduce((c, [path, value]) => edited(c, path, value), base),
     );
-    return refusal(() => doctorChecks.local[1]!(repo, config));
+    return refusal(() => doctorChecks.local[0]!(repo, config));
   };
   const doctor = 'npx adlc doctor --ci';
   const witness = { '.github/workflows/adlc.yml': flow('pull_request_target', doctor) };

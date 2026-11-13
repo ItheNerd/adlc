@@ -53,7 +53,7 @@ test.concurrent('land.refuses-without-required-checks: human merge mode too', as
   const refused = await land(s);
   expect(refused.code).toBe(3);
   expect(id(refused)).toBe('land.unprotected');
-  expect(refused.next.cmd).toContain('gh api -X PUT repos/{owner}/{repo}/branches/main/protection');
+  expect(refused.next.cmd).toBe('gh browse --settings');
   expect(refused.data.human).toEqual(['merge']);
   // T4: the refusal comes before anything is published or opened.
   expect(await created(s)).toEqual([]);
