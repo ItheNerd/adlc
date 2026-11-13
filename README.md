@@ -24,7 +24,7 @@ Contents: [Quickstart](#quickstart) · [Adoption order](#adoption-order) ·
 
 Needs Node 24.11+ or 26, Git 2.40+ with an identity (`git config user.name` and `user.email`), and
 `bash` on PATH (Git Bash on Windows; the hooks run in it).
-Landing a change also needs a GitHub origin and the GitHub CLI `gh`, signed in. The default roles
+GitHub pull requests also need the GitHub CLI `gh`, signed in; non-hosted origins use the human signed-merge boundary described below. The default roles
 name Claude models (`haiku`, `sonnet`, `opus` in `adlc.yaml`); change them to what you can use.
 Each CLI step takes about 2–4 s. Commands below are for a POSIX shell: on Windows run them in Git
 Bash, not PowerShell (the heredocs are POSIX).
@@ -50,7 +50,10 @@ adlc init --yes
 ```
 
 Signed approvals are the default (R70.1). Set up human signing before publishing or running the first ticket.
-Without a configured key and base signer policy, doctor fails and write commands refuse with the setup NEXT.
+Every write command checks the published signer policy. `start` (including `ticket new --start`)
+and local `doctor` also require a usable, passphrase-protected private key; they refuse missing,
+invalid or unencrypted keys with the signing setup NEXT. Ticket editing and agent evidence writes
+do not require the private key. `approve` and a non-hosted human `land` need it when signing.
 Use a passphrase and keep this private key and the signing
 profile outside agent access; never load it with `ssh-add`. Git 2.40+ and OpenSSH with SSH signing
 are required (Git for Windows includes them). Run interactively in Git Bash, including on Windows. Enter and confirm a nonempty passphrase at the prompts; never create an unencrypted approval key or pass `-N ""`. Keep the passphrase secret from agents too:
@@ -111,7 +114,10 @@ A new worktree has no dependencies. Name your install command as the create hook
 exists but the hook is empty. `init` also adds `.adlc/` (CLI-written session files) to `.prettierignore`;
 if your formatter has its own ignore file, list `.adlc/` there.
 
-For a non-hosted markdown repository, doctor reports host protection as unknown with the reason. The local loop remains usable, but readiness requires readable host protection and the required base witness. That is [adoption step 3](#adoption-order); the local loop works before it.
+For a non-hosted markdown repository, local `doctor` exits 0 after setup and names the warning
+`enforcement is local only`. `doctor --ci` still verifies signed history and every gate strictly.
+Hosted repositories still require readable host protection and the required base witness
+([adoption step 3](#adoption-order)); missing protection fails, and unreadable protection is unknown.
 
 ### 3. Run a ticket
 
@@ -202,7 +208,7 @@ adlc review t-1 --stage code --input - <<'EOF'
 findings: []
 ac_confirmed: [{ ac: AC1, cite: "test/greeting.test.mjs:5" }]
 EOF
-adlc advance t-1                       # verify gate
+# A clean code review runs the verify gate automatically; follow its NEXT if a gate refuses.
 ```
 
 </details>
@@ -222,7 +228,9 @@ To pick up a repaired default branch before land, `adlc update t-1` merges it in
 branch and moves the session's base, so the build gate counts only the session's own paths; rerun
 `adlc proof t-1` afterwards. `land` refuses unless the default branch requires status checks. Without GitHub (a local or
 other-host origin) `land` exits 3 with `gh.not-hosted` and `NEXT: git push origin HEAD:main`: a
-human may push the verified branch to the default branch, which marks the ticket done; repairs
+human confirms and signs the exact merge tree before following that push NEXT. The merge keeps
+the old base as its first parent, so subsequent lands and base CI verify its signed history.
+The push marks the ticket done; repairs
 (`adlc regress`) keep working. With a GitHub origin but `gh` signed out, `land` exits 7 (`gh.failed`):
 run `gh auth login`, then its NEXT. An [evidence ticket](#recipes) lands with
 no pull request.
@@ -373,13 +381,23 @@ clearing `needs-review` or a blocker. They refuse when `ADLC_AGENT=1`, which the
 
 ## Parity shortcuts and examples
 
-`ticket new ... --start` creates and starts a ready ticket in one call. Supply one YAML packet
+`ticket new ... --start` creates and starts a ready ticket, then submits a Brief copied from its
+Problem, Outcome, Out of scope, size and Verification criteria through the ordinary gate. Complete,
+checkable tickets reach Brief approval immediately. Medium/large tickets first stop for the required
+human interview. Other input refusals keep the ticket/worktree and print the ordinary recovery NEXT. Supply one YAML packet
 with `brief`, `evidence`, `decisions` and `scope` to `adlc advance t-1 --input packet.yaml`.
 After the human approves the Brief, write the plan tasks and pass the same packet with `--commit`.
 Each gate commits in order; human stops, missing prerequisites and failures stop the batch.
 Passed-stage keys are ignored; the CLI never retains the packet. At build, `adlc advance t-1 --commit --prove`
 commits and publishes scoped work, then runs selected proofs before evaluating the gate. After merge, `adlc land t-1 --rm` removes the clean,
 pushed worktree, or prints the existing cleanup recovery command. All signature and review gates remain.
+
+`handoff --commit [pathspec...] -m "checkpoint note"` uses that message for its scoped checkpoint.
+With no pathspec it stages tracked changes only; untracked files are never swept up. Remaining dirt
+keeps the claim held. A clean code review automatically evaluates the input-free verify gate;
+`--advance` remains an explicit request even when findings block. Cleanup syncs before judging
+state and pushes owned evidence/integration commits, while unpushed product work still needs a
+deliberate push. `take` reports the verified HEAD, stage, state and claim epoch; cleanup reports done.
 
 `adlc status --html > status.html` prints a dark offline page; `--metrics --html` includes gates
 and acceptance facts. Add `--json` to keep the envelope with HTML string data. Facts are escaped;
@@ -456,8 +474,9 @@ and do not measure agent effort:
    on "Require branches to be up to date" yourself.
 
 **Batch land.** Loop over `adlc status --json` rows at stage `land`; run `adlc land <key>` for
-each, in `blocked_by` order; on a refusal follow its NEXT and continue the other chains. Prefer
-the host's merge queue.
+each, in `blocked_by` order; on a refusal follow its NEXT and continue the other chains. On a
+non-hosted origin the human confirms each signed boundary and follows its printed push NEXT.
+Cleanup syncs itself. Keep signed mode's strict up-to-date protection and empty bypass lists.
 
 **Browser performance.** Use the [browser verifier](examples/browser-verify/check.mjs) and
 [sample comparison](examples/browser-verify/compare.mjs) as a `perf` check whose argv compares against a committed baseline and
@@ -516,7 +535,7 @@ The full list with what still catches each case is [DESIGN.md §15](docs/design/
 - **Admission, the session cap and the usage gate are check-then-push.** Two clones starting at
   the same instant can both pass. No claim expires: a crashed holder needs `adlc take <key> --steal`.
 - **A decoded image proves a file exists**, not that a step was captured or a criterion satisfied. PNG/JPEG only: 1 KiB–20 MiB, dimensions 32–16,384 px, at most 32 MP.
-- **GitHub only for landing changes.** Classic branch protection binds a required check to a
+- **GitHub hosts pull requests; local remotes use human signed merges.** Classic branch protection binds a required check to a
   name, not a workflow file; use a ruleset "require workflows to pass" where that matters.
 - **Port reservations are per OS user** (a temp directory), so two users on one machine can still
   be handed the same block; a block is released by `env down --rm` or when its worktree is gone.

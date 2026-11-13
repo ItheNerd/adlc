@@ -37,7 +37,7 @@ async function verified() {
 test.concurrent('review.independence-is-advisory: the signature is the human authority', async () => {
   const { r, at } = await verified();
   expect((await review(r, at, { findings: [] }, [])).data.review.attested).toBe('self');
-  expect((await r.run(['advance', 't-1'], at)).data.stage).toBe('land');
+  expect((await r.run(['next', 't-1'], at)).data.stage).toBe('land');
 });
 
 test.concurrent('review.close-needs-change', async () => {
@@ -185,7 +185,7 @@ test.concurrent('ui.ac-needs-screenshot', async () => {
   expect((await review(r, at, { findings: [], ac_confirmed: [{ ac: 'AC1', cite }] })).ok).toBe(
     true,
   );
-  const advanced = await r.run(['advance', 't-1'], at);
+  const advanced = await r.run(['next', 't-1'], at);
   expect(advanced.ok, JSON.stringify(advanced)).toBe(true);
   expect(advanced.data.stage).toBe('land');
 });
@@ -200,7 +200,7 @@ test.concurrent('ui.evidence-not-staling-proof', async () => {
   expect((await r.session(at)).meta.proof.unit).toEqual(before);
   expect(await r.git(['ls-tree', '-r', '--name-only', result.data.review.sha], at)).toContain(cite);
   expect(await r.git(['status', '--porcelain'], at)).toBe('');
-  const advanced = await r.run(['advance', 't-1'], at);
+  const advanced = await r.run(['next', 't-1'], at);
   expect(advanced.ok, JSON.stringify(advanced)).toBe(true);
   expect(advanced.data.stage).toBe('land');
 });
@@ -231,7 +231,7 @@ test.concurrent('F11 ui.each-ac-needs-a-distinct-screenshot', async () => {
       })
     ).ok,
   ).toBe(true);
-  expect((await r.run(['advance', 't-1'], at)).data.stage).toBe('land');
+  expect((await r.run(['next', 't-1'], at)).data.stage).toBe('land');
 });
 
 test.concurrent('review.plan-cold-read-and-cap', async () => {

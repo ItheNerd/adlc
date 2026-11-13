@@ -206,7 +206,6 @@ async function step(r: Repo, stage: Stage, at: string): Promise<string> {
     // The attestation is the one-use receipt the host hook hands a reviewer (ADR 0014).
     const review = ['review', 't-1', '--stage', 'code', '--attest', await attest(at)];
     ok(await r.run([...review, '--input', input], at));
-    ok(await r.run(['advance', 't-1'], at));
   }
   return at;
 }

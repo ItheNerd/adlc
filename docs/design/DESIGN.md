@@ -336,7 +336,7 @@ against `requires` in the base `adlc.yaml` (mismatch: exit 7, `NEXT: npm i -g ad
 | `doctor` | `adlc doctor [--fix] [--ci]` | --fix, --ci, --json, -C <path> | Audit repository readiness and regenerate owned files | 0,1,2,3,7 |
 | `drop` | `adlc drop key --reason "reason" [--defer]` | --reason <value>, --defer, --json, -C <path> | Human-only. Drop or defer a session | 0,1,2,3,5,7,8 |
 | `env` | `adlc env up key \| down key [--rm [--force]]` | --rm, --force, --json, -C <path> | Ports, .adlc.env and hooks; down stops, --rm removes a clean worktree | 0,1,2,3,5,7,8 |
-| `handoff` | `adlc handoff key -m "note" \| --input - [--to machine] [--commit]` | -m <value>, --input <value>, --to <value>, --commit, --json, -C <path> | Release the claim; --to takes it and spawns its agent on a machine | 0,1,2,3,4,5,7,8 |
+| `handoff` | `adlc handoff key -m "note" \| --input - [--to machine] [--commit [pathspec...]]` | -m <value>, --input <value>, --to <value>, --commit, --json, -C <path> | Release the claim; --to takes it and spawns its agent on a machine | 0,1,2,3,4,5,7,8 |
 | `hook` | `adlc hook PreToolUse\|PostToolUse\|SessionStart\|pre-commit\|ci` | --json, -C <path> | Run fail-closed host guards and edit feedback; ci runs every configured check | 0,1,2 |
 | `init` | `adlc init [--tracker markdown\|github] [--yes]` | --tracker <value>, --yes, --json, -C <path> | Draft config and install host guards | 0,1,2,3,7 |
 | `land` | `adlc land key [--input -] [--rm]` | --input <value>, --rm, --json, -C <path> | Integrate, open the PR, read CI once, then merge or stop for the human | 0,1,2,3,4,5,7,8 |
@@ -626,7 +626,7 @@ resolving committed `path:line` cite; what the agent can neither fix nor refute 
 at land returns to verify; `advance` then records the gate again before landing. Doctor checks the
 reviewer's and builder's rung-0 models differ.
 
-**Land, change ticket** (R16, R43, R69): before completion shortcuts or any write, reconstruct signed base history from Git, never local markers. The first first-parent snapshot with valid signed policy and a signer file is the owner-installed trust root; earlier bootstrap history is outside the chain. Every subsequent first-parent base transition needs a verified merge tag bound to its predecessor, exact tree and predecessor signer/policy snapshot. Squash and merge commit ids may differ from the tagged candidate. An unexplained advance refuses with the offending commit, last verified point and a history-inspection NEXT; a later approval cannot launder it. Preserve approval tags: deleting or replacing historical approvals fails closed.
+**Land, change ticket** (R16, R43, R69): before a new landing or any write, reconstruct signed base history from Git, never local markers. Already-completed tickets report done after verifying their own recorded head, without demanding repair of subsequent base history. The first first-parent snapshot with valid signed policy and a signer file is the owner-installed trust root; earlier bootstrap history is outside the chain. Every subsequent first-parent base transition needs a verified merge tag bound to its predecessor, exact tree and predecessor signer/policy snapshot. Squash and merge commit ids may differ from the tagged candidate. An unexplained advance refuses with the offending commit, last verified point and a history-inspection NEXT; a later approval cannot launder it. Preserve approval tags: deleting or replacing historical approvals fails closed.
 
 **Land, change ticket** (R16, R43): requires `gh`; without it `land` exits 7. The invariant (ADR 0015, clarified by ADR 0024): the PR head is the reviewed and verified head, pinned by `--match-head-commit`, merged into the intended base with required CI passing on that head. Squash/merge may produce a different resulting commit id, and nothing is written to the session branch once the PR exists. So at land a changed Brief or ticket is refused
 without a write (exit 4, `NEXT: adlc regress <key> grill --kind material`); `regress`, `drop` and `approve --no` close
@@ -658,10 +658,10 @@ is closed and redone. The same applies if the current base is not an ancestor of
    requires typed yes in a terminal; it signs and pushes the detached tag with SSH_AUTH_SOCK removed.
    Rerun the existing base witness after tag publication. An existing valid signature allows agent land.
    Unsigned mode retains human.gates as courtesy stops only.
-7. `gh pr merge <n> --<method> --match-head-commit <headRefOid>` (strict up-to-date checks cover later base movement; signed mode excludes rebase and merge queues). Done requires a base record at land with all preceding gates and review; mere file presence is insufficient. Land rechecks review/verify freshness even on completion. Non-hosted agent land refuses before archive/merge writes; only the human gets the manual-push boundary. The branch is kept.
+7. `gh pr merge <n> --<method> --match-head-commit <headRefOid>` (strict up-to-date checks cover later base movement; signed mode excludes rebase and merge queues). Done requires a base record at land with all preceding gates and review; mere file presence is insufficient. Land rechecks review/verify freshness against the completed session head on completion. Non-hosted agent land refuses before archive/merge writes; only the human gets the manual-push boundary. At that boundary the human confirms a merge with the old base as first parent and signs its exact tree before the printed push; later lands and base CI verify it (R73). The branch is kept.
    `NEXT: adlc env down <key> --rm`.
 
-`handoff --commit` checkpoints only allowed session paths before releasing the claim. `review --stage code --advance` invokes the ordinary advance/verify gate, retaining repair and human stops. Successful `env down --rm` includes status from that invocation's sync, retaining its stale flag, so a separate status/sync is unnecessary. HTML status is escaped formatted JSON; it preserves every fact without a custom recursive table renderer.
+`handoff --commit [pathspec...] -m "note"` checkpoints allowed session paths with the supplied message before releasing the claim; the default includes tracked changes only. A clean `review --stage code` automatically invokes the input-free ordinary advance/verify gate; `--advance` also requests it when findings block. All proof, repair and human gates remain. Successful `env down --rm` includes status from that invocation's sync, retaining its stale flag, so a separate status/sync is unnecessary. HTML status is escaped formatted JSON; it preserves every fact without a custom recursive table renderer.
 
 **CI is the final witness.** The protected base pull_request_target workflow fetches the base and
 approval namespace into a clean checkout without persisted credentials. It reads the base requires/config
@@ -699,7 +699,7 @@ Only explicit `human.unsigned: true` selects the accident profile; every command
 The old `human: [merge]` config migrates to `human: {gates: [merge], key: ~/.ssh/adlc_approve}`.
 
 `adlc doctor` is the repo-readiness audit (R46): each check has an area, a `fix` line (`--fix` applies the safe ones)
-and ends `ok`, `warning`, `gap` or `unknown` (could not check, e.g. offline; never ok); every row includes an effort estimate (`minutes`, `hours`, `days`) from `templates/doctor.json`; then a table: area / state / fix `auto|manual|none` / effort (`none` for an OK area). Checks are keyed functions over data rows (id, area, description, fix). Configuration choices and installations remain manual; `--fix` generates owned files and creates a missing clone identity only after any required machine name is set. Unreachable services are unknown with a retry/fix, never a pass. An unavailable/non-hosted repository reports host protection as unknown with its reason, regardless of tracker or lifecycle stage; the local loop still runs.
+and ends `ok`, `warning`, `gap` or `unknown` (could not check, e.g. offline; never ok); every row includes an effort estimate (`minutes`, `hours`, `days`) from `templates/doctor.json`; then a table: area / state / fix `auto|manual|none` / effort (`none` for an OK area). Checks are keyed functions over data rows (id, area, description, fix). Configuration choices and installations remain manual; `--fix` generates owned files and creates a missing clone identity only after any required machine name is set. Unreachable services are unknown with a retry/fix, never a pass. A non-hosted repository reports the warning `enforcement is local only` and local doctor can exit 0 after setup (R74). An unavailable hosted repository reports protection as unknown with its reason; absent hosted protection remains a gap (R69). `doctor --ci` remains strict.
 
 | # | Area | Check | Severity |
 |---|---|---|---|
@@ -750,22 +750,22 @@ adlc/
 | `contracts.ts` | Pure parsers/validators: Brief (+`Measure:`, `[ui]`), Evidence, Decisions, tasks + box-flip diff, cites, sections, scope/`files` globs, size table; `Refusal` and the problem catalogue lookup (`refuse`, `refusal`); the shared predicates (`terminal`, `hasHeading`, `within`, `isAgent`); admission and readiness; envelope text; the `Command` definition types | 420 |
 | `git.ts` | git exec, plumbing write (one or more files), fetch/push classification, worktrees and clean-worktree adoption, diff, ls-tree, lock, atomic file write, the ref and object snapshot (one `for-each-ref`, one `cat-file --batch`) | 330 |
 | `config.ts` | zod schema (`version`, `x-*`), load from `origin/<default>`, version check, templating, stage → slot | 210 |
-| `session.ts` | Session schema, read/serialise, clone identity, holder and push-first writes, the claim fence (`holds`), park, human stops and answers, the review bar and image decoding, gate and approval types | 330 |
-| `claim.ts` | sync-in; commands `start` (readiness, admission, cap, usage gate, `--spawn`), `take`, `handoff` (`--to` via env, ADR 0011) | 260 |
+| `session.ts` | Session schema, read/serialise, clone identity, holder and push-first writes, the claim fence (`holds`), park, human stops and answers, the review bar and image decoding, gate and approval types | 340 |
+| `claim.ts` | sync-in; commands `start` (readiness, admission, cap, usage gate, `--spawn`), `take`, `handoff` (`--to` via env, ADR 0011) | 270 |
 | `proof.ts` | Command `proof`: check runner with before/after guard, selection, freshness, platform labels; M3 adds AC and `[ui]` coverage | 230 |
 | `review.ts` | M3. Command `review`: findings merge, closure and withdrawal-cite rules, waiver and review bar; the verify gate | 180 |
 | `tracker/index.ts` | Adapter interface and factory; command `ticket` | 70 |
-| `tracker/markdown.ts` | Markdown adapter: ticket schema, ranking, `ticket.rev`, source dedupe, skeleton, idempotent split, corrupt-ticket isolation | 250 |
+| `tracker/markdown.ts` | Markdown adapter: ticket schema, ranking, `ticket.rev`, source dedupe, skeleton, idempotent split, corrupt-ticket isolation | 240 |
 | `tracker/github.ts` | M4. GitHub adapter: labels and body lines, zod `gh` parsing | 320 |
-| `stages.ts` | Gates office-hours → build and skill stamps; commands `advance`, `regress`, `wait`, `approve`, `drop`, `split`; approval rules; `next`; card text | 550 |
-| `env.ts` | M5. Command `env`: ports, `.adlc.env`, env hooks, disposable-file removal; ssh handoff; agent spawn | 320 |
-| `land.ts` | M4. Archive and evidence removal, base merge, verify re-entry, protection read, PR, one CI read, merge, measure follow-up; command `update` (base merge before land, ADR 0027) | 380 |
+| `stages.ts` | Gates office-hours → build and skill stamps; commands `advance`, `regress`, `wait`, `approve`, `drop`, `split`; approval rules; `next`; card text | 580 |
+| `env.ts` | M5. Command `env`: ports, `.adlc.env`, env hooks, disposable-file removal; ssh handoff; agent spawn | 330 |
+| `land.ts` | M4. Archive and evidence removal, base merge, verify re-entry, protection read, PR, one CI read, merge, measure follow-up; command `update` (base merge before land, ADR 0027) | 390 |
 | `status.ts` | Commands `status` and `next`: ready queue, ranking, preflight problems, `--human`, ticket-level and stage cards; metrics and raw session facts | 390 |
 | `approval.ts` | R62 shared SSH tag verifier, terminal signing and capability probe (layer 3) | 220 |
 | `host.ts` | M3. Hook handlers (deny list, `protect`, main checkout, post-edit, pre-commit), generated files | 240 |
 | `setup.ts` | M3/M6. init (+ pre-commit install), 19 doctor table rows with areas, `unknown` and audit table, `--ci` | 530 |
-| `cli.ts` | Static composition of the owners' `commands`; argument parsing, bootstrap dispatch, human-only policy, pre-sync guards, envelope, exit codes, help | 200 |
-| **Total** | Hard cap **5,480**; measured **5,479** (ADR 0039, R72) | **5,480** |
+| `cli.ts` | Static composition of the owners' `commands`; argument parsing, bootstrap dispatch, human-only policy, pre-sync guards, envelope, exit codes, help | 210 |
+| **Total** | Hard cap **5,540**; measured **5,540** (ADR 0040, R73/R74) | **5,540** |
 
 Shipped agent prose remains under the 900-line hard cap; ADR 0024 records final measurements. The refusal catalogue has its own 303-line cap (ADR 0027). Both caps are tests (`budget.test.ts` counts non-blank lines), and so is every module: a built module's cap is its
 measured size rounded up to ten (the override table in `budget.test.ts`, ADR 0007); an unbuilt module's cap is its
@@ -889,6 +889,8 @@ Each milestone is releasable to npm and usable alone. Tests run the packed CLI a
 | B32 | Readiness audit with `unknown` and gaps | §10 doctor | `doctor.audit-table-areas`, `doctor.unknown-offline` |
 
 ## 15. Known limits and honest non-guarantees
+
+R73/R74 (ADR 0040): stacking on unmerged work is CUT for v1; use overlap checks and `blocked_by` ordering. `ticket new --start` attempts the ordinary Brief gate using the ticket fields and keeps creation on refusal. `update` may merge the base at a human stop without clearing it; stale signing points to `adlc update`. `env down --rm` publishes owned evidence/integration commits before removal, and endpoints report verified state. Unpushed product work still requires an explicit push. A non-hosted remote provides local-only enforcement; local doctor names this warning, while base CI and hosted protection remain strict.
 
 Draft/ready PR choreography and writing-format policy enforcement are cut (R59 item 15). Real self-dogfood and owner conformance remain unverified follow-ups; the auditor reruns aggregate completion after this pass.
 

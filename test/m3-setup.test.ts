@@ -141,7 +141,7 @@ test.concurrent('precommit.not-authority', async () => {
     at,
   );
   await r.git(['push', 'origin', 'HEAD'], at);
-  expect((await r.run(['advance', 't-1'], at)).data.stage).toBe('land');
+  expect((await r.run(['next', 't-1'], at)).data.stage).toBe('land');
 });
 test.concurrent('precommit.protect-and-on-edit', async () => {
   const w = await world({

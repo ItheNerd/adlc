@@ -91,13 +91,10 @@ test.concurrent.each([
     await stage('verify');
     const command = 'adlc review t-1 --stage code --input -';
     const argv = command.split(' ').slice(1);
-    ok(
-      await a.run(argv, {
-        at,
-        input: 'findings: []\nac_confirmed: [{ac: AC1, cite: "src/app.ts:1"}]\n',
-      }),
-    );
-    const verify = await submit();
+    const verify = await a.run(argv, {
+      at,
+      input: 'findings: []\nac_confirmed: [{ac: AC1, cite: "src/app.ts:1"}]\n',
+    });
     expect([verify.code, verify.json.problems[0].id]).toEqual([4, 'policy.gate']);
     ok(await a.run(['approve', 't-1']));
     await stage('land');

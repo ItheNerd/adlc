@@ -42,11 +42,7 @@ const message = (config: Config, doc: Document | null, purpose: string, b: strin
     doc ? hash(section(doc.body, 'Answers')) : '',
     ...(purpose === 'human' && doc ? [hash(humanRecord(doc, config))] : []),
   ]);
-const options = (file: string) =>
-  Object.entries({ ...policy.git, 'gpg.ssh.allowedSignersFile': file }).flatMap((entry) => [
-    '-c',
-    entry.join('='),
-  ]);
+const options = (file: string) => [...policy.git, '-c', `gpg.ssh.allowedSignersFile=${file}`];
 
 async function signature(git: Git, object: string, signers: string, raw = false) {
   const dir = await mkdtemp(join(tmpdir(), 'adlc-signers-')),
@@ -86,6 +82,13 @@ export async function approval(
     name = tagName(purpose, key, digest, t),
     ref = `refs/${action === 'sign' ? 'tags' : 'adlc-approvals'}/${name}`,
     b = (await git.tip(against ?? base(git)))!;
+  if (action === 'sign')
+    refuse(
+      await git.ancestor(b, head),
+      'ci.approval',
+      `adlc update ${key}`,
+      'Session base is stale',
+    );
   try {
     const signers = await git.show(b, signersPath),
       configured = config.approval_repository && inScope(signersPath, config.protect.paths);

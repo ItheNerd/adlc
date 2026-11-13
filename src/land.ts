@@ -149,21 +149,23 @@ const required = (git: Git) =>
     return refusal(e.id, `git push origin HEAD:${git.branch}`);
   });
 async function land(git: Git, config: Config, doc: Document, input: unknown) {
-  await baseHistory(git);
-  await approval(git, config, doc, doc.tip!, 'human');
   const s = doc.meta,
     key = s.key,
     ref = `adlc/${key}`,
     tracker = createTracker(git, config),
-    cwd = await git.worktree(ref);
-  if (await tracker.done(key)) {
+    cwd = await git.worktree(ref),
+    done = await tracker.done(key);
+  if (!done) await baseHistory(git);
+  await approval(git, config, doc, doc.tip!, 'human');
+  if (done) {
     const base = `origin/${git.branch}`;
     if (C.isAgent() && (await git.show(base, sessionPath(key)))) await required(git);
     refuse(
-      s.ticket.kind === 'evidence' || (await verified(git, config, doc, base)),
+      s.ticket.kind === 'evidence' || (await verified(git, config, doc, doc.tip!)),
       'land.verify',
       `adlc review ${key} --stage code --input -`,
     );
+    s.state = 'done';
     return landed(doc);
   }
   const here = s.stage === 'land' && cwd;
@@ -197,7 +199,7 @@ async function land(git: Git, config: Config, doc: Document, input: unknown) {
     await writeSession(git, doc);
     return landed(doc);
   }
-  if (C.isAgent()) await required(git);
+  const boundary = await required(git);
   const { text: tasks } = await taskFile(git, config, doc),
     title = `${(await tracker.get(key)).title} (${key})`;
   if (await archive('HEAD')) {
@@ -230,13 +232,20 @@ async function land(git: Git, config: Config, doc: Document, input: unknown) {
     await writeSession(git, doc);
     throw refusal(id as ProblemId, `adlc next ${key}`, why);
   }
-  const boundary = await required(git);
-  if (boundary instanceof Refusal) throw boundary;
   if (s.base.sha !== base || head !== (await git.tip(tip))) {
     s.base.sha = base;
     await writeSession(git, doc);
   }
   await verifyProofs(git, config, doc);
+  if (boundary instanceof Refusal) {
+    const before = (await git.tip('HEAD'))!,
+      tree = await git.exec(['rev-parse', 'HEAD^{tree}']),
+      merge = await git.exec(['commit-tree', tree, '-p', base, '-p', before], { input: title });
+    await confirmApproval(git, doc, merge);
+    await approval(git, config, doc, merge, 'merge', 'sign');
+    await git.adopt(ref, merge, before);
+    throw boundary;
+  }
   const metric = C.brief(C.section(doc.body, 'Brief')).measure?.split('/')[0]!.trim();
   if (metric) {
     const followUp = { title: `check: ${metric}`, kind: 'evidence', blocked_by: [key] };
@@ -271,7 +280,7 @@ export const commands: Command<Git, Config, Document>[] = [
     key: 'required',
     session: 'holder',
     async run({ git, doc }) {
-      refuse(doc.meta.state === 'running', 'human.wait', next(doc).cmd, 'Session is not running');
+      refuse(!C.terminal(doc.meta), 'session.terminal', next(doc).cmd);
       const s = doc.meta,
         ref = `adlc/${s.key}`,
         up = `origin/${s.base.branch}`,
@@ -288,7 +297,7 @@ export const commands: Command<Git, Config, Document>[] = [
       s.base.sha = base; // proof stamps and the scope diff now count from the merged base
       await writeSession(git, doc);
       const cmd = `adlc ${C.stages.indexOf(s.stage) >= 4 ? 'proof' : 'next'} ${s.key}`;
-      return { data: view(doc), next: { cmd, why: `Merged ${up}` } };
+      return { data: view(doc), next: s.wait ? next(doc) : { cmd, why: `Merged ${up}` } };
     },
   },
 ];
@@ -339,12 +348,12 @@ export const doctorChecks: Record<'local' | 'ci', DoctorCheck<Git, Config>[]> = 
   local: [
     async (git, config) => {
       const repo = await github.repoView(git).catch((e) => {
+        if (e.id === 'gh.not-hosted') return null;
         throw refusal('land.protection-unreadable', e.cmd, e.message);
       });
+      if (!repo) return 'enforcement is local only';
       await protection(git, config, undefined, true);
-      return repo.deleteBranchOnMerge
-        ? 'GitHub deletes merged branches: adlc/<key> is the attempt log'
-        : undefined;
+      return repo.deleteBranchOnMerge ? policy.deletedBranch : undefined;
     },
   ],
   ci: [

@@ -1,4 +1,27 @@
 {
+  "ticket": {
+    "kind": "change",
+    "priority": 2,
+    "size": null,
+    "labels": [],
+    "sources": [],
+    "files": [],
+    "blocked_by": [],
+    "parent": null,
+    "status": "open"
+  },
+  "session": {
+    "adlc": 1,
+    "stage": "office-hours",
+    "state": "running",
+    "wait": null,
+    "brief_hash": null,
+    "scope": [],
+    "gates": {},
+    "proof": {},
+    "review": null,
+    "findings": []
+  },
   "stages": {
     "office-hours": null,
     "gather": null,

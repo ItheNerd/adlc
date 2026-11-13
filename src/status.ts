@@ -123,10 +123,10 @@ async function status(git: Git, config: Config, filter: Filter) {
   const since = new Map(
     live.map((d) => [
       d.meta.key,
-      Object.values(d.meta.gates).reduce(
-        (latest, gate) => (gate.at > latest ? gate.at : latest),
-        '',
-      ) || d.meta.claim.at,
+      Object.values(d.meta.gates)
+        .map((gate) => gate.at)
+        .sort()
+        .at(-1) ?? d.meta.claim.at,
     ]),
   );
   const rank = (row: Ranked) => (row.wait ? 0 : row.state === 'running' ? 1 : 2);
@@ -147,10 +147,13 @@ async function roleCard(config: Config, role: string) {
     'adlc next --card --role orchestrator',
     'Choose orchestrator, intake or triage outside a session',
   );
-  const text = await cardText(role === 'orchestrator' ? 'orchestrate' : role);
-  return `${text}\nintake sources: ${config.intake.sources.join(', ')}`;
+  return `${await cardText(role === 'orchestrator' ? 'orchestrate' : role)}\nintake sources: ${config.intake.sources.join(', ')}`;
 }
 const reviews = (stage: string) => stage === 'verify' || stage === 'land';
+const intake = {
+  cmd: 'adlc ticket new "First change"',
+  why: 'No claimable tickets; capture the next change',
+};
 async function card(git: Git, config: Config, ticket: Ticket, role: string, doc?: Document) {
   refuse(
     Object.hasOwn(config.roles, role),
@@ -322,6 +325,7 @@ export const commands: Command<Git, Config, Document>[] = [
             },
             next: { cmd: 'adlc next', why: 'Choose work' },
           };
+      if ('rows' in result.data && !result.data.rows.length) result.next = intake;
       if (!v.html) return result;
       const data = await report(result.data);
       return { ...result, data, ...(!v.json ? { output: data } : {}) };
@@ -358,17 +362,13 @@ export const commands: Command<Git, Config, Document>[] = [
       });
       const more = list.length ? { guides: list } : {},
         page = (text: string) => (list.length ? `${text}\n${C.guideBlock(list, key)}` : text);
-      if (!ticket)
+      if (!ticket) {
+        const rows = await status(git, config, { ready: true, released: true });
         return {
-          data: v.card
-            ? page(await roleCard(config, role))
-            : {
-                stale,
-                rows: await status(git, config, { ready: true, released: true }),
-                ...more,
-              },
-          next: { cmd: 'adlc status --ready', why: 'Choose work' },
+          data: v.card ? page(await roleCard(config, role)) : { stale, rows, ...more },
+          next: rows.length ? { cmd: 'adlc status --ready', why: 'Choose work' } : intake,
         };
+      }
       if (!doc)
         return {
           data: v.card ? page(await card(git, config, ticket, 'explorer')) : { ...ticket, ...more },

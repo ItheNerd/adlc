@@ -134,7 +134,7 @@ test.concurrent('land.base-merge-reenters-verify: a product change on the base',
       )
     ).ok,
   ).toBe(true);
-  const verified = await s.run(['advance', 't-1']);
+  const verified = await s.run(['next', 't-1']);
   expect(verified, JSON.stringify(verified)).toMatchObject({ code: 0, data: { stage: 'land' } });
   expect(id(await land(s))).toBe('land.merge');
   expect((await pulls(s))[0]!.body).toContain('| AC1 | T1 Change greeting [AC1] (check: unit) |');
@@ -169,7 +169,7 @@ test.concurrent('land.openspec-semantic-edit-stales: integration requires fresh 
       )
     ).ok,
   ).toBe(true);
-  expect((await s.run(['advance', 't-1'])).data.stage).toBe('land');
+  expect((await s.run(['next', 't-1'])).data.stage).toBe('land');
   expect(id(await land(s))).toBe('land.merge');
   expect((await pulls(s))[0]!.headRefOid).toBe(await s.origin('adlc/t-1'));
 });
@@ -182,8 +182,8 @@ test.concurrent('land.archive-idempotent: the archive argv runs once', async () 
   });
   const archives = async () => (await s.stubs.calls('openspec')).map((call) => call.argv);
   await s.github({ checks: green.checks });
-  expect(id(await land(s))).toBe('land.unprotected'); // archived and committed, nothing opened
-  expect(await archives()).toEqual([['archive', 't-1', '-y']]);
+  expect(id(await land(s))).toBe('land.unprotected'); // checked before archive/publication
+  expect(await archives()).toEqual([]);
   await s.github(pending);
   expect(id(await land(s))).toBe('land.ci-pending');
   expect(id(await land(s))).toBe('land.ci-pending');
@@ -465,7 +465,6 @@ test.concurrent('evidence.done-without-pr: Result on stdin, state done, no PR', 
       at,
     ),
   );
-  ok(await r.run(['advance', 't-1'], at));
   const run = async (args: string[], input?: string) => {
     const env = { ADLC_AGENT: '0', [pathKey]: stubs.path() };
     return JSON.parse(

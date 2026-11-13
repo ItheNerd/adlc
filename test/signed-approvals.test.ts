@@ -92,6 +92,19 @@ async function signedReady(legacy = false) {
   return { ...s, human, config, verify };
 }
 
+test('R73.F-J: non-hosted human land signs the pushed tree for subsequent base history', async () => {
+  const s = await signedReady();
+  await s.github({ rules: [{ match: [], code: 1, stderr: 'none of the git remotes are GitHub' }] });
+  const result = await s.run(['land', 't-1']);
+  expect(result.code, JSON.stringify(result)).toBe(3);
+  expect(result.next.cmd).toBe('git push origin HEAD:main');
+  await s.r.git(['push', 'origin', 'HEAD:main'], s.at);
+  const ci = await s.run(['doctor', '--ci']);
+  expect(ci.code, JSON.stringify(ci)).toBe(0);
+  const again = await s.run(['land', 't-1']);
+  expect(again.code, JSON.stringify(again)).toBe(0);
+});
+
 test('R72.records: land and base CI reject forged answers and waivers even with a signed merge tree', async () => {
   const s = await signedReady();
   const original = await s.session();
@@ -352,7 +365,7 @@ test.concurrent('R62.deleted-session: a signed cleanup passes; an unsigned clean
 
 test.concurrent('R62.brief-N1: typed approval signs the Brief; computed environment names cannot sign its replacement', async () => {
   const r = await repo(),
-    human = await keypair();
+    human = await keypair('r74-terminal-test');
   const c = parse(await readFile(join(r.cwd, 'adlc.yaml'), 'utf8'));
   c.human = { key: human.key };
   c.approval_repository = 'r62-test-repository';
@@ -363,7 +376,7 @@ test.concurrent('R62.brief-N1: typed approval signs the Brief; computed environm
   await r.commit(r.cwd);
   const at = await started(r);
   expect((await r.submit('t-1', { brief: briefText }, at)).code).toBe(4);
-  const approved = await r.run(['approve', 't-1'], at);
+  const approved = await r.run(['approve', 't-1'], at, human.env);
   expect(approved.code, JSON.stringify(approved)).toBe(0);
   await verifyApproval(
     await repository(at),

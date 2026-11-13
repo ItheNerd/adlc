@@ -298,21 +298,18 @@ export class GithubTracker extends MarkdownTracker {
         { body, labels } = issueOf(ticket),
         before = old ? issueOf(old).labels : [],
         added = labels.filter((l) => !before.includes(l)),
-        content = ['--title', ticket.title, '--body-file', '-'];
+        dropped = before.filter((l) => !labels.includes(l)),
+        content = ['--title', ticket.title, '--body-file', '-'],
+        closure = ticket.status === 'open' ? 'reopen' : 'close';
       for (const label of added.filter((l) => !labelled.has(l)))
         sent(await this.run(['label', 'create', '--force', '--', labelled.add(label) && label]));
       const flags = (name: string, of: string[]) => of.flatMap((l) => [`--${name}`, l]);
-      if (old) {
-        const dropped = before.filter((l) => !labels.includes(l)),
-          edit = [...flags('add-label', added), ...flags('remove-label', dropped)];
-        sent(await this.run(['issue', 'edit', number(old.key), ...content, ...edit], body));
-        const action = ticket.status === 'open' ? 'reopen' : 'close';
-        if (ticket.status !== old.status) sent(await this.run(['issue', action, number(old.key)]));
-      } else {
-        const create = ['issue', 'create', ...content, ...flags('label', labels)];
-        const url = sent(await this.run(create, body));
-        created.set(ticket.key, `t-${url.match(/\d+$/)?.[0]}`);
-      }
+      const action = old ? ['edit', number(old.key)] : ['create'],
+        edit = [...flags(old ? 'add-label' : 'label', added), ...flags('remove-label', dropped)],
+        url = sent(await this.run(['issue', ...action, ...content, ...edit], body));
+      if (!old) created.set(ticket.key, `t-${url.match(/\d+$/)?.[0]}`);
+      else if (ticket.status !== old.status)
+        sent(await this.run(['issue', closure, number(old.key)]));
     }
     this.tickets = undefined;
     return { ...result, key: real(result.key), children: result.children?.map(real) };

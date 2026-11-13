@@ -38,7 +38,7 @@ test.concurrent('proof.fresh-worktree-next-env-up (F2): a red proof before env u
   }
   expect((await a.run(['env', 'up', 't-1'], { at })).code).toBe(0);
   const again = (await a.run(['proof', 't-1', 'unit'], { at })).json;
-  expect([again.code, again.next.cmd]).toEqual([0, 'adlc advance t-1']);
+  expect([again.code, again.next.cmd]).toEqual([0, 'adlc next t-1 --card']);
   // Without a create hook the red counts and the why names the hook.
   const r = await repo({ unit: { run: [node, '-e', 'process.exit(1)'] } }),
     plain = await r.run(['proof', 't-1', 'unit'], await started(r));

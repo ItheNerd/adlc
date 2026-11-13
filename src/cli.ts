@@ -149,31 +149,35 @@ async function main() {
   for (const guard of land?.beforeCommands ?? [])
     await guard({ git, config, key, command: command.name, values: v });
   let doc: Document | undefined;
-  if (
-    key &&
-    command.session &&
-    (command.session !== 'optional' ||
-      (await git.tip(`adlc/${key}`)) ||
-      (await git.tip(`origin/adlc/${key}`)))
-  )
-    doc = readOnly
-      ? await loadSession(git, key, `origin/adlc/${key}`)
-      : await claim!.sync(git, key, stale, command.session === 'human');
-  if (doc) data = doc.meta;
+  if (key && command.session) {
+    const ref = `adlc/${key}`;
+    if (command.session !== 'optional' || (await git.tip(ref)) || (await git.tip(`origin/${ref}`)))
+      doc = readOnly
+        ? await loadSession(git, key, `origin/${ref}`)
+        : await claim!.sync(git, key, stale, command.session === 'human' || command.humanOnly);
+  }
+  if (doc) {
+    if (!readOnly && (await tracker!.createTracker(git, config).done(key))) doc.meta.state = 'done';
+    data = doc.meta;
+  }
   const context = { cwd, git, config, key, stale, arg, rest, doc: doc!, values: v };
   if (readOnly) syncAge = await git.syncAge();
   let result = await command.run(context);
-  if (command.name === 'review' && v.advance && !result.code)
+  const auto = doc?.meta.stage === 'verify' && doc.meta.findings.every((f) => f.status !== 'open');
+  if (command.name === 'review' && !result.code && (v.advance || auto))
     result = await commands.get('advance')!.run!({ ...context, values: {} });
   if (command.name === 'env' && (result.data as { removed?: boolean })?.removed) {
     const status = await commands.get('status')!.run!({ ...context, values: {} });
     result.data = { ...(result.data as object), status: status.data };
   }
-  if (command.name === 'ticket' && v.start)
+  if (command.name === 'ticket' && v.start) {
     result = await commands.get('start')!.run!({
       ...context,
       key: (result.data as { key: string }).key,
     });
+    const started = result.data as { key: string; worktree: string };
+    await stage!.begin(git, config, started.key, started.worktree);
+  }
   data = result.data;
   emit(result.code ?? 0, result.next, [], result.output);
 }

@@ -10,7 +10,7 @@ import { repository } from '../src/git.js';
 import { loadSession } from '../src/session.js';
 import { configSchema } from '../src/config.js';
 
-async function signedRepo(passphrase = '') {
+async function signedRepo(passphrase = 'r74-authority-test') {
   const r = await repo(),
     human = await keypair(passphrase);
   r.config.human = { unsigned: false, gates: ['merge'], key: human.key };
@@ -20,6 +20,8 @@ async function signedRepo(passphrase = '') {
   await writeFile(join(r.cwd, '.adlc/allowed_signers'), human.allowed);
   await writeFile(join(r.cwd, 'adlc.yaml'), stringify(r.config));
   await r.commit(r.cwd, 'signed default');
+  const run = r.run;
+  r.run = (args, at, env, json) => run(args, at, { ...human.env, ...env }, json);
   return r;
 }
 

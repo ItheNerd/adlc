@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import defaults from '../../templates/vocabulary.json' with { type: 'json' };
 import { parse, parseDocument, stringify } from 'yaml';
 import { createHash } from 'node:crypto';
 import { keySchema, sizeSchema, kindSchema, ticketBody, splitDoc } from '../contracts.js';
@@ -129,7 +130,7 @@ export class MarkdownTracker {
     const agent = isAgent(),
       see = `adlc status ${key}`;
     try {
-      if (body !== undefined) body = ticketBody(body, !!key);
+      if (body !== undefined) body = ticketBody(body, !!key && fields.status !== 'dropped');
     } catch (error) {
       const again = `adlc ticket ${key ? 'edit ' + key : 'new "Ticket"'} --body -`;
       throw refusal('ticket.body', again, reason(error));
@@ -155,18 +156,7 @@ export class MarkdownTracker {
       const ticket = ticketSchema.parse({
         ...(old
           ? previous
-          : {
-              kind: 'change',
-              priority: 2,
-              size: null,
-              labels: [],
-              sources: [],
-              files: [],
-              blocked_by: [],
-              parent: null,
-              status: 'open',
-              created: new Date().toISOString().slice(0, 10),
-            }),
+          : { ...defaults.ticket, created: new Date().toISOString().slice(0, 10) }),
         ...fields,
         ...(source && !old && { labels: [...new Set([...(labels ?? []), 'needs-review'])] }),
         sources: [

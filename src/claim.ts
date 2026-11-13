@@ -1,9 +1,10 @@
 import { quote, refuse, refusal, Refusal, type Command } from './contracts.js';
+import defaults from '../templates/vocabulary.json' with { type: 'json' };
 import { identity, holds, loadSession, now, commitSession, sessionPath } from './session.js';
 import { park, pushFirst, checkpoint, readInput, view } from './session.js';
-import { recordAnswers, type Document, type Session } from './session.js';
+import { recordAnswers, type Document, sessionSchema } from './session.js';
 import * as C from './contracts.js';
-import { authorize } from './approval.js';
+import { authorize, checkSigning } from './approval.js';
 
 import { z } from 'zod';
 import { type Tracker, createTracker } from './tracker/index.js';
@@ -84,10 +85,15 @@ async function workspace(git: Git, config: Config, key: string) {
   }
   return {
     path,
-    attach: async () => existing ?? git.exec(['worktree', 'add', path, `adlc/${key}`]),
+    attach: async () => {
+      if (!existing) await git.exec(['worktree', 'add', path, `adlc/${key}`]);
+      git.worktrees = undefined;
+      return path;
+    },
   };
 }
 async function take(git: Git, config: Config, key: string, steal: boolean) {
+  refuse(!(await createTracker(git, config).done(key)), 'take.terminal', `adlc status ${key}`);
   refuse(!steal || !C.isAgent(), 'take.human', `adlc take ${key}`);
   const ref = `adlc/${key}`,
     { path, attach } = await workspace(git, config, key),
@@ -122,10 +128,12 @@ async function take(git: Git, config: Config, key: string, steal: boolean) {
   if (current !== doc.tip)
     await git.adopt(ref, doc.tip, current, !!current && !(await git.ancestor(current, doc.tip)));
   await attach();
-  return { ...doc.meta, worktree: path };
+  const head = await git.exec(['rev-parse', 'HEAD'], { cwd: path });
+  refuse(head === doc.tip, 'session.moved', `adlc take ${key}`);
+  return { ...doc.meta, worktree: path, head };
 }
 
-function attached(data: { worktree: string; key: string }, config: Config) {
+function attached<T extends { worktree: string; key: string }>(data: T, config: Config) {
   const { create, ready } = config.env.hooks,
     checks = Object.values(config.verify.checks);
   const env = create.length || ready.length || checks.some((c) => c.env === 'ready');
@@ -139,6 +147,7 @@ export const commands: Command<Git, Config, Document>[] = [
 
     async run({ git, config, key, stale, values: v }) {
       refuse(!stale, 'start.offline', `adlc start ${key}`);
+      await checkSigning(git, config);
       const tracker = createTracker(git, config),
         ticket = await tracker.get(key);
       const gates = C.stringFlag(v, 'human')?.split(',') ?? [];
@@ -182,24 +191,15 @@ export const commands: Command<Git, Config, Document>[] = [
           );
         }
         const base = (await git.tip(`origin/${git.branch}`))!;
-        const meta: Session = {
-          adlc: 1,
+        const meta = sessionSchema.parse({
+          ...defaults.session,
           key,
           ticket: { ref: key, kind: ticket.kind, rev: revision(ticket) },
           base: { branch: git.branch, sha: base },
-          stage: 'office-hours',
-          state: 'running',
-          wait: null,
           human: [...new Set([...config.human.gates, ...human])],
           claim: { holder: await identity(git), epoch: 1, at: now() },
-          brief_hash: null,
-          scope: [],
-          gates: {},
           rounds: { repair: 0, plan: 0, cap: config.rounds.cap, rung: 0, red: {} },
-          proof: {},
-          review: null,
-          findings: [],
-        };
+        });
         const doc = { meta, body: C.putSection('', 'Brief', '') };
         if (v['allow-overlap']) recordAnswers(doc, ['start --allow-overlap'], false);
         const sha = await commitSession(git, doc, base);
@@ -219,13 +219,15 @@ export const commands: Command<Git, Config, Document>[] = [
 
     async run({ git, config, key, stale, values: v }) {
       refuse(!stale, 'take.offline', `adlc take ${key}`);
-      return attached(await take(git, config, key, !!v.steal), config);
+      const out = attached(await take(git, config, key, !!v.steal), config);
+      out.next.why = `Verified HEAD ${out.data.head}; epoch ${out.data.claim.epoch}`;
+      return out;
     },
   },
   {
     ...C.commandInfo('claim.handoff'),
 
-    async run({ git, config, doc, key, values: v }) {
+    async run({ git, config, doc, key, rest, values: v }) {
       const input = C.stringFlag(v, 'input'),
         to = C.stringFlag(v, 'to');
       const note = input ? await readInput(input, 'handoff', key) : C.listFlag(v, 'm').join('\n');
@@ -238,7 +240,13 @@ export const commands: Command<Git, Config, Document>[] = [
         `adlc handoff ${key} --input -`,
       );
       refuse(!C.terminal(doc.meta), 'session.terminal', 'adlc status --ready');
-      if (v.commit) await checkpoint(git, config, doc);
+      refuse(
+        v.commit || !rest.length,
+        'usage.args',
+        `adlc handoff ${key} -m "Note"`,
+        'pathspec requires --commit',
+      );
+      if (v.commit) await checkpoint(git, config, doc, { paths: rest, message: note });
       refuse(!cwd || (await git.clean(cwd)), 'handoff.dirty', 'git commit');
       const { holder, epoch } = doc.meta.claim;
       const release = (d: Document) => {

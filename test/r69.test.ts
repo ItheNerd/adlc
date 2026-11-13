@@ -307,7 +307,7 @@ test('R69.host: a missing ruleset source is unknown because its bypass list cann
   }
 });
 
-test('R69.doctor: an unavailable host is unknown, never a skipped-ready warning', async () => {
+test('R74.doctor: a non-hosted origin names the local-only enforcement warning', async () => {
   const r = await localRepo(),
     stubs = await installStubs(r.dir),
     prior = process.env[pathKey];
@@ -319,7 +319,7 @@ test('R69.doctor: an unavailable host is unknown, never a skipped-ready warning'
     const doctor = setupCommands(doctorChecks).find((c) => c.name === 'doctor')!;
     const result = await doctor.bootstrap!({ cwd: r.root, key: '', rest: [], values: {} });
     expect((result.data as { rows: unknown[] }).rows).toContainEqual(
-      expect.objectContaining({ state: 'unknown', detail: expect.stringContaining('GitHub') }),
+      expect.objectContaining({ state: 'warning', detail: 'enforcement is local only' }),
     );
     expect(
       (result.data as { rows: { detail: string }[] }).rows.some((r) =>

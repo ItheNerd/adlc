@@ -32,9 +32,10 @@
   },
   "claim.handoff": {
     "name": "handoff",
-    "synopsis": "key -m \"note\" | --input - [--to machine] [--commit]",
+    "synopsis": "key -m \"note\" | --input - [--to machine] [--commit [pathspec...]]",
     "purpose": "Release the claim; --to takes it and spawns its agent on a machine",
     "key": "required",
+    "positionals": "many",
     "session": "holder",
     "args": {
       "m": {
@@ -53,7 +54,7 @@
         "type": "boolean"
       }
     },
-    "help": "--commit checkpoints only scoped session paths before releasing the claim; run it in the session worktree. --to takes the claim and spawns the agent remotely."
+    "help": "--commit uses the note as its checkpoint message; an explicit pathspec may include scoped untracked files, while the default stages tracked changes only. Remaining dirt keeps the claim. Run in the session worktree. --to takes the claim and spawns the agent remotely."
   },
   "env.env": {
     "name": "env",
@@ -193,7 +194,7 @@
     "purpose": "Drop or defer a session",
     "humanOnly": true,
     "key": "required",
-    "session": "human",
+    "session": "optional",
     "args": {
       "reason": {
         "type": "string"

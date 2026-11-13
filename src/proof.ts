@@ -188,14 +188,16 @@ export async function runProof(git: Git, config: Config, doc: Doc, requested: st
             ? `git add -A && git commit -m "Finish changes" && ${rerun}`
             : diagnostic || failed
               ? `${install ? `adlc env up ${key} && ` : ''}${rerun}`
-              : `adlc advance ${key}`,
+              : ['build', 'verify'].includes(s.stage)
+                ? `adlc advance ${key}`
+                : `adlc next ${key} --card`,
         why: diagnostic
           ? 'Diagnostic run; use a clean, stable HEAD'
           : install
             ? 'New worktree: env up runs env.hooks.create (install dependencies), then rerun proof'
             : failed
               ? `Fix the failing checks${bare ? ' (or install dependencies via env.hooks.create)' : ''} and rerun proof`
-              : 'Evaluate build gate',
+              : `${s.stage}: submit with adlc advance ${key}`,
       };
   return { rows, diagnostic, failed, next };
 }

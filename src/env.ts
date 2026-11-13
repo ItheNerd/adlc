@@ -212,13 +212,23 @@ export async function down(git: Git, config: Config, key: string, remove: boolea
   const { files, kept } = await entries(git, cwd, config.env.disposable, force);
   const why = `Commit, delete or list in env.disposable: ${kept.join(', ')}`;
   refuse(!kept.length, 'env.rm-kept', `git -C "${cwd}" status --ignored`, why);
-  const remote = await git.tip(`origin/adlc/${key}`);
-  refuse(
-    force || (remote && (await git.ancestor((await git.tip(`adlc/${key}`))!, remote))),
-    'env.rm-unpushed',
-    `git -C "${cwd}" push origin adlc/${key}`,
-    key,
-  );
+  const ref = `adlc/${key}`,
+    remote = await git.tip(`origin/${ref}`),
+    local = await git.tip(ref);
+  if (!force && local && (!remote || !(await git.ancestor(local, remote)))) {
+    const paths = remote ? await git.diff(remote, local, true) : [];
+    const evidence = paths.length && paths.every((p) => /^(\.adlc\/evidence|openspec)\//.test(p));
+    const landed = local === (await git.tip(`origin/${git.branch}`));
+    refuse(
+      remote && (landed || evidence),
+      'env.rm-unpushed',
+      `git -C "${cwd}" push origin ${ref}`,
+      key,
+    );
+    const doc = await loadSession(git, key);
+    refuse(await holds(git, doc.meta.claim), 'claim.held', `adlc take ${key}`);
+    refuse(await git.accepted(local, ref), 'env.rm-unpushed', `adlc take ${key}`, key);
+  }
   const saved = { ...(file.vars as Record<string, string>), ADLC_WORKTREE: cwd };
   await writeAtomic(recovery, serialize(saved).join(''));
   for (const f of files)

@@ -374,6 +374,5 @@ test.concurrent('verify.reviewer-independence-is-advisory', async () => {
   await writeFile(input, stringify({ findings: [] }));
   const reviewed = await r.run(['review', 't-1', '--stage', 'code', '--input', input], at);
   expect(reviewed.data.review.attested).toBe('self');
-  const advanced = await r.run(['advance', 't-1'], at);
-  expect([advanced.code, advanced.data.stage]).toEqual([0, 'land']);
+  expect([reviewed.code, reviewed.data.stage]).toEqual([0, 'land']);
 });

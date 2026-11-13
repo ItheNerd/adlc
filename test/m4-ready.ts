@@ -133,7 +133,6 @@ export async function ready(o: Options = {}) {
         ['review', 't-1', '--stage', 'code', '--attest', await attest(at), '--input', input],
         at,
       ),
-      await r.run(['advance', 't-1'], at),
     ])
       if (!result.ok) throw new Error(JSON.stringify(result));
   }

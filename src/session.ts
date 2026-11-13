@@ -313,11 +313,14 @@ export function realImage(b: Buffer) {
   }
 }
 
-export async function checkpoint(git: Git, config: Config, doc: Document) {
+type Checkpoint = { paths: string[]; message: string };
+export async function checkpoint(git: Git, config: Config, doc: Document, handoff?: Checkpoint) {
   const { key, scope } = doc.meta,
     ref = `adlc/${key}`,
     cwd = await git.worktree(ref),
-    paths = (await git.exec(['status', '--porcelain', '-z', '-uall', '--no-renames']))
+    untracked = handoff && !handoff.paths.length ? '-uno' : '-uall',
+    status = ['status', '--porcelain', '-z', untracked, '--no-renames', '--'],
+    paths = (await git.exec([...status, ...(handoff?.paths ?? [])]))
       .split('\0')
       .flatMap((row) => (row ? [row.slice(3)] : []));
   const tasks = template(config.plan.tasks, key, git.root);
@@ -331,7 +334,7 @@ export async function checkpoint(git: Git, config: Config, doc: Document) {
   await git.exec(['add', '-A', '--pathspec-from-file=-', '--pathspec-file-nul'], {
     input: paths.map((p) => `:(literal)${p}\0`).join(''),
   });
-  await git.exec(['commit', '-qm', `adlc ${key}: ${doc.meta.stage} work`]);
+  await git.exec(['commit', '-qm', handoff?.message ?? `adlc ${key}: ${doc.meta.stage} work`]);
   git.refs.set(ref, (doc.tip = (await git.tip('HEAD'))!));
   refuse(await git.accepted(doc.tip, ref), 'session.moved', `adlc take ${key}`);
 }

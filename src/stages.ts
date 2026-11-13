@@ -101,7 +101,7 @@ const stageGates = {
       answers = C.section(doc.body, 'Answers');
     const b = parsed('office-hours', key, () => C.brief(text));
     const cited = [...text.matchAll(/\bH\d+\b/g)],
-      ask = `adlc wait ${key} --reason reserved -q "What problem, user, demand, wedge and non-goals?"`;
+      ask = `adlc wait ${key} --reason reserved -q "${C.examples.interview}"`;
     const interviewed = cited.length && cited.every((m) => answers.includes(`${m[0]}:`));
     refuse(!['m', 'l'].includes(b.size) || interviewed, 'brief.human-interview', ask);
     const ticket = await createTracker(git, config).get(key);
@@ -147,6 +147,32 @@ const stageGates = {
   plan: planGate,
   build: buildGate,
 };
+export async function begin(git: Git, config: Config, key: string, worktree: string) {
+  const ticket = await createTracker(git, config).get(key),
+    doc = await loadSession(git, key);
+  const field = (name: string) => C.section(ticket.body, name).replace(/\n/g, ' ');
+  const ac = C.criteria(ticket.body).map(
+    (c, i) => `AC${i + 1}: [${c.split(':')[0]}] ${c.slice(c.indexOf(':') + 2)}`,
+  );
+  const brief = `Problem: ${field('Problem')}
+Outcome: ${field('Outcome')}
+Non-goals: ${field('Out of scope')}
+${ac.join('\n')}
+Size: ${ticket.size}
+Disposition: proceed`;
+  try {
+    await stageGates['office-hours']({ git, config, doc, input: { brief } });
+  } catch (caught) {
+    let error = caught;
+    if (error instanceof Refusal && error.id === 'brief.human-interview') {
+      stop(doc, 'reserved', [C.examples.interview!]);
+      await writeSession(git, doc);
+      error = refusal('human.wait', next(doc).cmd, error.message);
+    }
+    if (error instanceof Refusal) Object.assign(error, { data: { ...view(doc), worktree } });
+    throw error;
+  }
+}
 export async function verifyGate(context: GateContext, review: Gate) {
   for (const risk of Object.values(context.config.risk))
     if ((await context.git.diff(context.doc.meta.base.sha)).some((p) => C.inScope(p, risk.paths)))
@@ -519,11 +545,20 @@ export function commands(
     {
       ...C.commandInfo('stages.drop'),
 
-      async run({ git, config, key, values: v }) {
+      async run({ git, config, doc: existing, key, values: v }) {
         const reason = C.stringFlag(v, 'reason') ?? '',
           tracker = createTracker(git, config),
           ticket = await tracker.get(key);
         const body = `${ticket.body}\n\n## Cancellation\nReason: ${reason.replace(/[\r\n]/g, ' ')}`;
+        refuse(reason.trim(), 'drop.reason', `adlc drop ${key} --reason "Abandon ticket"`);
+        if (!existing) {
+          refuse(!v.defer, 'session.missing', `adlc start ${key}`);
+          await tracker.write(key, { status: 'dropped' }, body);
+          return {
+            data: { key, stage: 'triage', state: 'dropped' },
+            next: { cmd: 'adlc status --ready', why: 'Ticket dropped' },
+          };
+        }
         const change = async (d: Document) => {
           drop(d, reason, !!v.defer);
           await extension.leave?.(git, d);

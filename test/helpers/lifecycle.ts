@@ -19,6 +19,7 @@ export async function toLand(a: Machine, key: string, at: string) {
       env: { ADLC_AGENT: args[0] === 'approve' ? '0' : '1' },
     });
     expect(r.code, r.stdout + r.stderr).toBe(code);
+    return r;
   };
   await step(['advance', key, '--input', '-'], packet, 4);
   await step(['approve', key]);
@@ -29,6 +30,6 @@ export async function toLand(a: Machine, key: string, at: string) {
   await writeFile(tasks, '- [x] T1 Check greeting [AC1] (check: unit)\n');
   await writeFile(join(at, 'src/app.ts'), `export const greeting = "hello"; // ${key}\n`);
   await step(['advance', key, '--commit', '--prove']);
-  await step(['review', key, '--stage', 'code', '--input', '-'], { findings: [] });
-  await step(['advance', key]);
+  const reviewed = await step(['review', key, '--stage', 'code', '--input', '-'], { findings: [] });
+  expect(reviewed.json.data.stage).toBe('land');
 }

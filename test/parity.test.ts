@@ -100,13 +100,13 @@ test('ticket.new-start-folds-start', async () => {
       '--files',
       `src/ticket-${n}/**`,
       '--body',
-      '## Problem\nP\n## Outcome\nO\n## Out of scope\nN\n## Verification\n- It works',
+      '## Problem\nP\n## Outcome\nO\n## Out of scope\nN\n## Verification\n- `src/app.ts` works',
       '--start',
     ]);
-    expect.soft(result.code, JSON.stringify(result)).toBe(0);
+    expect.soft(result.code, JSON.stringify(result)).toBe(4);
     expect.soft(result.data?.key).toBe(`t-${n}`);
     expect.soft(result.data?.stage).toBe('office-hours');
-    if (result.code === 0) expect(await stat(join(result.data.worktree, '.git'))).toBeDefined();
+    if (result.code === 4) expect(await stat(join(result.data.worktree, '.git'))).toBeDefined();
   }
 });
 test('land.rm-removes-clean-worktree / land.no-double-run-after-push', async () => {
@@ -148,18 +148,21 @@ test.each(['default', 'custom-tasks'] as const)(
       return r.json;
     };
     at = (
-      await cli([
-        'ticket',
-        'new',
-        'Greeting',
-        '--size',
-        'xs',
-        '--body',
-        '## Problem\nP\n## Outcome\nO\n## Out of scope\nN\n## Verification\n- `src/app.ts` is checked',
-        '--start',
-      ])
+      await cli(
+        [
+          'ticket',
+          'new',
+          'Greeting',
+          '--size',
+          'xs',
+          '--body',
+          '## Problem\nP\n## Outcome\nO\n## Out of scope\nN\n## Verification\n- `src/app.ts` is checked',
+          '--start',
+        ],
+        undefined,
+        4,
+      )
     ).data.worktree;
-    await cli(['advance', 't-1', '--input', '-'], packet, 4);
     await cli(['approve', 't-1']);
     const tasks = join(at, custom ? 'plans/t-1.md' : 'openspec/changes/t-1/tasks.md');
     await mkdir(join(tasks, '..'), { recursive: true });
@@ -172,7 +175,6 @@ test.each(['default', 'custom-tasks'] as const)(
       findings: [],
       ac_confirmed: [{ ac: 'AC1', cite: 'src/app.ts:1' }],
     });
-    await cli(['advance', 't-1']);
     await w.stubs.script('gh', { ...(await w.stubs.read('gh')), ...green });
     await cli(['land', 't-1'], undefined, 4);
     await cli(['approve', 't-1']);
@@ -182,8 +184,8 @@ test.each(['default', 'custom-tasks'] as const)(
     expect(await stat(worktree).catch(() => null)).toBeNull();
     const done = await cli(['status', 't-1', '--sync']);
     expect(done.data.rows[0].state).toBe('done');
-    expect(transcript).toHaveLength(11);
-    expect(transcript.length).toBeLessThanOrEqual(11);
+    expect(transcript).toHaveLength(9);
+    expect(transcript.length).toBeLessThanOrEqual(9);
     process.stdout.write(
       `S1 commands: ${transcript.length}; git add/commit/push count separately; fixture setup and editor writes excluded\n`,
     );

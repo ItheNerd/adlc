@@ -159,7 +159,6 @@ test.concurrent('tracker.github.stubbed: a session lands on the GitHub tracker a
       },
     ),
   );
-  ok(await a.run(['advance', 't-1'], { at }));
   await w.stubs.script('gh', { ...(await w.stubs.read('gh')), ...green });
   const stop = await a.run(['land', 't-1'], { at });
   expect(stop.json.problems[0].id).toBe('land.merge');

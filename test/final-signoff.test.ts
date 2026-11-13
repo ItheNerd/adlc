@@ -27,11 +27,12 @@ test.concurrent('update.respects-the-stuck-stop-after-two-reds (F3)', async () =
   const at = (await a.run(['start', 't-1'])).json.data.worktree;
   expect((await a.run(['proof', 't-1', 'unit'], { at })).code).toBe(3);
   expect((await a.run(['proof', 't-1', 'unit'], { at })).code).toBe(4);
-  expect((await a.run(['next', 't-1'], { at })).json.data.wait.reason).toBe('stuck');
-  const before = await a.git(['rev-parse', 'HEAD'], at);
+  const before = (await a.run(['next', 't-1'], { at })).json.data;
+  expect(before.wait.reason).toBe('stuck');
   const result = await a.run(['update', 't-1'], { at });
-  expect([result.code, result.json.problems[0]?.id]).toEqual([4, 'human.wait']);
-  expect(await a.git(['rev-parse', 'HEAD'], at)).toBe(before);
+  expect([result.code, result.json.next.cmd]).toEqual([0, 'adlc approve t-1 -m "Answer"']);
+  expect(result.json.data).toMatchObject({ state: before.state, wait: before.wait });
+  expect((await a.run(['advance', 't-1'], { at })).code).toBe(4);
 });
 
 test.concurrent.each(['reserved', 'deferred'])(
@@ -44,14 +45,15 @@ test.concurrent.each(['reserved', 'deferred'])(
         ? ['wait', 't-1', '--reason', 'reserved', '-q', 'Which direction?']
         : ['drop', 't-1', '--defer', '--reason', 'Later'];
     expect((await r.run(wait, at)).code).toBe(stop === 'reserved' ? 4 : 0);
-    const before = await r.git(['rev-parse', 'HEAD'], at);
+    const before = (await r.session(at)).meta;
     const stopped = await r.run(['update', 't-1'], at);
     expect([stopped.code, stopped.problems[0]?.id, stopped.next.cmd]).toEqual([
-      4,
-      'human.wait',
+      0,
+      undefined,
       `adlc approve t-1${stop === 'reserved' ? ' -m "Answer"' : ''}`,
     ]);
-    expect(await r.git(['rev-parse', 'HEAD'], at)).toBe(before);
+    expect(stopped.data).toMatchObject({ state: before.state, wait: before.wait });
+    expect((await r.run(['advance', 't-1'], at)).code).toBe(4);
     expect((await r.run(['approve', 't-1', '-m', 'Proceed'], at)).code).toBe(0);
     expect((await r.run(['update', 't-1'], at)).code).toBe(0);
   },
