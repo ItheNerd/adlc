@@ -7,7 +7,7 @@ Invoke the packet review slot in adlc-reviewer at the packet model/effort rung.
 xs/s: review the plan too. m/l: use high effort and a cold read.
 For [ui] ACs, invoke verify-ui after `adlc env up <key>` and ready hooks.
 Drive desktop and 375 px layouts; inspect text, layout, error, empty, loading and console states.
-Capture every observed step under `.adlc/evidence/<key>/`; report PASS/FAIL per AC.
+Capture every observed step under `.adlc/evidence/<key>/`; report PASS/FAIL per AC. Review validates and commits cited screenshots; no separate git add/commit/push is needed.
 Confirm only steps actually seen. Each UI AC cites a distinct screenshot. Accepted image extensions: `.png`, `.jpg`, `.jpeg`.
 Submit YAML; the CLI assigns new finding IDs and preserves prior IDs:
 

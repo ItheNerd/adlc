@@ -327,7 +327,7 @@ against `requires` in the base `adlc.yaml` (mismatch: exit 7, `NEXT: npm i -g ad
 <!-- BEGIN GENERATED COMMANDS -->
 | Command | Synopsis | Flags | Purpose | Exits |
 |---|---|---|---|---|
-| `advance` | `adlc advance key [--input file\|-] [--prove]` | --input <value>, --prove, --json, -C <path> | Validate the current gate and advance | 0,1,2,3,4,5,7 |
+| `advance` | `adlc advance key [--input file\|-] [--commit] [--prove]` | --input <value>, --commit, --prove, --json, -C <path> | Validate the current gate and advance | 0,1,2,3,4,5,7 |
 | `approve` | `adlc approve key [-m "answer" \| --input file] [--no]` | -m <value>, --input <value>, --no, --waive <value>, --json, -C <path> | Human-only. Answer or approve a human stop | 0,1,2,3,4,5,7,8 |
 | `doctor` | `adlc doctor [--fix] [--ci]` | --fix, --ci, --json, -C <path> | Audit repository readiness and regenerate owned files | 0,1,2,3,7 |
 | `drop` | `adlc drop key --reason "reason" [--defer]` | --reason <value>, --defer, --json, -C <path> | Human-only. Drop or defer a session | 0,1,2,3,5,7,8 |
@@ -360,7 +360,7 @@ deny hook also blocks them (R15). This is a fence, not identity (§15). Folded o
 `verify` → `proof`, `resolve` → reviewer resubmission, `answer` → `approve -m`, `inbox`/`triage`/`env ls` → `status`, `sync` → `status --sync` (refresh), `take` (publish pending holder commits) or `update` (merge the default branch into the session, ADR 0027), `resume` → `take`, `checkpoint` → plain git, `intake`/`orchestrate` → `next
 --card --role`, `land --watch` → `gh pr checks --watch` (R43).
 
-Reads use the last local `origin/*` snapshot. `status --sync` fetches explicitly; all ordinary state-changing commands fetch before judging or writing. `doctor` probes connectivity/remote versions without fetching unless `--fix` is requested; `doctor --ci` stays offline. Hook guards deliberately use cached authoritative Git objects. Object-valued status/next/ticket data includes `sync_age_ms` (null when unknown); their human output adds one age line after 60 seconds or when unknown. Cached `next` can diagnose scope drift without writing a stop; `approve` rechecks drift within its fenced write before applying the human decision. A read refusal points to `advance` (or a material regress at land); this writer records the stop before approval. Approval rechecks drift and cannot depend on a previous read having written anything.
+Reads use the last local `origin/*` snapshot. `status --sync` fetches explicitly; all ordinary state-changing commands fetch before judging or writing. `doctor` probes connectivity/remote versions without fetching unless `--fix` is requested; `doctor --ci` fetches the current base and approval refs before verification (ADR 0033). Hook guards deliberately use cached authoritative Git objects. Object-valued status/next/ticket data includes `sync_age_ms` (null when unknown); their human output adds one age line after 60 seconds or when unknown. Cached `next` can diagnose scope drift without writing a stop; `approve` rechecks drift within its fenced write before applying the human decision. A read refusal points to `advance` (or a material regress at land); this writer records the stop before approval. Approval rechecks drift and cannot depend on a previous read having written anything.
 
 `requires` remains an exact pin: install the printed version to operate the current config. To upgrade, edit `requires`, commit and publish the config with the compatible CLI release, then use that CLI. No minimum-version compatibility promise is made.
 
@@ -368,7 +368,8 @@ Batch submission (R64): `advance --input` accepts combinations of `brief`, `evid
 Keys are consumed in stage order; each gate commits before the next, stopping at a human stop, missing tasks file or first failure.
 After `approve`, re-pass the file; passed-stage keys are ignored without retaining input. Unknown batch keys refuse with concatenated expected shapes.
 `advance --prove` runs and records selected checks before evaluating the gate; failed/diagnostic proof never advances.
-`ticket new --start` creates then starts (a start refusal leaves the ticket available). `land --rm` lands first, moves to the primary checkout and invokes safe cleanup; cleanup refusals retain their recovery NEXT.
+`advance --commit` validates current input, commits and publishes only approved scope and this session's plan paths before the gate; combine with `--prove` for one work/proof/advance invocation. Unrelated, protected and CLI-session paths refuse before staging; clean resumes create no commit (R67, ADR 0035).
+`ticket new --start` creates then starts (a start refusal leaves the ticket available). `land --rm` lands first and invokes safe cleanup with the caller outside the session worktree; cleanup refusals retain their recovery NEXT.
 `status [key] --html` prints escaped offline HTML without NEXT; `--json` keeps the envelope with string data. `--metrics --html` includes gates and acceptance facts. Empty/unknown values are explicit; an unfilled template token is an internal error.
 
 ## 6. `adlc.yaml`
@@ -505,11 +506,11 @@ size, rung model/effort, open findings, `tasks` path, scope, `H<n>` answers.
 | Event | Does |
 |---|---|
 | `SessionStart` (startup, resume, compact) | Prints ≤15 state lines from `adlc next`, then the entire guide list and NEXT as context |
-| `PreToolUse` (Bash, PowerShell, edit tools) | Accident guard: a small literal deny table for force/deleting pushes, obvious human-only commands and protected write targets; edit tools retain canonical-path and main-checkout checks. No shell normalization or identity inference. Reviewer independence is advisory on both hosts; no nonce issuance or command rewriting. Payload/config failures still refuse, and the handler has an eight-second deadline |
-| `PostToolUse` (Edit, Write, MultiEdit, NotebookEdit) | For each edited path matching a `verify.on_edit` entry, run its argv with `{file}` (60 s, 40-line tail); any failure exits 2 so the output returns to the agent in the same turn (R45). Payload validation precedes configuration reads; command rules use the authoritative base configuration. No match reads hash-verified loose commit/tree/blob objects in process, then parses the authoritative base configuration; packed objects use git. No writable YAML cache is trusted. Never writes proof rows |
+| `PreToolUse` (Bash, PowerShell, Read, Grep, edit tools) | Accident guard: declarative literal denies for force/deleting/base pushes, human-only commands, obvious secret-file reads, environment dumps, recognizable credential literals and protected write targets; example env files remain readable; edit tools retain canonical-path and main-checkout checks. No shell normalization or identity inference. Reviewer independence is advisory on both hosts; no nonce issuance or command rewriting. Payload/config failures still refuse, and the handler has an eight-second deadline |
+| `PostToolUse` (Edit, Write, MultiEdit, NotebookEdit) | For each edited path matching a `verify.on_edit` entry, run its argv with `{file}` (60 s, 40-line tail); any failure exits 2 so the output returns to the agent in the same turn (R45). Payload validation precedes configuration reads; command rules use the authoritative base configuration. No match reads the authoritative base configuration through Git. No writable YAML cache is trusted. Never writes proof rows |
 
 **Git fallback** (R40): `init` writes `<common>/hooks/pre-commit` only when no hook exists and `core.hooksPath` is
-unset (else it prints why it skipped). Before the first base config exists, or with a mismatched installed CLI, the fallback warns on stderr and permits the bootstrap commit; every other malformed configuration still refuses. For malformed published YAML/schema, NEXT names the human repair escape: repair `adlc.yaml`, `git commit --no-verify`, then push. `adlc hook pre-commit` runs the `on_edit` argv on staged paths and refuses
+unset (else it prints why it skipped). Before the first base config exists, or with a mismatched installed CLI, the fallback warns on stderr and permits the bootstrap commit; every other malformed configuration still refuses. With malformed published YAML/schema and only a valid repaired `adlc.yaml` staged, pre-commit opens one repair grant pinned to this worktree, HEAD, cached base and index tree. NEXT names `git commit --no-verify` (optional quoted -m), then push; the matching PreToolUse consumes the grant. Other bypass flags/commands, altered staging and reuse refuse. `adlc hook pre-commit` runs the `on_edit` argv on staged paths and refuses
 staged `.adlc/sessions/**` and `protect.paths` under `ADLC_AGENT=1`; non-zero blocks that commit with the output. adlc never reads its result:
 proofs check consistency; detached human signatures and required base CI supply authority. **Codex** (R19) gets the `AGENTS.md`
 block, `.agents/skills/adlc/SKILL.md` (copies) and this fallback; Codex hook and agent generation is cut until a
@@ -651,7 +652,7 @@ is closed and redone. The same applies if the current base is not an ancestor of
    requires typed yes in a terminal; it signs and pushes the detached tag with SSH_AUTH_SOCK removed.
    Rerun the existing base witness after tag publication. An existing valid signature allows agent land.
    Unsigned mode retains human.gates as courtesy stops only.
-7. `gh pr merge <n> --<method> --match-head-commit <headRefOid>` (strict up-to-date checks cover later base movement; signed mode excludes rebase and merge queues). Done is derived once merged; the branch is kept.
+7. `gh pr merge <n> --<method> --match-head-commit <headRefOid>` (strict up-to-date checks cover later base movement; signed mode excludes rebase and merge queues). Done requires a base record at land with all preceding gates and review; mere file presence is insufficient. Land rechecks review/verify freshness even on completion. Non-hosted agent land refuses before archive/merge writes; only the human gets the manual-push boundary. The branch is kept.
    `NEXT: adlc env down <key> --rm`.
 
 **CI is the final witness.** The protected base pull_request_target workflow fetches the base and
@@ -744,22 +745,22 @@ adlc/
 | `proof.ts` | Command `proof`: check runner with before/after guard, selection, freshness, platform labels; M3 adds AC and `[ui]` coverage | 230 |
 | `review.ts` | M3. Command `review`: findings merge, closure and withdrawal-cite rules, waiver and review bar; the verify gate | 180 |
 | `tracker/index.ts` | Adapter interface and factory; command `ticket` | 80 |
-| `tracker/markdown.ts` | Markdown adapter: ticket schema, ranking, `ticket.rev`, source dedupe, skeleton, idempotent split, corrupt-ticket isolation | 240 |
+| `tracker/markdown.ts` | Markdown adapter: ticket schema, ranking, `ticket.rev`, source dedupe, skeleton, idempotent split, corrupt-ticket isolation | 250 |
 | `tracker/github.ts` | M4. GitHub adapter: labels and body lines, zod `gh` parsing | 240 |
-| `stages.ts` | Gates office-hours → build and skill stamps; commands `advance`, `regress`, `wait`, `approve`, `drop`, `split`; approval rules; `next`; card text | 570 |
+| `stages.ts` | Gates office-hours → build and skill stamps; commands `advance`, `regress`, `wait`, `approve`, `drop`, `split`; approval rules; `next`; card text | 590 |
 | `env.ts` | M5. Command `env`: ports, `.adlc.env`, env hooks, disposable-file removal; ssh handoff; agent spawn | 320 |
-| `land.ts` | M4. Archive and evidence removal, base merge, verify re-entry, protection read, PR, one CI read, merge, measure follow-up; command `update` (base merge before land, ADR 0027) | 370 |
+| `land.ts` | M4. Archive and evidence removal, base merge, verify re-entry, protection read, PR, one CI read, merge, measure follow-up; command `update` (base merge before land, ADR 0027) | 380 |
 | `status.ts` | Commands `status` and `next`: ready queue, ranking, preflight problems, `--human`, ticket-level and stage cards; metrics and raw session facts | 410 |
 | `approval.ts` | R62 shared SSH tag verifier, terminal signing and capability probe (layer 3) | 160 |
-| `host.ts` | M3. Hook handlers (deny list, `protect`, main checkout, post-edit, pre-commit), generated files | 190 |
+| `host.ts` | M3. Hook handlers (deny list, `protect`, main checkout, post-edit, pre-commit), generated files | 220 |
 | `setup.ts` | M3/M6. init (+ pre-commit install), 19 doctor table rows with areas, `unknown` and audit table, `--ci` | 540 |
 | `cli.ts` | Static composition of the owners' `commands`; argument parsing, bootstrap dispatch, human-only policy, pre-sync guards, envelope, exit codes, help | 200 |
-| **Total** | Hard cap **5,350**; measured **5,344** (ADR 0032, R64) | **5,350** |
+| **Total** | Hard cap **5,420**; measured **5,419** (ADR 0035, R67) | **5,420** |
 
 Shipped agent prose remains under the 900-line hard cap; ADR 0024 records final measurements. The refusal catalogue has its own 303-line cap (ADR 0027). Both caps are tests (`budget.test.ts` counts non-blank lines), and so is every module: a built module's cap is its
 measured size rounded up to ten (the override table in `budget.test.ts`, ADR 0007); an unbuilt module's cap is its
 number above. The total binds independently of the module caps. Raising any of them takes an ADR.
-R64 supersedes R60 with a 5,350 hard total for parity (ADR 0032). ADRs 0009–0021 retain historical measurements; ADR 0022 records this integration. The problem catalogue is separately counted and capped at its measured size rounded up to ten, so moving a refusal into data does not make its size disappear.
+R67's fallback raises R64's 5,350 hard total to 5,420 after simplification (ADR 0035). ADRs 0009–0021 retain historical measurements; ADR 0022 records this integration. The problem catalogue is separately counted and capped at its measured size rounded up to ten, so moving a refusal into data does not make its size disappear.
 
 **Composition** (ADR 0006). Each owner module exports `commands`: plain definitions (name, synopsis, purpose,
 `humanOnly`, args, positional count, key and session requirements, handler). `cli.ts` only composes them: it parses
@@ -914,6 +915,8 @@ Judgement by design: cards ask for test-first work, choosing appropriate tests, 
 | Long Windows paths may still fail in child tools even with `core.longpaths`; remote machines must be POSIX and preprovisioned | Doctor #13 (short `env.root`), #14 |
 
 Literal destructive-shell rules cover recursive forced external deletion (including split flags, parent path segments and plain `sudo rm`), PowerShell recursive external deletion and its common aliases (also targetless Recurse/Force prompts), Windows `del`/`rd` with `/s`, reset/clean, infrastructure destroy and cluster deletion. This is an accident guard, not a security boundary: computed text, other sudo options/wrappers, scripts and raw filesystem access bypass it. Forced `git clean` is denied even with an in-worktree path. Signed approvals and base CI remain authoritative (R62; ADR 0034).
+
+Secret-file, environment-dump, recognizable credential-literal, base-push and hook-bypass patterns are also accident guards (R67, ADR 0035). They cover explicit literal forms, not aliases, computed names, scripts or arbitrary filesystem/Git access. The one-use repair marker is agent-writable local courtesy state, not authority. Signed tags, protected base CI and isolated human keys remain the security boundary. A non-hosted bare remote cannot prevent arbitrary writes by a process holding its filesystem access; unfinished session presence no longer satisfies completion or land.
 
 `advance --prove` runs proof selection only at build or verify; elsewhere it evaluates the ordinary stage gate. `land --rm` preserves the caller's cwd so the shared removal checks refuse calls from inside the session worktree; rerun it from the primary checkout after merging.
 

@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { expect, test } from 'vite-plus/test';
 import { world, type Machine } from './helpers/machine.js';
 import { readSession } from '../src/session.js';
+import { toLand } from './helpers/lifecycle.js';
 
 const body =
   '## Problem\nP\n## Outcome\nO\n## Out of scope\nN\n## Verification\n- `src/app.ts` prints `hello`';
@@ -196,7 +197,9 @@ test.concurrent('split.children-unblock-parent', async () => {
   await a.run(['split', 't-1', '--into', 'child A', '--into', 'child B']);
   expect((await a.run(['next', 't-1'], { at })).json.problems[0].id).toBe('ticket.blocked');
   for (const key of ['t-2', 't-3']) {
-    expect((await a.run(['start', key], { env: { ADLC_AGENT: '1' } })).code).toBe(0);
+    const child = await a.run(['start', key], { env: { ADLC_AGENT: '1' } });
+    expect(child.code).toBe(0);
+    await toLand(a, key, child.json.data.worktree);
     await a.git(['merge', '--no-edit', `adlc/${key}`]);
     await a.git(['push', 'origin', 'main']);
   }

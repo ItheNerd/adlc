@@ -1,5 +1,6 @@
-import { mkdir, readFile, utimes, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, stat, utimes, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { expect, test } from 'vite-plus/test';
 import { world } from './helpers/machine.js';
 import { posixShell } from './helpers/stubs.js';
@@ -78,8 +79,18 @@ test.concurrent('reads.cached-no-fetch-no-write: status, next, ticket reads, doc
   await utimes(fetch, new Date(0), new Date(0));
   expect((await a.run(['status'], { json: false })).stdout).toContain('Last sync:');
   expect((await a.run(['status'])).json.data.sync_age_ms).toBeGreaterThan(60_000);
+  const beforeSync = Date.now();
   await a.run(['status', '--sync']);
-  expect((await a.run(['status'])).json.data.sync_age_ms).toBeLessThan(10_000);
+  const stamp = (await stat(fetch)).mtimeMs;
+  expect(stamp).toBeGreaterThanOrEqual(beforeSync - 1);
+  const fixed = join(w.dir, 'fixed-now.mjs');
+  await writeFile(fixed, `Date.now = () => ${Math.round(stamp) + 1000};\n`);
+  const env = {
+    NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ''} --import=${pathToFileURL(fixed).href}`,
+  };
+  const age = (await a.run(['status'], { env })).json.data.sync_age_ms;
+  expect(age).toBeGreaterThanOrEqual(999);
+  expect(age).toBeLessThanOrEqual(1001);
   await a.git(['remote', 'set-url', 'origin', join(w.dir, 'offline.git')]);
   expect((await a.run(['status'])).code).toBe(0);
 });

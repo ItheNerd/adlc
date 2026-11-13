@@ -87,3 +87,9 @@ test('status.metrics-ignores-withdrawn (F2): a withdrawn finding is not tallied 
     expect(r.data.metrics.find((m: string) => m.startsWith('finding'))).toBe(line);
   }
 });
+
+test('R67.git.known-absent-ref-has-no-files', async () => {
+  const git = memoryGit([ticket()]);
+  expect(await git.files('origin/missing', '.adlc/sessions/')).toEqual([]);
+  expect(await git.files('origin/adlc/tickets', 'tickets/')).toEqual(['tickets/t-1.md']);
+});

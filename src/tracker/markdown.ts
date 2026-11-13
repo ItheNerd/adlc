@@ -3,9 +3,9 @@ import { parse, parseDocument, stringify } from 'yaml';
 import { createHash } from 'node:crypto';
 import { keySchema, sizeSchema, kindSchema, ticketBody, splitDoc } from '../contracts.js';
 import { criteria, putSection, literalGlobs, isAgent, ticketSkeleton } from '../contracts.js';
-import { refuse, reason, refusal, Refusal } from '../contracts.js';
+import { refuse, reason, refusal, Refusal, stages } from '../contracts.js';
 
-import { type Git, lock } from '../git.js';
+import { type Git, lock, snapshot } from '../git.js';
 
 import type { Config } from '../config.js';
 
@@ -32,7 +32,7 @@ export const ticketSchema = ticketObject.catchall(z.unknown()).superRefine((t, c
       ctx.addIssue({ code: 'custom', message: `${key} takes a scalar, not a list or map` });
 });
 export type Ticket = z.infer<typeof ticketSchema> & { body: string };
-export type Result = { key: string; merged_into?: string; children?: string[] };
+type Result = { key: string; merged_into?: string; children?: string[] };
 type Plan = { changed: Ticket[]; result: Result };
 export function ranked(tickets: Ticket[]) {
   const unblocks = new Map<string, number>();
@@ -58,13 +58,12 @@ export function revision(ticket: Ticket) {
   return 'sha256:' + createHash('sha256').update(hashed).digest('hex');
 }
 export class MarkdownTracker {
-  git: Git;
-  config: Config;
+  git!: Git;
+  config!: Config;
   tickets?: Promise<Map<string, Ticket>>;
   invalid = new Map<string, Refusal>();
   constructor(git: Git, config: Config) {
-    this.git = git;
-    this.config = config;
+    Object.assign(this, { git, config });
   }
   async list() {
     return [...(await this.index()).values()];
@@ -102,12 +101,23 @@ export class MarkdownTracker {
   }
   async done(key: string) {
     if (!(await this.index()).has(key)) return false;
-    const path = `.adlc/sessions/${key}.md`;
-    if ((await this.git.files(`origin/${this.git.branch}`, '.adlc/sessions/')).includes(path))
-      return true;
-    const text = await this.git.show(`origin/adlc/${key}`, path),
-      meta = text && parseDocument(splitDoc(text).header).toJS();
-    return meta?.ticket?.kind === 'evidence' && meta.state === 'done';
+    const path = `.adlc/sessions/${key}.md`,
+      base = (await this.git.tip(`origin/${this.git.branch}`))!,
+      paths = await this.git.files(base, '.adlc/sessions/'),
+      merged = paths.includes(path);
+    if (merged && !this.git.objects.has(`${base}:${path}`))
+      await snapshot(
+        this.git,
+        '',
+        paths.map((p) => `${base}:${p}`),
+      );
+    const text = await this.git.show(merged ? base : `origin/adlc/${key}`, path),
+      record = parseDocument(splitDoc(text ?? '').header),
+      meta = record.errors.length ? null : record.toJS();
+    if (meta?.ticket?.kind === 'evidence')
+      return meta.state === 'done' && (await this.get(key)).kind === 'evidence';
+    if (!merged || meta?.stage !== 'land' || !meta.review) return false;
+    return stages.slice(0, 6).every((stage) => meta.gates?.[stage]);
   }
   async write(
     key: string | null,

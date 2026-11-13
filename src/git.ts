@@ -37,7 +37,6 @@ export class Git {
       throw refusal('git.failed', 'git status', `git ${args[0]}: ${r.stderr.trim()}`);
     return r.stdout.trimEnd();
   }
-  /** After `snapshot`, a named ref outside the batch does not exist: no spawn to learn that. */
   private absent(ref: string) {
     return this.refsLoaded && ref !== 'HEAD' && !isSha(ref) && !this.refs.has(ref);
   }
@@ -55,6 +54,7 @@ export class Git {
     return r.code === 0 ? r.stdout : null;
   }
   async files(ref: string, path = '') {
+    if (this.absent(ref)) return [];
     const key = `${ref}:${path}`;
     if (this.trees.has(key)) return this.trees.get(key)!;
     const files = (
@@ -256,8 +256,7 @@ export async function lock<T>(git: Git, key: string, action: () => Promise<T>): 
       } catch (e) {
         dead = (e as NodeJS.ErrnoException).code === 'ESRCH';
       }
-      // Eviction is exclusive too: only the waiter holding the grave named after the stale token
-      // unlinks that token's lock, so a late waiter can never unlink a live successor.
+      // Only the stale token's grave holder evicts it, so late waiters cannot unlink a successor.
       // shortcut: a crash while holding a grave keeps that stale lock (exit 5 names it), evict graves if seen.
       const grave = `${path}.${createHash('sha256').update(old).digest('hex')}`;
       if (dead && (await linked(grave))) {

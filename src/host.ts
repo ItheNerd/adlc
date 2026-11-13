@@ -1,30 +1,31 @@
 import { z } from 'zod';
 import policy from '../templates/host.json' with { type: 'json' };
 import { existsSync, statSync, readFileSync } from 'node:fs';
-import { realpath } from 'node:fs/promises';
-import { dirname, relative, resolve } from 'node:path';
+import { realpath, readFile, rm } from 'node:fs/promises';
+import { dirname, relative, resolve, join } from 'node:path';
 import { parse } from 'yaml';
 import { type Config, command, configSchema } from './config.js';
 
-import { repository, Git } from './git.js';
+import { repository, Git, writeAtomic } from './git.js';
 import { inScope, isAgent, within, commandMatches, refuse, refusal } from './contracts.js';
 import { Refusal, type Command, type ProblemId } from './contracts.js';
 
 import { proc } from './proc.js';
 
 export const owned = policy.owned;
+const { shellTools, readTools, editTools } = policy;
 const fold = (s: string) => (['win32', 'darwin'].includes(process.platform) ? s.toLowerCase() : s);
 const hookPayload = z.looseObject({
-  tool_name: z.enum(['Bash', 'PowerShell', 'Edit', 'Write', 'MultiEdit', 'NotebookEdit']),
+  tool_name: z.enum([...shellTools, ...readTools, ...editTools]),
   tool_input: z.record(z.string(), z.unknown()),
 });
 
-const shellTools = ['Bash', 'PowerShell'],
-  editTools = ['Edit', 'Write', 'MultiEdit', 'NotebookEdit'];
 const passed = { data: null, output: '', next: { cmd: 'adlc next', why: 'Guard passed' } };
 function guard(ok: unknown, id: ProblemId, cmd = 'adlc next'): asserts ok {
   refuse(ok, id, cmd);
 }
+const deny = (text: string, pattern: string, why: string) =>
+  refuse(!new RegExp(pattern, 'i').test(text), 'hook.deny', 'adlc next', why);
 async function paths(input: Record<string, unknown>, cwd: string) {
   const value = input.file_path ?? input.notebook_path;
   guard(typeof value === 'string' && value.trim() && !value.includes('\0'), 'hook.path');
@@ -54,43 +55,51 @@ async function feedback(git: Git, config: Config, files: string[]) {
           );
       }
 }
-const denies = policy.denies.map(
-  ([p, a, why]) => [new RegExp(`(?:^|[;&|()])\\s*(?:${p})\\s+(?:${a})`, 'i'), why] as const,
-);
+async function repair(cwd: string, open = false) {
+  try {
+    const git = await repository(cwd),
+      path = join(git.common, 'adlc', 'repair');
+    if ((await git.exec(['diff', '--cached', '--no-renames', '--name-only'])) !== owned.config)
+      return false;
+    configSchema.parse(parse(await git.exec(['show', `:${owned.config}`])));
+    const stamp = `${git.root}\n${await git.exec(['rev-parse', 'HEAD', 'origin/HEAD'])}\n${await git.exec(['write-tree'])}`;
+    if (open) await writeAtomic(path, stamp);
+    else {
+      if ((await readFile(path, 'utf8').catch(() => '')) !== stamp) return false;
+      await rm(path);
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
 function unavailable() {
   process.stderr.write(policy.unavailable);
   return passed;
 }
 export const commands: Command<Git, Config>[] = [
   {
-    name: 'hook',
-    synopsis: 'PreToolUse|PostToolUse|SessionStart|pre-commit|ci',
-    purpose: 'Run fail-closed host guards and edit feedback; ci runs every configured check',
-    help: 'No --json envelope: the host hook protocol (a decision on stdout or nothing, the reason and NEXT on stderr, exit 0 or 2).',
+    ...policy.command,
     async bootstrap({ cwd, arg: event }) {
-      const deadline =
-        event === 'PreToolUse'
-          ? setTimeout(() => {
-              process.stderr.write('Hook deadline exceeded; retry\nNEXT: adlc next\n');
-              process.exit(2);
-            }, 8_000).unref()
-          : undefined;
+      const pre = event === 'PreToolUse';
+      const deadline = pre
+        ? setTimeout(() => {
+            process.stderr.write('Hook deadline exceeded; retry\nNEXT: adlc next\n');
+            process.exit(2);
+          }, 8_000).unref()
+        : undefined;
       try {
-        guard(
-          ['PreToolUse', 'PostToolUse', 'SessionStart', 'pre-commit', 'ci'].includes(event ?? ''),
-          'hook.event',
-        );
-        let payload: Record<string, unknown> = {},
-          input: Record<string, unknown> = {},
+        guard(policy.events.includes(event ?? ''), 'hook.event');
+        let input: Record<string, unknown> = {},
           tool = '',
           text = '',
           path = '';
-        if (event === 'PreToolUse' || event === 'PostToolUse') {
+        if (pre || event === 'PostToolUse') {
           const raw = await proc.stdin();
           guard(raw.length < 2_000_000, 'hook.payload');
-          payload = hookPayload.parse(JSON.parse(raw));
-          tool = payload.tool_name as string;
-          input = payload.tool_input as Record<string, unknown>;
+          const payload = hookPayload.parse(JSON.parse(raw));
+          tool = payload.tool_name;
+          input = payload.tool_input;
           guard(event !== 'PostToolUse' || editTools.includes(tool), 'hook.tool');
           if (shellTools.includes(tool)) {
             guard(
@@ -100,7 +109,20 @@ export const commands: Command<Git, Config>[] = [
               'hook.command',
             );
             text = input.command;
+          } else if (readTools.includes(tool)) {
+            text = [input.file_path, input.path, input.glob]
+              .filter((s) => typeof s === 'string')
+              .join(' ');
+            guard(text.trim() && !text.includes('\0'), 'hook.path');
           } else path = await paths(input, cwd);
+        }
+        if (pre) {
+          deny(text || path, policy.secretFiles, policy.secretReason);
+          deny(JSON.stringify(input).replaceAll('\\"', '"'), policy.keyLiterals, policy.keyReason);
+        }
+        if (pre && shellTools.includes(tool) && new RegExp(policy.repair).test(text)) {
+          guard(await repair(cwd), 'hook.deny');
+          return passed;
         }
         const raw = (
           await proc(['git', 'show', `origin/HEAD:${owned.config}`], {
@@ -116,12 +138,18 @@ export const commands: Command<Git, Config>[] = [
         const version = JSON.parse(readFileSync(metadata, 'utf8')).version as string;
         if (event === 'pre-commit' && config.requires !== version) return unavailable();
         guard(config.requires === version, 'hook.version', `npm i -g adlc-loop@${config.requires}`);
+        if (readTools.includes(tool)) return passed;
         const writes = [...text.matchAll(new RegExp(policy.writes, 'gi'))];
-        if (event === 'PreToolUse' && shellTools.includes(tool)) {
+        if (pre && shellTools.includes(tool)) {
           const named = config.protect.commands.some((entry) => commandMatches(text, entry));
           refuse(!named, 'hook.deny', 'adlc next', 'protected command: ask a human');
-          for (const [pattern, why] of denies)
-            refuse(!pattern.test(text), 'hook.deny', 'adlc next', why);
+          const git = /\bpush\b/.test(text) ? await repository(cwd) : null,
+            base = git?.branch ?? 'main';
+          const escaped = base.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+          for (const [pattern, why] of policy.denies)
+            deny(text, pattern.replaceAll('{base}', escaped), why);
+          if (git && (await git.exec(['branch', '--show-current'])) === base)
+            deny(text, policy.implicitPush, policy.pushReason);
           if (!writes.length) return passed;
         }
         if (event === 'PostToolUse' && !config.verify.on_edit.length) return passed;
@@ -176,11 +204,12 @@ export const commands: Command<Git, Config>[] = [
         }
         return passed;
       } catch (error) {
-        const repair =
+        const repairing =
           event === 'pre-commit' &&
-          (error instanceof z.ZodError || (error as Error).name === 'YAMLParseError');
+          (error instanceof z.ZodError || (error as Error).name === 'YAMLParseError') &&
+          (await repair(cwd, true));
         process.stderr.write(
-          `${repair ? 'repair adlc.yaml, then push' : (error as Error).message}\nNEXT: ${repair ? 'git commit --no-verify' : error instanceof Refusal ? error.cmd : 'adlc doctor --fix'}\n`,
+          `${repairing ? 'repair adlc.yaml, then push' : (error as Error).message}\nNEXT: ${repairing ? 'git commit --no-verify' : error instanceof Refusal ? error.cmd : 'adlc doctor --fix'}\n`,
         );
         return { ...passed, code: 2 };
       } finally {

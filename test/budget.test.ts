@@ -10,9 +10,9 @@ const lines = (paths: string[]) =>
         .filter((line) => line.trim()).length,
     0,
   );
-// R64 authorizes 5,350 for parity; measured module ceilings: ADR 0032.
-test('budget.src: at most 5,350 non-blank runtime source lines (R64, ADR 0032)', () => {
-  expect(lines(globSync('src/**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}'))).toBeLessThanOrEqual(5_350);
+// R67 authorizes 5,420 after simplification; measured module ceilings: ADR 0035.
+test('budget.src: at most 5,420 non-blank runtime source lines (R67, ADR 0035)', () => {
+  expect(lines(globSync('src/**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}'))).toBeLessThanOrEqual(5_420);
 });
 test('budget.prose: at most 900 non-blank shipped agent prose lines', () => {
   const paths = [
@@ -33,18 +33,18 @@ const overrides: Record<string, number> = {
   'contracts.ts': 440,
   'env.ts': 320,
   'git.ts': 330,
-  'host.ts': 190,
-  'land.ts': 370,
+  'host.ts': 220,
+  'land.ts': 380,
   'proc.ts': 120,
   'proof.ts': 230,
   'review.ts': 180,
   'session.ts': 320,
   'setup.ts': 530,
-  'stages.ts': 570,
+  'stages.ts': 590,
   'status.ts': 410,
   'tracker/github.ts': 250,
   'tracker/index.ts': 80,
-  'tracker/markdown.ts': 240,
+  'tracker/markdown.ts': 250,
 };
 
 const caps = readFileSync('docs/design/DESIGN.md', 'utf8')

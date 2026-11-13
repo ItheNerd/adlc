@@ -361,10 +361,10 @@ clearing `needs-review` or a blocker. They refuse when `ADLC_AGENT=1`, which the
 
 `ticket new ... --start` creates and starts a ready ticket in one call. Supply one YAML packet
 with `brief`, `evidence`, `decisions` and `scope` to `adlc advance t-1 --input packet.yaml`.
-After the human approves the Brief, commit the plan tasks and pass the same packet again.
+After the human approves the Brief, write the plan tasks and pass the same packet with `--commit`.
 Each gate commits in order; human stops, missing prerequisites and failures stop the batch.
-Passed-stage keys are ignored; the CLI never retains the packet. At build, `adlc advance t-1 --prove`
-runs selected proofs before evaluating the gate. After merge, `adlc land t-1 --rm` removes the clean,
+Passed-stage keys are ignored; the CLI never retains the packet. At build, `adlc advance t-1 --commit --prove`
+commits and publishes scoped work, then runs selected proofs before evaluating the gate. After merge, `adlc land t-1 --rm` removes the clean,
 pushed worktree, or prints the existing cleanup recovery command. All signature and review gates remain.
 
 `adlc status --html > status.html` prints a dark offline page; `--metrics --html` includes gates

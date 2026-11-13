@@ -2,28 +2,19 @@ import type { Git } from '../git.js';
 
 import type { Config } from '../config.js';
 
-import { parseKey, stringFlag, listFlag, refuse, refusal, Refusal } from '../contracts.js';
+import { parseKey, stringFlag, listFlag, refuse, refusal } from '../contracts.js';
 import { flagOptions, type Command } from '../contracts.js';
 
 import { proc } from '../proc.js';
 
-import { type Result, type Ticket, MarkdownTracker } from './markdown.js';
+import { MarkdownTracker } from './markdown.js';
 
 import { GithubTracker } from './github.js';
 
-export type Tracker = {
-  list(): Promise<Ticket[]>;
-
-  invalid: Map<string, Refusal>;
-
-  get(key: string): Promise<Ticket>;
-
-  write: MarkdownTracker['write'];
-
-  split(key: string, titles: string[], kind?: 'change' | 'evidence'): Promise<Result>;
-
-  done(key: string): Promise<boolean>;
-
+export type Tracker = Pick<
+  MarkdownTracker,
+  'list' | 'invalid' | 'get' | 'write' | 'split' | 'done'
+> & {
   closing?(key: string): string;
 };
 

@@ -137,13 +137,28 @@ async function protection(git: Git, config: Config, code?: number) {
   if (!config.human.unsigned || !config.human.gates.includes('merge'))
     await github.unattended(git, contexts, await witness(git, config, code), config.human.unsigned);
 }
+const required = (git: Git) =>
+  github.required(git).catch((e: Refusal) => {
+    if (e.id !== 'gh.not-hosted') throw e;
+    refuse(!C.isAgent(), 'land.agent-merge', 'adlc status --human', git.branch);
+    return refusal(e.id, `git push origin HEAD:${git.branch}`);
+  });
 async function land(git: Git, config: Config, doc: Document, input: unknown) {
   const s = doc.meta,
     key = s.key,
     ref = `adlc/${key}`,
     tracker = createTracker(git, config),
     cwd = await git.worktree(ref);
-  if (await tracker.done(key)) return landed(doc);
+  if (await tracker.done(key)) {
+    const base = `origin/${git.branch}`;
+    if (C.isAgent() && (await git.show(base, sessionPath(key)))) await required(git);
+    refuse(
+      s.ticket.kind === 'evidence' || (await verified(git, config, doc, base)),
+      'land.verify',
+      `adlc review ${key} --stage code --input -`,
+    );
+    return landed(doc);
+  }
   const here = s.stage === 'land' && cwd;
   refuse(here && cwd === git.root, 'land.stage', here ? `cd "${cwd}"` : next(doc).cmd);
   await integrity(git, config, doc, tracker);
@@ -175,6 +190,7 @@ async function land(git: Git, config: Config, doc: Document, input: unknown) {
     await writeSession(git, doc);
     return landed(doc);
   }
+  if (C.isAgent()) await required(git);
   const { text: tasks } = await taskFile(git, config, doc),
     title = `${(await tracker.get(key)).title} (${key})`;
   if (await archive('HEAD')) {
@@ -207,9 +223,8 @@ async function land(git: Git, config: Config, doc: Document, input: unknown) {
     await writeSession(git, doc);
     throw refusal(id as ProblemId, `adlc next ${key}`, why);
   }
-  await github.required(git).catch((e: Refusal) => {
-    throw e.id === 'gh.not-hosted' ? refusal(e.id, `git push origin HEAD:${git.branch}`) : e;
-  });
+  const boundary = await required(git);
+  if (boundary instanceof C.Refusal) throw boundary;
   if (s.base.sha !== base || head !== (await git.tip(tip))) {
     s.base.sha = base;
     await writeSession(git, doc);
@@ -230,10 +245,7 @@ async function land(git: Git, config: Config, doc: Document, input: unknown) {
 
 export const commands: Command<Git, Config, Document>[] = [
   {
-    name: 'land',
-    help: 'Once a PR is open the branch is frozen. Repair: adlc regress key build --kind narrow --reason "Repair" closes it first. Human merge: adlc approve key. Full policy: adlc next key --card.',
-    synopsis: 'key [--input -] [--rm]',
-    purpose: 'Integrate, open the PR, read CI once, then merge or stop for the human',
+    ...policy.land,
     key: 'required',
     session: 'holder',
     args: { input: { type: 'string' }, rm: { type: 'boolean' } },
@@ -248,9 +260,7 @@ export const commands: Command<Git, Config, Document>[] = [
     },
   },
   {
-    name: 'update',
-    synopsis: 'key',
-    purpose: 'Merge the base branch into the session and re-baseline its scope',
+    ...policy.update,
     key: 'required',
     session: 'holder',
     async run({ git, doc }) {
@@ -317,23 +327,22 @@ async function hosted(git: Git, config: Config) {
   try {
     return await github.repoView(git);
   } catch (error) {
-    const merged = new Set(await git.files(`origin/${git.branch}`, '.adlc/sessions/'));
+    const tracker = createTracker(git, config);
     for (const ref of git.refs.keys())
       if (/^origin\/adlc\/t-[1-9]\d*$/.test(ref)) {
         const doc = await loadSession(git, ref.slice(12), ref);
-        if (landing(doc) && !C.terminal(doc.meta) && !merged.has(sessionPath(doc.meta.key)))
+        if (landing(doc) && !C.terminal(doc.meta) && !(await tracker.done(doc.meta.key)))
           throw error;
       }
     if (config.tracker.kind !== 'markdown') throw error;
     return null;
   }
 }
-const skipped = 'GitHub checks skipped: repository unavailable and no change session is landing';
 export const doctorChecks: Record<'local' | 'ci', DoctorCheck<Git, Config>[]> = {
   local: [
     async (git, config) => {
       const repo = await hosted(git, config);
-      if (!repo) return skipped;
+      if (!repo) return policy.skipped;
       await protection(git, config);
       await witness(git, config);
       return repo.deleteBranchOnMerge

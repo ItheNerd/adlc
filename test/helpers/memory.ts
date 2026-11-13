@@ -75,6 +75,7 @@ export function memoryGit(
     const tip = createHash('sha1').update(ref).digest('hex');
     git.refs.set(ref, tip);
     git.trees.set(`${ref}:${prefix}`, Object.keys(files));
+    git.trees.set(`${tip}:${prefix}`, Object.keys(files));
     for (const [path, text] of Object.entries(files)) git.objects.set(`${tip}:${path}`, text);
     return tip;
   };
@@ -85,9 +86,30 @@ export function memoryGit(
   put('origin/adlc/tickets', Object.fromEntries(files), 'tickets/');
   const main = put(
     'origin/main',
-    Object.fromEntries(merged.map((key) => [sessionPath(key), 'merged'])),
+    Object.fromEntries(
+      merged.map((key) => [
+        sessionPath(key),
+        serialize(
+          {
+            ...session(),
+            key,
+            ticket: { ...session().ticket, ref: key },
+            stage: 'land',
+            review: { round: 1, sha, attested: 'self', agent: 'reviewer', at },
+            gates: Object.fromEntries(
+              ['office-hours', 'gather', 'grill', 'plan', 'build', 'verify'].map((stage) => [
+                stage,
+                { sha, at, by: 'cli', skill: 'builtin@aaaaaaaa' },
+              ]),
+            ),
+          },
+          '',
+        ),
+      ]),
+    ),
     '.adlc/sessions/',
   );
+  git.objects.set(`${main}:adlc.yaml`, null);
   for (const [key, doc] of Object.entries(sessions))
     put(
       `origin/adlc/${key}`,

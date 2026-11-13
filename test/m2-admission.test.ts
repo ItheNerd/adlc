@@ -4,6 +4,7 @@ import { expect, test } from 'vite-plus/test';
 import { readSession } from '../src/session.js';
 import { world, type Machine } from './helpers/machine.js';
 import { repo, toStage } from './helpers/repo.js';
+import { toLand } from './helpers/lifecycle.js';
 
 const body =
   '## Problem\nP\n## Outcome\nO\n## Out of scope\nN\n## Verification\n- `src/app.ts` prints `hello`';
@@ -68,7 +69,8 @@ test.concurrent('live.merged-session-not-counted', async () => {
       },
     }),
     a = w.machines[0]!;
-  await start(a, await ticket(a));
+  const at = await start(a, await ticket(a));
+  await toLand(a, 't-1', at);
   await a.git(['merge', '--no-edit', 'adlc/t-1']);
   await a.git(['push', 'origin', 'main']);
   const key = await ticket(a);

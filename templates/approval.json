@@ -1,4 +1,16 @@
 {
+  "land": {
+    "name": "land",
+    "help": "Once a PR is open the branch is frozen. Repair: adlc regress key build --kind narrow --reason \"Repair\" closes it first. Human merge: adlc approve key. Full policy: adlc next key --card.",
+    "synopsis": "key [--input -] [--rm]",
+    "purpose": "Integrate, open the PR, read CI once, then merge or stop for the human"
+  },
+  "update": {
+    "name": "update",
+    "synopsis": "key",
+    "purpose": "Merge the base branch into the session and re-baseline its scope"
+  },
+  "skipped": "GitHub checks skipped: repository unavailable and no change session is landing",
   "git": {
     "gpg.format": "ssh",
     "gpg.ssh.program": "ssh-keygen",

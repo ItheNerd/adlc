@@ -3,7 +3,7 @@ import { parse } from 'yaml';
 import { expect, test } from 'vite-plus/test';
 import { configSchema } from '../src/config.js';
 import { human } from '../src/contracts.js';
-import { serialize, sessionPath, type Session } from '../src/session.js';
+import { serialize, readSession, sessionPath, type Session } from '../src/session.js';
 import { commands as statusCommands } from '../src/status.js';
 import { document, edited, memoryGit, run, session, sha, ticket } from './helpers/memory.js';
 
@@ -78,6 +78,13 @@ function world(touches2 = 2) {
       state: 'done',
       stage: 'land',
       gates: { ...gates, plan: stamp('human') },
+      review: {
+        round: 1,
+        sha,
+        attested: 'self',
+        agent: 'reviewer',
+        at: '2026-01-02T00:00:00.000Z',
+      },
       findings: [finding('R1', 'spec', 'Wrong output')],
     },
     text(touches2, ['Regression (narrow): Tests missing', 'Regression (material): Scope "grew"']),
@@ -105,7 +112,18 @@ function world(touches2 = 2) {
   );
   git.objects.set(
     `${git.refs.get('origin/main')}:${sessionPath('t-2')}`,
-    serialize(merged.meta, merged.body),
+    serialize(
+      {
+        ...merged.meta,
+        gates: {
+          ...merged.meta.gates,
+          grill: stamp('cli'),
+          build: stamp('cli'),
+          verify: stamp('cli'),
+        },
+      },
+      merged.body,
+    ),
   );
   return git;
 }
@@ -136,7 +154,7 @@ test('status.metrics-from-gates: sessions, done and outcomes per gate skill stam
 
 test('status.metrics-top-reasons-next: top regress reasons and finding titles by axis over done sessions; NEXT promotes the top one', async () => {
   const r = await run(status, 'status', { git: world(), config, values: { metrics: true } });
-  expect(r.data.metrics.slice(4, 8)).toEqual([
+  expect(r.data.metrics.filter((line: string) => /^(regress|finding) /.test(line))).toEqual([
     'regress 2x: Tests missing',
     'regress 1x: Scope "grew"',
     'finding 2x: [spec] Wrong output',
@@ -148,7 +166,7 @@ test('status.metrics-top-reasons-next: top regress reasons and finding titles by
   const main = quoted.refs.get('origin/main')!,
     only = of(
       't-2',
-      { state: 'done' },
+      readSession(quoted.objects.get(`${main}:${sessionPath('t-2')}`)!).meta,
       text(0, ['Regression (material): Scope "grew" `now` $HOME']),
     );
   quoted.objects.set(`${main}:${sessionPath('t-2')}`, serialize(only.meta, only.body));

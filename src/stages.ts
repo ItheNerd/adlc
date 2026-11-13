@@ -8,7 +8,7 @@ import * as C from './contracts.js';
 import { refuse, refusal, Refusal, type Command, type Flags } from './contracts.js';
 import { type Stage } from './contracts.js';
 
-import { type Config, command, slotFor } from './config.js';
+import { type Config, command, slotFor, template } from './config.js';
 
 import type { Git } from './git.js';
 import { proc } from './proc.js';
@@ -241,6 +241,27 @@ async function buildGate({ git, config, doc }: GateContext) {
   const published = (await git.tip('HEAD')) === (await git.tip(`origin/adlc/${key}`));
   refuse(published, 'build.unpublished', `git push origin adlc/${key}`);
 }
+
+async function checkpoint(git: Git, config: Config, doc: Document) {
+  const { key, scope } = doc.meta,
+    ref = `adlc/${key}`,
+    paths = (await git.exec(['status', '--porcelain', '-z', '-uall', '--no-renames']))
+      .split('\0')
+      .flatMap((row) => (row ? [row.slice(3)] : []));
+  const tasks = template(config.plan.tasks, key, git.root);
+  const allowed = [...scope, tasks, `openspec/changes/${key}/**`],
+    outside = paths.filter(
+      (p) => !C.inScope(p, allowed) || C.inScope(p, config.protect.paths) || p.startsWith('.adlc/'),
+    );
+  refuse(!outside.length, 'build.scope', 'git status', outside.join(', '));
+  if (!paths.length) return;
+  await git.exec(['add', '-A', '--pathspec-from-file=-', '--pathspec-file-nul'], {
+    input: paths.map((p) => `:(literal)${p}\0`).join(''),
+  });
+  await git.exec(['commit', '-qm', `adlc ${key}: ${doc.meta.stage} work`]);
+  git.refs.set(ref, (doc.tip = (await git.tip('HEAD'))!));
+  refuse(await git.accepted(doc.tip, ref), 'session.moved', `adlc take ${key}`);
+}
 type AnswerRule = Extract<ApprovalRule, { run: Approval }>;
 const approvalHandlers: Record<string, Approval> = {
   'approve-brief': async ({ git, config, doc, no }) => {
@@ -360,11 +381,11 @@ export function commands(
   return [
     {
       name: 'advance',
-      synopsis: 'key [--input file|-] [--prove]',
+      synopsis: 'key [--input file|-] [--commit] [--prove]',
       purpose: 'Validate the current gate and advance',
       key: 'required',
       session: 'holder',
-      args: { input: { type: 'string' }, prove: { type: 'boolean' } },
+      args: { input: { type: 'string' }, ...C.flagOptions('boolean', 'commit prove') },
       async run({ git, config, doc, values: v }) {
         const s = doc.meta,
           key = s.key,
@@ -387,11 +408,7 @@ export function commands(
             .join('\n');
         if (batch && fields.some((k) => !Object.values(names).includes(k)))
           throw refusal('input.invalid', `adlc next ${key} --card`, 'Unknown batch field', example);
-        if (v.prove && ['build', 'verify'].includes(s.stage)) {
-          const proof = await runProof(git, config, doc, []);
-          if (proof.failed || proof.diagnostic || s.wait)
-            return { ...output(doc, s.wait ? 4 : 3), next: proof.next };
-        }
+        let prepared = false;
         do {
           try {
             const gate = gates[s.stage]!,
@@ -404,6 +421,15 @@ export function commands(
             refuse(shape || !path || batch, 'build.input', `adlc advance ${key}`);
             const input = shape ? parsed(s.stage, key, () => shape.parse(part)) : null;
             const context = { git, config, doc, input };
+            if (!prepared) {
+              if (v.commit) await checkpoint(git, config, doc);
+              if (v.prove && ['build', 'verify'].includes(s.stage)) {
+                const proof = await runProof(git, config, doc, []);
+                if (proof.failed || proof.diagnostic || s.wait)
+                  return { ...output(doc, s.wait ? 4 : 3), next: proof.next };
+              }
+              prepared = true;
+            }
             if (s.stage === 'plan' && gate !== planGate) await planGate(context);
             if (s.stage === 'verify') await verifyGate(context, gate);
             else await gate(context);
