@@ -258,6 +258,19 @@ product gain the benchmark's cost axis also rewards) and an in-process CLI harne
 small set kept on the packed binary as the true end-to-end check. Adopt only what the measurements and the
 mutation re-run justify.
 
+## R69: local guards catch accidents; structure enforces (2026-11-13)
+
+Spark's review of R67 at `adlc@5113ce0` ([r67-spark](../../reviews/r67-spark.md)): F-E fix, land's refusal of
+forged records and one-use repair grants held; 4 majors were again text-matching or local-file bypasses
+(base-push deny via `; true`, env/sudo prefixes, git globals, `--quiet`; glued `commit -nm`; forged repair
+marker file; `gh api` ref writes). Generalising R62: hook rows and on-disk markers are accident guards only;
+anything that matters is enforced where an agent cannot rewrite it — signed tags, `land` recomputing from
+history, the base-run CI job, and the host's branch protection. Ruling: add cheap rows for the reported
+variants but stop chasing text; `doctor` verifies the host blocks direct pushes to the base branch and fails
+loudly if not; `land` and base CI reject base changes not made through a signed merge; repair grants and
+protected-path changes are re-verified at `land`/CI (protected paths need a signed merge tag); DESIGN §15
+states this boundary plainly.
+
 ## Environment facts learned
 
 - On 2026-11-11 the owner's global git config had `core.fsmonitor=true`; each temporary test repo left a
