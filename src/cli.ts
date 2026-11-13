@@ -79,7 +79,13 @@ function help(c: Command<Git, Config, Document>) {
 let json = false;
 let data: unknown = null;
 let syncAge: number | null | undefined;
-function emit(code: number, next: { cmd: string; why: string }, problems: unknown[] = []) {
+type Next = { cmd: string; why: string };
+function emit(code: number, next: Next, problems: unknown[] = [], output?: string) {
+  process.exitCode = code;
+  if (output !== undefined) {
+    process.stdout.write(output);
+    return;
+  }
   if (syncAge !== undefined && data && typeof data === 'object')
     data = { ...data, sync_age_ms: syncAge };
   const age = syncAge === null ? 'unknown' : Math.floor((syncAge ?? 0) / 1000) + 's ago';
@@ -90,7 +96,6 @@ function emit(code: number, next: { cmd: string; why: string }, problems: unknow
       ? JSON.stringify({ ok: code === 0, code, data, next, problems })
       : `${data || !problems.length ? human(data) : (problems[0] as { id: string }).id}${note}\nNEXT: ${next.cmd}  # ${next.why}`,
   );
-  process.exitCode = code;
 }
 function requireHuman({ name, humanOnly }: { name: string; humanOnly?: boolean }, key: string) {
   const cmd = key ? `adlc next ${key}` : 'adlc status';
@@ -128,13 +133,8 @@ async function main() {
     const key = command.key === 'required' || (arg && command.key) ? parseKey(arg) : (arg ?? '');
     requireHuman(command, key);
     const result = await command.bootstrap({ cwd, key, arg, rest, values: v });
-    if (result.output !== undefined) {
-      process.stdout.write(result.output);
-      process.exitCode = result.code ?? 0;
-      return;
-    }
     data = result.data;
-    emit(result.code ?? 0, result.next);
+    emit(result.code ?? 0, result.next, [], result.output);
     return;
   }
   const { loadSession } = await import('./session.js');
@@ -166,9 +166,14 @@ async function main() {
   if (doc) data = doc.meta;
   const context = { cwd, git, config, key, stale, arg, rest, doc: doc!, values: v };
   if (readOnly) syncAge = await git.syncAge();
-  const result = await command.run(context);
+  let result = await command.run(context);
+  if (command.name === 'ticket' && v.start)
+    result = await commands.get('start')!.run!({
+      ...context,
+      key: (result.data as { key: string }).key,
+    });
   data = result.data;
-  emit(result.code ?? 0, result.next);
+  emit(result.code ?? 0, result.next, [], result.output);
 }
 main().catch((error: unknown) => {
   const e = error as { code?: unknown; id?: string; message: string; cmd?: string; fix?: string };

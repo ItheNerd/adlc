@@ -50,18 +50,20 @@ export const commands: Command<Git, Config>[] = [
     name: 'ticket',
 
     synopsis:
-      'list | show key | new "title" | edit key [--title --kind --size --priority --blocked-by --label --files --source --add-source --body]',
+      'list | show key | new "title" | edit key [--title --kind --size --priority --blocked-by --label --files --source --add-source --body] [--start]',
 
     purpose: 'Read, create or edit tickets',
 
     positionals: 'many',
 
     args: {
+      start: { type: 'boolean' },
       ...flagOptions('string', 'title kind size priority source body'),
       ...flagOptions('string', 'blocked-by label files add-source', true),
     },
 
     async run({ git, config, stale, arg, rest, values: v }) {
+      refuse(!v.start || arg === 'new', 'usage.args', 'adlc status', '--start requires ticket new');
       if (arg === 'list' || arg === 'show') {
         refuse(rest.length === (arg === 'list' ? 0 : 1), 'usage.args', 'adlc status');
         const tracker = createTracker(git, config),

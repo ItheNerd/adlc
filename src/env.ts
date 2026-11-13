@@ -171,7 +171,7 @@ async function entries(git: Git, cwd: string, disposable: string[], force: boole
   );
   return { files, kept: [...new Set(kept)] };
 }
-async function down(git: Git, config: Config, key: string, remove: boolean, force: boolean) {
+export async function down(git: Git, config: Config, key: string, remove: boolean, force: boolean) {
   refuse(!force || remove, 'env.flags', `adlc env down ${key}`, '--force needs --rm');
   refuse(!force || !isAgent(), 'env.force-human', `adlc env down ${key} --rm`);
   const main = dirname(git.common),

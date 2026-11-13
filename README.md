@@ -354,6 +354,41 @@ Human-only: `approve`, `drop`, `take --steal`, `start --allow-overlap`, `env dow
 clearing `needs-review` or a blocker. They refuse when `ADLC_AGENT=1`, which the generated
 `.claude/settings.json` sets in every agent shell.
 
+## Parity shortcuts and examples
+
+`ticket new ... --start` creates and starts a ready ticket in one call. Supply one YAML packet
+with `brief`, `evidence`, `decisions` and `scope` to `adlc advance t-1 --input packet.yaml`.
+After the human approves the Brief, commit the plan tasks and pass the same packet again.
+Each gate commits in order; human stops, missing prerequisites and failures stop the batch.
+Passed-stage keys are ignored; the CLI never retains the packet. At build, `adlc advance t-1 --prove`
+runs selected proofs before evaluating the gate. After merge, `adlc land t-1 --rm` removes the clean,
+pushed worktree, or prints the existing cleanup recovery command. All signature and review gates remain.
+
+`adlc status --html > status.html` prints a dark offline page; `--metrics --html` includes gates
+and acceptance facts. Add `--json` to keep the envelope with HTML string data. Facts are escaped;
+empty and unknown values are explicit; no agent-authored report narrative is added.
+
+Run these tested examples from this checkout after `npm run build`, or set `ADLC_CLI` to an
+installed `cli.js`. Each supports `--help`; they are outside the runtime cap and add no scheduler.
+
+| Example                                        | Command                                                                                                         | Behaviour                                                                                                                                                                  |
+| ---------------------------------------------- | --------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [Wave](examples/wave/wave.mjs)                 | `node examples/wave/wave.mjs --cap 2`                                                                           | Starts ready tickets and polls published NEXTs for the host to execute. Refusals park one chain. Restart to resume; `--once` makes one sweep.                              |
+| [Usage](examples/usage/usage.mjs)              | `node examples/usage/usage.mjs check --file usage.json --threshold 80 --max-age 900`                            | Exit 0 ok, 10 pause, 3 unknown. `record --file usage.json` reads stdin JSON with `used_percent` (0–100) and optional `resets_at` (epoch seconds).                          |
+| [Browser](examples/browser-verify/check.mjs)   | `node examples/browser-verify/check.mjs scenario.mjs --url http://localhost:3000 --out evidence`                | Project-owned Playwright; scenario exports `async run(page)` returning `{correct, detail}`. Saves `result.png`, `console.json`, `metrics.json`; exits 0/2.                 |
+| [Compare](examples/browser-verify/compare.mjs) | `node examples/browser-verify/compare.mjs baseline.json changed.json`                                           | Arrays of numeric samples or metrics objects; `--metric TaskDuration`. Median/min/max/n; inconclusive below five samples per side.                                         |
+| [Latency](examples/latency/latency.mjs)        | `node examples/latency/latency.mjs`                                                                             | Reads metrics and gh timestamps; reports verify-to-CI, CI runtime and gate-to-gate durations. Offline: `--facts facts.json --checks checks-by-pr.json`.                    |
+| [Payback](examples/payback/payback.mjs)        | `node examples/payback/payback.mjs --build-days 3 --day-rate 500 --revenue-per-month 500 --confidence measured` | Exact arithmetic: build through 3 months, smallest-slice through 12; weights measured 1, estimated 1/2, guessed 1/5; unknown means find-out-first. Incident chance is 0–1. |
+
+Configure `concurrency.gate` with the usage example's `check` argv and an absolute local snapshot path.
+Gate stdout is empty on legacy success, or `{state: "ok"|"pause", resets_at?: epoch_seconds}`;
+exit 10 also pauses. `start` queues with a retry-after ISO comment when supplied; malformed/failed
+gates queue safely. `status --ready` runs the gate with a ten-second timeout and reports usage.
+Set `env.required: [API_KEY, TOKEN]` to audit names in the first existing `.env.local`/`.env` through
+doctor. Present/empty/missing is reported per key; values stay local. Empty/missing keys are gaps.
+For browser proof, set `BROWSER_VERIFY_PROJECT` to the project with Playwright installed and put
+the verifier argv in `verify.checks`. Save under `.adlc/evidence/<key>/` and cite the image in review.
+
 ## Recipes
 
 **Scheduled intake.** The intake card turns source items into `needs-review` tickets, once per
@@ -374,7 +409,9 @@ stamp, the top regress reasons and finding titles, human touches per done sessio
 same three schedulers) and move one recurring rule into a check, an `on_edit` entry, a `protect`
 path or a guide. A `factory-repair` share above 25% is the signal to simplify.
 
-**Verify-to-CI latency.** A script, not core:
+**Verify-to-CI latency.** The tested [latency example](examples/latency/latency.mjs)
+implements this recipe. Stage durations are gaps between gate timestamps, including human wait,
+and do not measure agent effort:
 
 1. `adlc status --metrics --json > facts.json` (the facts are under `.data.facts`)
 2. Per fact with `done` and `pr`: `gh pr checks <pr> --json name,startedAt,completedAt`
@@ -405,7 +442,8 @@ path or a guide. A `factory-repair` share above 25% is the signal to simplify.
 each, in `blocked_by` order; on a refusal follow its NEXT and continue the other chains. Prefer
 the host's merge queue.
 
-**Browser performance.** A `perf` check whose argv compares against a committed baseline and
+**Browser performance.** Use the [browser verifier](examples/browser-verify/check.mjs) and
+[sample comparison](examples/browser-verify/compare.mjs) as a `perf` check whose argv compares against a committed baseline and
 threshold; select it with a `verify.rules` profile on UI paths; or have `verify-ui` save a trace
 under `.adlc/evidence/<key>/` and cite it.
 

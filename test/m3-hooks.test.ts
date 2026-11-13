@@ -47,6 +47,12 @@ const hook = (
     input: JSON.stringify({ tool_name, tool_input, ...extra }),
   });
 test.each([
+  ['hook.deny.rm-rf-outside', 'Bash', 'rm -rf /tmp/x'],
+  ['hook.deny.git-reset-hard', 'Bash', 'git reset --hard HEAD'],
+  ['hook.deny.git-clean-force', 'Bash', 'git clean -fdx dist'],
+  ['hook.deny.remove-item-recurse-force', 'PowerShell', 'Remove-Item C:\\Temp\\x -Recurse -Force'],
+  ['hook.deny.terraform-destroy', 'Bash', 'terraform destroy -auto-approve'],
+  ['hook.deny.kubectl-delete', 'Bash', 'kubectl delete namespace prod'],
   ['hook.deny.force-push', 'Bash', 'git push --force origin adlc/t-1'],
   ['hook.deny.powershell-force-push', 'PowerShell', 'git push -f origin adlc/t-1'],
   ['hook.deny.waive', 'Bash', 'adlc approve t-1 --waive R1 -m risk'],

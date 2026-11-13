@@ -12,6 +12,28 @@ process.env.ADLC_AGENT = '0';
 const rawConfig: unknown = parse(readFileSync('test/fixtures/adlc.yaml', 'utf8'));
 const config = configSchema.parse(rawConfig);
 const status = statusCommands;
+test('status.html-renders-stages-and-gates / status.html-escapes-facts / status.html-no-tokens-left', async () => {
+  for (const metrics of [false, true]) {
+    const r = await run(status, 'status', {
+      git: world(),
+      config,
+      values: { html: true, metrics },
+    });
+    expect(r.data).toContain('<!doctype html>');
+    expect(r.data).toContain('t-1');
+    expect(r.data).toContain('office-hours');
+    expect(r.data).not.toMatch(/\{\{[^}]*\}\}/);
+  }
+  const html = await run(status, 'status', {
+    git: memoryGit([ticket({ title: '<img src=x onerror=alert(1)> & "hi" {{fact}}' })]),
+    config,
+    values: { html: true },
+  });
+  expect(html.data).toContain('&lt;img src=x onerror=alert(1)&gt; &amp; &quot;hi&quot;');
+  expect(html.data).not.toContain('<img');
+  const empty = await run(status, 'status', { git: memoryGit([]), config, values: { html: true } });
+  expect(empty.data).toContain('No tickets');
+});
 const stamp = (by: 'cli' | 'human', skill = 'builtin@aaaaaaaa') => ({
   at: '2026-01-02T00:00:00.000Z',
   sha,

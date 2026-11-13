@@ -10,9 +10,9 @@ const lines = (paths: string[]) =>
         .filter((line) => line.trim()).length,
     0,
   );
-// R60: the final simplification restores the 5,200 ceiling (ADR 0028).
-test('budget.src: at most 5,200 non-blank runtime source lines (R60, ADR 0028)', () => {
-  expect(lines(globSync('src/**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}'))).toBeLessThanOrEqual(5_200);
+// R64 authorizes 5,350 for parity; measured module ceilings: ADR 0032.
+test('budget.src: at most 5,350 non-blank runtime source lines (R64, ADR 0032)', () => {
+  expect(lines(globSync('src/**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}'))).toBeLessThanOrEqual(5_350);
 });
 test('budget.prose: at most 900 non-blank shipped agent prose lines', () => {
   const paths = [
@@ -24,24 +24,24 @@ test('budget.prose: at most 900 non-blank shipped agent prose lines', () => {
   ].filter(existsSync);
   expect(lines(paths)).toBeLessThanOrEqual(900);
 });
-// ADR 0030: remeasured sizes rounded up to ten; the total ceiling stays at 5,200.
+// ADR 0032: measured sizes rounded up to ten; no speculative module headroom.
 const overrides: Record<string, number> = {
   'approval.ts': 160,
-  'claim.ts': 270,
-  'cli.ts': 190,
-  'config.ts': 200,
-  'contracts.ts': 410,
+  'claim.ts': 280,
+  'cli.ts': 200,
+  'config.ts': 210,
+  'contracts.ts': 440,
   'env.ts': 320,
   'git.ts': 330,
   'host.ts': 190,
-  'land.ts': 360,
+  'land.ts': 370,
   'proc.ts': 120,
   'proof.ts': 230,
   'review.ts': 180,
   'session.ts': 320,
-  'setup.ts': 520,
-  'stages.ts': 540,
-  'status.ts': 370,
+  'setup.ts': 540,
+  'stages.ts': 570,
+  'status.ts': 410,
   'tracker/github.ts': 240,
   'tracker/index.ts': 80,
   'tracker/markdown.ts': 240,

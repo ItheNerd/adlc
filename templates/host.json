@@ -21,7 +21,25 @@
       "(?:approve|drop)\\b|take\\b[^\\r\\n;&|]*--steal|env\\b[^\\r\\n;&|]*--force",
       "Run human-only commands yourself"
     ],
-    ["gh", "pr merge\\b", "Use adlc land"]
+    ["gh", "pr merge\\b", "Use adlc land"],
+    [
+      "rm",
+      "(?=[^;&|]*(?:-[a-z]*r[a-z]*f|-[a-z]*f[a-z]*r|--recursive[\\s\\S]*--force|--force[\\s\\S]*--recursive)\\b)[^;&|]*(?:^|[\\s;\\\"\\x27])(?:/|~|\\.\\.|\\$HOME|%USERPROFILE%|[A-Za-z]:[\\\\/])",
+      "Ask a human before recursive forced deletion outside the worktree"
+    ],
+    ["git", "reset\\b[^;&|]*--hard\\b", "Ask a human before discarding tracked changes"],
+    [
+      "git",
+      "clean\\b[^;&|]*(?:-[a-z]*f[a-z]*|--force)\\b",
+      "Ask a human before deleting untracked files"
+    ],
+    [
+      "Remove-Item",
+      "(?=[^;&|]*-Recurse\\b)(?=[^;&|]*-Force\\b)[^;&|]*(?:[A-Za-z]:[\\\\/]|/|~|\\$HOME|\\$env:USERPROFILE)",
+      "Ask a human before recursive forced deletion outside the worktree"
+    ],
+    ["terraform", "(?:[^;&|]*\\s)?destroy\\b", "Ask a human before destroying infrastructure"],
+    ["kubectl", "(?:[^;&|]*\\s)?delete\\b", "Ask a human before deleting cluster resources"]
   ],
   "writes": "(?:>{1,2}\\s*|\\b(?:tee|Set-Content|Add-Content|Out-File|Remove-Item)\\s+)(\\S+)|\\b(?:cp|mv|copy|move)\\s+\\S+\\s+(\\S+)",
   "unavailable": "ADLC feedback unavailable until config is published and the required CLI installed; gates and CI still apply.\n"

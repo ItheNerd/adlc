@@ -205,7 +205,10 @@ test.concurrent('gate.nonzero-exit-7-nothing-stored', async () => {
   const refs = await a.git(['show-ref']);
   await w.stubs.clear();
   await w.stubs.script('claude', {
-    rules: [{ match: ['usage-ok'], times: 1, code: 1, stderr: 'quota exhausted' }],
+    rules: [
+      { match: ['usage-ok'], times: 1, code: 1, stderr: 'quota exhausted' },
+      { match: ['usage-ok'], code: 0, stdout: '' },
+    ],
   });
   const r = await refused(a, key, 'start.queued', [], 7);
   expect(r.json.next.cmd).toBe(`adlc start ${key}`);
@@ -220,6 +223,27 @@ test.concurrent('gate.nonzero-exit-7-nothing-stored', async () => {
   const doc = readSession(await readFile(join(at, `.adlc/sessions/${key}.md`), 'utf8'));
   expect(Object.keys(doc.meta).join(' ')).not.toMatch(/usage|quota/);
   expect(await a.git(['ls-tree', '-r', '--name-only', `adlc/${key}`])).not.toMatch(/usage|quota/);
+});
+
+test('usage.pause-carries-retry-after / usage.status-ready-shows-pause', async () => {
+  const w = await world({
+    config(c) {
+      c.concurrency.gate = ['claude', 'usage-ok'];
+    },
+  });
+  const a = w.machines[0]!,
+    key = await ticket(a);
+  await w.stubs.script('claude', {
+    rules: [{ match: ['usage-ok'], stdout: '{"state":"pause","resets_at":1794528000}' }],
+  });
+  const paused = await refused(a, key, 'start.queued', [], 7);
+  expect(paused.json.next.cmd).toBe(`adlc start ${key}  # retry after 2026-11-13T00:00:00.000Z`);
+  const ready = await a.run(['status', '--ready']);
+  expect(ready.json.data.usage).toBe('pause until 2026-11-13T00:00:00.000Z');
+  const prose = await a.run(['status', '--ready'], { json: false });
+  expect(prose.stdout).toContain('usage: pause until 2026-11-13T00:00:00.000Z');
+  await w.stubs.script('claude', { rules: [{ match: ['usage-ok'], stdout: 'broken' }] });
+  expect((await a.run(['start', key])).json.problems[0].id).toBe('start.queued');
 });
 
 test.concurrent('p0.at-cap-next-handoff', async () => {

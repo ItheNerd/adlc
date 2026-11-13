@@ -312,14 +312,14 @@ test('guardrail.namespace-imports-do-not-hide-unused-exports', () => {
 });
 
 // DESIGN §12: one table row per milestone; the acceptance ids are the backticked `area.name` cells.
-const built = ['M0', 'M1', 'M2·0', 'M2', 'M3', 'M4', 'M5', 'M6'];
+const built = ['M0', 'M1', 'M2·0', 'M2', 'M3', 'M4', 'M5', 'M6', 'Parity (R64)'];
 const acceptanceId = /^[a-z0-9]+(?:-[a-z0-9]+)*(?:\.[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*)+$/;
 const milestones = new Map(
   readFileSync('docs/design/DESIGN.md', 'utf8')
     .split(/\r?\n/)
     .flatMap((row) => {
       const cells = row.split(/(?<!\\)\|/);
-      const name = cells[1]?.match(/^\s*\*\*(M\d+(?:·\d+)?)\*\*/)?.[1];
+      const name = cells[1]?.match(/^\s*\*\*(M\d+(?:·\d+)?|Parity \(R64\))\*\*/)?.[1];
       if (!name || cells.length < 5) return [];
       const ids = [
         ...cells
@@ -408,7 +408,17 @@ const missing = (milestone: string) =>
   );
 
 test('guardrail.spec-sync: DESIGN §12 lists milestones M0 to M6 with acceptance ids', () => {
-  expect([...milestones.keys()]).toEqual(['M0', 'M1', 'M2·0', 'M2', 'M3', 'M4', 'M5', 'M6']);
+  expect([...milestones.keys()]).toEqual([
+    'M0',
+    'M1',
+    'M2·0',
+    'M2',
+    'M3',
+    'M4',
+    'M5',
+    'M6',
+    'Parity (R64)',
+  ]);
   for (const ids of milestones.values()) expect(ids.length).toBeGreaterThan(5);
   const later = [...milestones.keys()].filter((name) => !built.includes(name));
   // Reported, not failed: milestones that are not built yet.

@@ -12,7 +12,7 @@ import { type Config, command, slotFor } from './config.js';
 
 import type { Git } from './git.js';
 import { proc } from './proc.js';
-import { taskFile, verifyProofs } from './proof.js';
+import { taskFile, verifyProofs, runProof } from './proof.js';
 import { hash, validCite, loadSession, now, writeSession, readInput } from './session.js';
 import { badInput, pushFirst, recordAnswers, stop, view, type Document } from './session.js';
 import { type Gate, type Approval, type ApprovalRule } from './session.js';
@@ -360,42 +360,66 @@ export function commands(
   return [
     {
       name: 'advance',
-      synopsis: 'key [--input file|-]',
+      synopsis: 'key [--input file|-] [--prove]',
       purpose: 'Validate the current gate and advance',
       key: 'required',
       session: 'holder',
-      args: { input: { type: 'string' } },
+      args: { input: { type: 'string' }, prove: { type: 'boolean' } },
       async run({ git, config, doc, values: v }) {
         const s = doc.meta,
           key = s.key,
-          gate = gates[s.stage]!,
           path = C.stringFlag(v, 'input'),
           cwd = await git.worktree(`adlc/${key}`);
         refuse(cwd === git.root, 'advance.cwd', cwd ? `cd "${cwd}"` : `adlc status ${key}`);
         refuse(s.stage !== 'land', 'land.command', `adlc land ${key}`);
         await integrity(git, config, doc);
         requireRunning(doc, 'Session is not running');
-        const shape = C.inputSchemas[s.stage as keyof typeof C.inputSchemas];
-        refuse(shape || path === undefined, 'build.input', `adlc advance ${key}`);
         const raw = path === undefined ? '' : await readInput(path, s.stage, key);
-        const input = shape ? parsed(s.stage, key, () => shape.parse(parse(raw))) : null;
-        const context = { git, config, doc, input };
-        if (s.stage === 'plan' && gate !== planGate) await planGate(context);
-        try {
-          if (s.stage === 'verify') await verifyGate(context, gate);
-          else await gate(context);
-        } catch (error) {
-          if (!(error instanceof Refusal) || error.id !== 'review.repair') throw error;
-          regressTo(doc, 4, 'narrow', error.message);
-          await writeSession(git, doc, true);
-          throw refusal('review.repair', next(doc).cmd, error.message, s.wait ? 4 : 3);
+        const payload = path === undefined ? {} : parsed(s.stage, key, () => parse(raw));
+        const names = Object.values(C.inputSchemas).flatMap((shape) => Object.keys(shape.shape));
+        const fields = Object.keys(payload ?? {}),
+          batch = fields.filter((k) => names.includes(k)).length > 1,
+          example = Object.values(C.examples).slice(0, 4).join('\n');
+        if (batch && fields.some((k) => !names.includes(k)))
+          throw refusal('input.invalid', `adlc next ${key} --card`, 'Unknown batch field', example);
+        if (v.prove) {
+          const proof = await runProof(git, config, doc, []);
+          if (proof.failed || proof.diagnostic || s.wait)
+            return { ...output(doc, s.wait ? 4 : 3), next: proof.next };
         }
-        s.gates[s.stage] = await gateStamp(git, config, s.stage, (await git.tip('HEAD'))!, 'cli');
-        if ((s.stage === 'plan' || s.stage === 'verify') && s.human.includes(s.stage))
-          stop(doc, 'policy', [`Approve ${s.stage}?`]);
-        else s.stage = C.stages[C.stages.indexOf(s.stage) + 1]!;
-        await writeSession(git, doc);
-        if (s.wait) throw refusal('policy.gate', `adlc approve ${key}`, s.stage);
+        do {
+          try {
+            const gate = gates[s.stage]!,
+              shape = C.inputSchemas[s.stage as keyof typeof C.inputSchemas];
+            const field = names[C.stages.indexOf(s.stage)];
+            const part =
+              batch && field && Object.hasOwn(payload, field)
+                ? { [field]: payload[field] }
+                : payload;
+            refuse(shape || !path || batch, 'build.input', `adlc advance ${key}`);
+            const input = shape ? parsed(s.stage, key, () => shape.parse(part)) : null;
+            const context = { git, config, doc, input };
+            if (s.stage === 'plan' && gate !== planGate) await planGate(context);
+            if (s.stage === 'verify') await verifyGate(context, gate);
+            else await gate(context);
+          } catch (error) {
+            if (error instanceof Refusal && error.code === 2 && batch) error.fix = example;
+            if (!(error instanceof Refusal) || error.id !== 'review.repair') throw error;
+            regressTo(doc, 4, 'narrow', error.message);
+            await writeSession(git, doc, true);
+            throw refusal('review.repair', next(doc).cmd, error.message, s.wait ? 4 : 3);
+          }
+          s.gates[s.stage] = await gateStamp(git, config, s.stage, (await git.tip('HEAD'))!, 'cli');
+          if ((s.stage === 'plan' || s.stage === 'verify') && s.human.includes(s.stage))
+            stop(doc, 'policy', [`Approve ${s.stage}?`]);
+          else s.stage = C.stages[C.stages.indexOf(s.stage) + 1]!;
+          await writeSession(git, doc);
+          if (s.wait) throw refusal('policy.gate', `adlc approve ${key}`, s.stage);
+        } while (
+          s.stage in C.inputSchemas &&
+          payload &&
+          Object.hasOwn(payload, names[C.stages.indexOf(s.stage)]!)
+        );
         return output(doc);
       },
     },

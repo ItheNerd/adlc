@@ -70,7 +70,7 @@ const ordinary = [
   'cargo test',
   'go test ./...',
   'rm -rf node_modules dist',
-  'git clean -fdx dist',
+  'git clean -ndx dist',
   'tar -xzf x.tgz',
   'tar -czf out.tgz src',
   'grep -rF TODO src',

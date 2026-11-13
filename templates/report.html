@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>ADLC status</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font: 16px/1.5 system-ui;
+      background: #151719;
+      color: #ecedef;
+    }
+    body {
+      margin: 2rem;
+    }
+    table {
+      border-collapse: collapse;
+      width: 100%;
+    }
+    th,
+    td {
+      padding: 0.5rem;
+      border: 1px solid #555;
+      text-align: left;
+      vertical-align: top;
+      overflow-wrap: anywhere;
+    }
+    th {
+      width: 10rem;
+    }
+    caption {
+      text-align: left;
+    }
+  </style>
+  <body>
+    <h1>ADLC status</h1>
+    <p>
+      Published stages, gates and acceptance criteria. Empty collections: None recorded. No tickets
+      when rows are empty.
+    </p>
+    {{content}}
+  </body>
+</html>

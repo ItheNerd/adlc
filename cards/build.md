@@ -15,4 +15,5 @@ Run `adlc env up <key>` when NEXT names it and before `env: ready` checks; never
 Run `adlc advance <key>` after clean, published work and passing proofs.
 Place tests at the lowest level proving each AC: unit, integration, then e2e.
 Per-task proofs before a commit are diagnostic. Batch intent questions with reserved wait.
+Before each checkpoint, inspect the diff for scope and secrets; run the narrowest relevant check.
 Stop on exit 4; follow exit 5 next.cmd; preserve commits on exit 7.

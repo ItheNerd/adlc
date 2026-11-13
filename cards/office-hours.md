@@ -25,4 +25,5 @@ brief: |
 
 Run `adlc advance <key> --input <file|->`.
 Always await human Brief approval. Defer/cancel requires human drop.
+Use everyday words, one small question at a time, with the recommended option first.
 Stop on exit 4; follow exit 5 next.cmd; preserve commits on exit 7.

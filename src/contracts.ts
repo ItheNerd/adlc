@@ -283,6 +283,29 @@ const sectionText = z
   .string()
   .min(1)
   .refine((s) => !hasHeading(s), 'Section text cannot contain headings');
+export function fillReport(template: string, content: string) {
+  const html = template.replace('{{content}}', () => content);
+  if (/\{\{.*?\}\}/s.test(html)) throw new Error('Unfilled HTML token');
+  return html;
+}
+export function usage(code: number | null, stdout: string) {
+  if (!stdout.trim()) return code === 0 ? 'ok' : code === 10 ? 'pause' : 'unknown';
+  try {
+    const value = z
+      .strictObject({
+        state: z.enum(['ok', 'pause']),
+        resets_at: z.number().nonnegative().max(8.64e12).optional(),
+      })
+      .parse(JSON.parse(stdout));
+    return code !== 0 && code !== 10
+      ? 'unknown'
+      : code === 10 || value.state === 'pause'
+        ? `pause${value.resets_at === undefined ? '' : ` until ${new Date(value.resets_at * 1000).toISOString()}`}`
+        : 'ok';
+  } catch {
+    return code === 10 ? 'pause' : 'unknown';
+  }
+}
 export const inputSchemas = {
   'office-hours': z.strictObject({ brief: sectionText }),
   gather: z.strictObject({ evidence: sectionText }),
@@ -314,7 +337,12 @@ export function human(value: unknown): string {
     tail =
       (block && `\n${block}`) +
       table.map((a) => `\n${[a.area, a.state, a.fix, a.effort].join(' / ')}`).join('');
-  if (Array.isArray(d.rows)) return (d.rows.map(human).join('\n') || 'No matching tickets') + tail;
+  if (Array.isArray(d.rows))
+    return (
+      (typeof d.usage === 'string' ? `usage: ${d.usage}\n` : '') +
+      (d.rows.map(human).join('\n') || 'No matching tickets') +
+      tail
+    );
   if (d.rows && typeof d.rows === 'object')
     return Object.entries(d.rows as Record<string, { exit: number }>)
       .map(([name, row]) => `${name}: ${row.exit === 0 ? 'passed' : 'failed'}`)

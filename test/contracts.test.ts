@@ -1,4 +1,6 @@
 import { expect, test } from 'vite-plus/test';
+import { readFileSync } from 'node:fs';
+import { parse } from 'yaml';
 import {
   brief,
   evidence,
@@ -13,11 +15,49 @@ import {
   inScope,
   evidenceImage,
   reason,
+  usage,
+  fillReport,
 } from '../src/contracts.js';
 import { z } from 'zod';
 import { configSchema } from '../src/config.js';
 import { sessionSchema, readSession } from '../src/session.js';
 import { ticketSchema } from '../src/tracker/markdown.js';
+
+test('status.html-no-tokens-left: an unknown template token is an internal error', () => {
+  expect(fillReport('<body>{{content}}</body>', '<table></table>')).toBe(
+    '<body><table></table></body>',
+  );
+  expect(() => fillReport('{{content}} {{missing}}', '')).toThrow('Unfilled HTML token');
+});
+
+test('usage.malformed-gate-queues: legacy success, pause protocol and invalid payloads', () => {
+  expect(usage(0, '')).toBe('ok');
+  expect(usage(10, '')).toBe('pause');
+  expect(usage(10, 'quota reached')).toBe('pause');
+  expect(usage(0, '{"state":"pause","resets_at":1794528000}')).toBe(
+    'pause until 2026-11-13T00:00:00.000Z',
+  );
+  for (const text of [
+    'oops',
+    '{}',
+    '{"state":"pause","resets_at":"tomorrow"}',
+    '{"state":"ok","x":1}',
+  ])
+    expect(usage(0, text)).toBe('unknown');
+  expect(usage(1, '')).toBe('unknown');
+});
+
+test('config.env-required: only uppercase environment names, names only', () => {
+  const raw = parse(readFileSync('test/fixtures/adlc.yaml', 'utf8'));
+  expect(configSchema.parse(raw).env.required).toEqual([]);
+  expect(
+    configSchema.parse({ ...raw, env: { ...raw.env, required: ['API_KEY'] } }).env.required,
+  ).toEqual(['API_KEY']);
+  for (const name of ['x', 'KEY=value', 'A-B', '1KEY'])
+    expect(configSchema.safeParse({ ...raw, env: { ...raw.env, required: [name] } }).success).toBe(
+      false,
+    );
+});
 import { briefText } from './helpers/brief.js';
 
 test('contracts.brief', () => {

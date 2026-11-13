@@ -1,3 +1,6 @@
+import { proc } from './proc.js';
+import { command } from './config.js';
+import { readFile } from 'node:fs/promises';
 import * as C from './contracts.js';
 import { refuse, refusal, Refusal, type Command } from './contracts.js';
 
@@ -97,6 +100,8 @@ async function status(git: Git, config: Config, filter: Filter) {
       stage: doc?.meta.stage ?? 'triage',
       state: done ? 'done' : wait ? 'awaiting-human' : (doc?.meta.state ?? t.status),
       holder: doc?.meta.claim.holder ?? null,
+      gates: doc?.meta.gates ?? {},
+      brief: C.section(doc?.body ?? '', 'Brief'),
       blocked_by: blocked,
       size: t.size,
       repair: doc ? `${doc.meta.rounds.repair}/${doc.meta.rounds.cap}` : null,
@@ -206,6 +211,8 @@ function fact(config: Config, t: Ticket, { meta: s, body }: Document, done: bool
     key: t.key,
     kind: s.ticket.kind,
     size: t.size,
+    stage: s.stage,
+    acceptance: C.section(body, 'Brief').match(/^AC\d+.*$/gm) ?? [],
     state: s.state,
     done,
     pr,
@@ -283,20 +290,56 @@ async function metrics(git: Git, config: Config) {
   };
 }
 
+async function report(data: unknown) {
+  const escape = (value: unknown): string =>
+    (typeof value === 'string' ? value : JSON.stringify(value ?? 'unknown'))
+      .replace(
+        /[&<>"']/g,
+        (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!,
+      )
+      .replaceAll('{{', '&#123;&#123;');
+  const table = (value: unknown): string =>
+    value && typeof value === 'object'
+      ? `<table>${
+          Object.entries(value)
+            .map(([k, v]) => `<tr><th>${escape(k)}</th><td>${table(v)}</td></tr>`)
+            .join('') || '<tr><td>None recorded</td></tr>'
+        }</table>`
+      : escape(value);
+  return C.fillReport(
+    await readFile(new URL('../templates/report.html', import.meta.url), 'utf8'),
+    table(data),
+  );
+}
+
 export const commands: Command<Git, Config, Document>[] = [
   {
     name: 'status',
-    synopsis: '[key] [--ready] [--human] [--metrics] [--sync]',
+    synopsis: '[key] [--ready] [--human] [--metrics] [--sync] [--html]',
     purpose: 'List tickets and session state',
     key: 'optional',
-    args: C.flagOptions('boolean', 'ready human metrics sync'),
+    args: C.flagOptions('boolean', 'ready human metrics sync html'),
     async run({ git, config, key, stale, values: v }) {
-      if (v.metrics) return metrics(git, config);
-      const filter = { key, ready: !!v.ready, human: !!v.human };
-      return {
-        data: { stale, rows: await status(git, config, filter) },
-        next: { cmd: 'adlc next', why: 'Choose work' },
-      };
+      const gate =
+        v.ready && config.concurrency.gate.length
+          ? await proc(command(config.concurrency.gate, key, git.root), {
+              cwd: git.root,
+              timeoutMs: 10_000,
+            })
+          : null;
+      const result = v.metrics
+        ? await metrics(git, config)
+        : {
+            data: {
+              stale,
+              ...(gate ? { usage: C.usage(gate.code, gate.stdout) } : {}),
+              rows: await status(git, config, { key, ready: !!v.ready, human: !!v.human }),
+            },
+            next: { cmd: 'adlc next', why: 'Choose work' },
+          };
+      if (!v.html) return result;
+      const data = await report(result.data);
+      return { ...result, data, ...(!v.json ? { output: data } : {}) };
     },
   },
   {

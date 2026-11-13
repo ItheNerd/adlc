@@ -459,8 +459,20 @@ test('cards.r56-lines: the cards, skill and agent template carry the ADR 0013 li
       'may be stranded or quietly working: ask the human; never steal.',
     ],
     'cards/gather.md': ['Prototype in scratch space outside the worktree;'],
+    'cards/build.md': [
+      'Place tests at the lowest level proving each AC: unit, integration, then e2e.',
+      'Before each checkpoint, inspect the diff for scope and secrets; run the narrowest relevant check.',
+    ],
+    'cards/grill.md': [
+      'Use everyday words, one small question at a time, with the recommended option first.',
+      'After each answer, state the choice settled and the next gap; accept ordinary replies.',
+      'Have a fresh challenger check Brief and Decisions: pass or one cited mismatch; resolve and repeat until pass.',
+      'For material calls, separate questioner, evidence-backed answerer and challenger roles.',
+      'Record the assumption; break ties with the simplest reversible choice.',
+    ],
     'cards/office-hours.md': [
       'A `ui` label or each `GUI check:` line in ticket Verification becomes a `[ui]` AC.',
+      'Use everyday words, one small question at a time, with the recommended option first.',
     ],
     'skills/adlc/SKILL.md': [
       'load each `>` guide with `adlc next <key> --guide <name>` before acting',

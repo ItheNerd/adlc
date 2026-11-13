@@ -138,5 +138,6 @@
     "days"
   ],
   "land": ["codebase", "Land check passed", "adlc doctor", "hours"],
-  "ci": ["tests", "CI check passed", "adlc doctor", "hours"]
+  "ci": ["tests", "CI check passed", "adlc doctor", "hours"],
+  "envkeys": ["codebase", "required environment keys present", "git diff -- adlc.yaml", "minutes"]
 }

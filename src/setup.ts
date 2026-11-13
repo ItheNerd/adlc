@@ -1,3 +1,4 @@
+import { parseEnv } from 'node:util';
 import doctorRows from '../templates/doctor.json' with { type: 'json' };
 import { z } from 'zod';
 import { readFile, readdir, writeFile, stat, mkdtemp, rmdir } from 'node:fs/promises';
@@ -201,6 +202,30 @@ export function commands(
         fill: Record<string, string> = { branch: git.branch, tracker, requires: config.requires },
         { builder, reviewer } = config.roles;
       const probes: Record<Id, () => Promise<boolean | string | Result | Result[] | undefined>> = {
+        envkeys: async () => {
+          let text = '';
+          for (const name of ['.env.local', '.env']) {
+            const found = await readFile(join(git.root, name), 'utf8').catch(
+              (e: NodeJS.ErrnoException) => {
+                if (e.code !== 'ENOENT') throw e;
+                return null;
+              },
+            );
+            if (found !== null) {
+              text = found;
+              break;
+            }
+          }
+          const vars = parseEnv(text);
+          return config.env.required.map((key): Result => {
+            const state = !Object.hasOwn(vars, key) ? 'missing' : vars[key] ? 'present' : 'empty';
+            return [
+              state === 'present',
+              `${key} ${state}`,
+              `Add ${key} to .env.local (value stays local)`,
+            ];
+          });
+        },
         origin: async () => {
           const r = ci ? null : await git.run(['ls-remote', '--symref', 'origin', 'HEAD']);
           const head = r?.stdout.match(/^ref: refs\/heads\/(\S+)/m)?.[1] ?? git.branch;

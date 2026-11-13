@@ -12,6 +12,37 @@ const areas = ['codebase', 'tests', 'parallel', 'hooks', 'tickets'];
 const body =
   '## Problem\nP\n\n## Outcome\nO\n\n## Out of scope\nN\n\n## Verification\n- unit: it works\n';
 
+test('doctor.env-keys-present-empty-missing / doctor.env-keys-hide-values', async () => {
+  const w = await world({
+    config(c) {
+      c.env.required = ['API_KEY', 'EMPTY_KEY', 'MISSING_KEY'];
+    },
+  });
+  const a = w.machines[0]!;
+  await writeFile(
+    join(a.cwd, '.env'),
+    'API_KEY=fallback-secret\nEMPTY_KEY=fallback-secret\nMISSING_KEY=fallback-secret\n',
+  );
+  await writeFile(join(a.cwd, '.env.local'), 'API_KEY=private-secret\nEMPTY_KEY=""\n');
+  const result = await a.run(['doctor']);
+  const rows = (result.json.data.rows as Row[]).filter((r) =>
+    /^(API_KEY|EMPTY_KEY|MISSING_KEY) /.test(r.detail),
+  );
+  expect(rows.map((r) => [r.detail, r.state])).toEqual([
+    ['API_KEY present', 'ok'],
+    ['EMPTY_KEY empty', 'gap'],
+    ['MISSING_KEY missing', 'gap'],
+  ]);
+  expect(result.stdout + result.stderr).not.toMatch(/private-secret|fallback-secret/);
+  await rm(join(a.cwd, '.env.local'));
+  const fallback = await a.run(['doctor']);
+  expect(
+    (fallback.json.data.rows as Row[])
+      .filter((r) => /^(API_KEY|EMPTY_KEY|MISSING_KEY) /.test(r.detail))
+      .every((r) => r.state === 'ok'),
+  ).toBe(true);
+});
+
 test.concurrent('init.fresh-repo-yes and smoke.packed-bin: init --yes, ticket new, start, next on a fresh repo from the installed tarball', async () => {
   const { a, cwd, env } = await fresh();
   const done = await onboard(a, cwd, env);

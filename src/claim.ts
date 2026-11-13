@@ -176,7 +176,14 @@ export const commands: Command<Git, Config, Document>[] = [
             cwd: git.root,
             timeoutMs: 30_000,
           });
-          refuse(r.code === 0, 'start.queued', `adlc start ${key}`, r.stderr.slice(-2000));
+          const state = C.usage(r.code, r.stdout),
+            after = state.split(' until ')[1];
+          refuse(
+            state === 'ok',
+            'start.queued',
+            `adlc start ${key}${after ? `  # retry after ${after}` : ''}`,
+            r.stderr.slice(-2000),
+          );
         }
         const base = (await git.tip(`origin/${git.branch}`))!;
         const meta: Session = {

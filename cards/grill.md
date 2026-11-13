@@ -13,4 +13,9 @@ decisions: |
 
 Run `adlc advance <key> --input <file|->`.
 Batch intent questions in reserved wait. Record terms in the glossary and lasting decisions as ADRs.
+Use everyday words, one small question at a time, with the recommended option first.
+After each answer, state the choice settled and the next gap; accept ordinary replies.
+Have a fresh challenger check Brief and Decisions: pass or one cited mismatch; resolve and repeat until pass.
+For material calls, separate questioner, evidence-backed answerer and challenger roles.
+Record the assumption; break ties with the simplest reversible choice.
 Stop on exit 4; follow exit 5 next.cmd; preserve commits on exit 7.

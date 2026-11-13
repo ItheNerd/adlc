@@ -1,3 +1,5 @@
+import { dirname } from 'node:path';
+import { down } from './env.js';
 import { fileURLToPath } from 'node:url';
 import { parseDocument } from 'yaml';
 import * as C from './contracts.js';
@@ -6,7 +8,7 @@ import { refuse, refusal, type Refusal } from './contracts.js';
 import type { Command, CommandGuard, DoctorCheck, ProblemId } from './contracts.js';
 import { type Config, command, template } from './config.js';
 
-import { type Git, commitMessage } from './git.js';
+import { type Git, commitMessage, repository } from './git.js';
 
 import { approval } from './approval.js';
 import { proc } from './proc.js';
@@ -226,12 +228,21 @@ export const commands: Command<Git, Config, Document>[] = [
   {
     name: 'land',
     help: 'Once a PR is open the branch is frozen. Repair: adlc regress key build --kind narrow --reason "Repair" closes it first. Human merge: adlc approve key. Full policy: adlc next key --card.',
-    synopsis: 'key [--input -]',
+    synopsis: 'key [--input -] [--rm]',
     purpose: 'Integrate, open the PR, read CI once, then merge or stop for the human',
     key: 'required',
     session: 'holder',
-    args: { input: { type: 'string' } },
-    run: ({ git, config, doc, values }) => land(git, config, doc, values.input),
+    args: { input: { type: 'string' }, rm: { type: 'boolean' } },
+    async run({ git, config, doc, values }) {
+      const result = await land(git, config, doc, values.input);
+      if (!values.rm) return result;
+      process.chdir(dirname(git.common));
+      await down(await repository(process.cwd()), config, doc.meta.key, true, false);
+      return {
+        ...result,
+        next: { cmd: 'adlc status --ready', why: 'Worktree removed; branch kept' },
+      };
+    },
   },
   {
     name: 'update',

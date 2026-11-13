@@ -94,7 +94,7 @@ export async function fresh(
     return labels.includes(l) && (!os || os === row.platform);
   });
 }
-async function runProof(git: Git, config: Config, doc: session.Document, requested: string[]) {
+export async function runProof(git: Git, config: Config, doc: Doc, requested: string[]) {
   const s = doc.meta,
     key = s.key,
     names = requested.length ? [...new Set(requested)] : await selected(git, config, doc);

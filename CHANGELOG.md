@@ -4,11 +4,18 @@
 
 The first release of `adlc`, published on npm as `adlc-loop` (the name `adlc` is taken).
 
+Parity pass (R64–R66, ADR 0032): batched `advance --input`, `advance --prove`, `ticket new --start`,
+`land --rm`, escaped offline `status --html`, usage-gate pause/reset protocol and `env.required` doctor probes.
+Tested examples provide wave dispatch, usage snapshots, browser evidence/comparison, latency and exact payback.
+Cards restore plain-language questions, challengers, decision roles and checkpoint diff inspection; literal
+shell accident guards cover destructive deletion, reset/clean, terraform destroy and kubectl delete.
+Signed approvals remain unchanged. Core ceiling is 5,350; module caps follow measured rounded sizes.
+
 What ships:
 
-- **Commands (19):** `init`, `doctor`, `ticket`, `status`, `next`, `start`, `take`, `handoff`,
+- **Commands (20):** `init`, `doctor`, `ticket`, `status`, `next`, `start`, `take`, `handoff`,
   `advance`, `regress`, `proof`, `review`, `wait`, `approve`, `drop`, `split`, `env`, `land`,
-  `hook`. `adlc <command> --help` prints each one's flags, exit codes and an example.
+  `hook`, `update`. `adlc <command> --help` prints each one's flags, exit codes and an example.
 - **Stages:** office-hours → gather → grill → plan → build → verify → land, with deterministic
   gates, independent review and human stops; evidence tickets end with a `## Result`.
 - **One config, `adlc.yaml`:** `tracker`, `slots`, `intake`, `protect` (paths, main checkout,

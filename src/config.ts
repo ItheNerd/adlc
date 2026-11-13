@@ -123,6 +123,7 @@ const configObject = z.strictObject({
     .prefault({}),
   env: z.strictObject({
     root: z.string(),
+    required: z.array(z.string().regex(/^[A-Z][A-Z0-9_]*$/)).default([]),
     include: z.string().default('.worktreeinclude'),
     disposable: strings.default([]),
     hooks: z
