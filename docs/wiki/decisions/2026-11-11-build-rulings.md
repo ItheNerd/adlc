@@ -287,6 +287,16 @@ Ruling:
 3. Run 4 on the tree after R69, counted independently by Spark and Sol; disagreements resolved from
    transcripts; Opus's AUDIT findings are re-tested explicitly. Any LOSS gets a targeted pass and a re-run.
 
+## R71: the test-speed spike is not adopted (2026-11-13)
+
+Sol's R68 spike (branch `spike/test-speed` at `334c58a`, ADR 0036 on that branch): a per-invocation git cache
+cut a ticket flow from 397 to 386 spawns with no wall-time change (232.7 s to 233.2 s); an in-process CLI
+harness cut isolated start-up from 292 ms to 66 ms but ran the converted files slower under real machine load;
+projected suite time 63–101 min against ~66 min native; mutation kill rate held. Ruling: adopt neither (the
+cache adds invalidation risk for no measured gain; the harness shows no reliable gain). The branch stays
+unmerged as a record. The remaining levers are process ones from R65: fast lane while iterating, one full
+suite per milestone, never two suites at once, and the full suite on Linux CI once the owner pushes.
+
 ## Environment facts learned
 
 - On 2026-11-11 the owner's global git config had `core.fsmonitor=true`; each temporary test repo left a
