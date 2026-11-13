@@ -232,6 +232,18 @@ Owner clarification, 2026-11-13: take sdlc-loop's essence and best parts only; n
 sub-skills, and keep its known mistakes out ([sdlc-loop review](../../research/sdlc-loop.md)): prose-only
 gates, overriding the skills it calls, 15–24k-token phase loads, single-writer/single-machine local state.
 
+## R67: close the last benchmark losses (2026-11-13)
+
+Spark's benchmark re-run at `adlc@7fac0d6` ([RESULTS-2](../../benchmark/RESULTS-2.md)): all 12 earlier GAPs
+closed; 1 new GAP (super-board's hook secret guards, SB-n7); usability LOSS vs symphony-forge; safety LOSS vs
+symphony-forge, including a pre-existing bypass found by deeper C4 probing (non-hosted push then sync passes
+the gate, F-E); ties vs super-board (usability) and sdlc-loop (cost) are allowed by the protocol.
+
+Ruling: close SB-n7 (secret guards as deny-table data), the usability loss (`ticket new --start` fix and
+`advance --commit`), the safety loss (deny agent push to the base branch; `--no-verify` only in a scoped
+repair) and F-E at the root. Pay with simplification; the cap stays 5,350. If it truly cannot fit, raise to
+5,420 by ADR with the reason. Then a third benchmark run (Spark) and the best-of-three release verdict.
+
 ## Environment facts learned
 
 - On 2026-11-11 the owner's global git config had `core.fsmonitor=true`; each temporary test repo left a
