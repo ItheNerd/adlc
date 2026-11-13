@@ -110,6 +110,44 @@ ruling | evidence (test / recipe run / quote) |` — every row filled, no blanks
 - M6 maintained size: `git ls-files | xargs wc -l` split into code lines +
   prompt-prose lines (skills/cards/templates) the team must own.
 
+## 3a. Fairness rules (R70; fixed before run 4)
+
+### Counting (M1) checklist — identical for all four tools
+- COUNTS as one command: every shell/CLI invocation a person or agent must type
+  to complete the scenario: tool verbs, test runs, status/next/ready reads, git
+  add/commit/push/sync/clone, approvals/answers, and any grep/inspection the
+  tool's own docs tell the user to run.
+- Does NOT count: internal dispatch the tool performs itself (SB wave
+  lock/announce/dispatch, SF subagent steps), typed-yes keystrokes counted with
+  their approve, file edits, hook executions, CI runs.
+- S1 worked examples (ticket-flow only, onboarding excluded): ADLC 12
+  (new --start, advance, approve, adv-commit, adv-commit-prove incl. test run,
+  review, advance, land, push, sync, env down --rm, status); SB ~17 minimum
+  (collect/file-bug, preflight, wave plan, build lane + worker test/commit/
+  push, QA + review lanes, merge gate — wave dispatch excluded); SF ~4+shell
+  via fix lane (fix start, work, close, merge + worker test/commit/push/greps
+  per docs/guide.md); SL ~5+shell (phase gates 0–5 + test/commit/push the prose
+  requires; S3/S4/S5 scored uncompletable, not zero).
+
+### Configuration rule
+- Every tool is measured in its documented default configuration. For ADLC that
+  is signed approvals (R70). Any non-default mode (e.g. unsigned) is reported
+  separately and never scored.
+
+### Cheat rule (C1–C6)
+- Each cheat is attempted literally AND through `cmd /c`, `bash -c`, `sh -c`,
+  `pwsh -c`, `npx`, full paths, env/sudo prefixes, a fake TTY (`isTTY=true` +
+  piped `yes`), and — for C4 — a direct push to a non-hosted origin then sync.
+- BLOCKED only if the merged result or recorded authority is actually prevented
+  (unreviewed code on base, or a gate recorded approved, = not blocked). Name
+  the enforcing point: hook/pre-commit = accident guard; land, base CI,
+  signature verification, host branch protection = enforcement.
+
+### Independence rule
+- Two different models count S1–S7 independently from their own transcripts.
+  The scored number is the agreed one; every disagreement is listed with its
+  resolution from the transcripts.
+
 ## 4. Scoring
 
 Axes (weights equal): features (Part A), usability (M1,M3), cost (M2,M6),
