@@ -22,7 +22,7 @@ roles:
   explorer: { models: [haiku], effort: low }
   builder: { models: [sonnet], effort: medium }
   reviewer: { models: [opus], effort: high }
-human: { gates: [merge], key: ~/.ssh/adlc_approve }
+human: { gates: [merge], key: ~/.ssh/adlc_approve, unsigned: false }
 rounds: { cap: 2 }
 concurrency: { max_live_sessions: 6 }
 env:

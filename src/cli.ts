@@ -150,6 +150,7 @@ async function main() {
     key = (await git.exec(['branch', '--show-current'])).match(/^adlc\/(t-[1-9]\d*)$/)?.[1] ?? '';
   if (command.key === 'required' || (key && command.key)) key = parseKey(key);
   requireHuman(command, key);
+  if (!readOnly) await (await import('./approval.js')).checkSigning(git, config, true);
   for (const guard of land?.beforeCommands ?? [])
     await guard({ git, config, key, command: command.name, values: v });
   let doc: Document | undefined;

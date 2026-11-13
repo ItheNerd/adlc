@@ -4,6 +4,7 @@ import { basename, resolve } from 'node:path';
 import { snapshot, type Git } from './git.js';
 import { humanGates, literalGlobs, refuse, refusal, sizeSchema } from './contracts.js';
 import { stages, within } from './contracts.js';
+import approvalPolicy from '../templates/approval.json' with { type: 'json' };
 
 const strings = z.array(z.string());
 const argv = z.array(z.string().min(1));
@@ -174,6 +175,14 @@ export const configSchema = configObject.catchall(z.unknown()).superRefine((c, c
   if (unknownTemplate(edits, [...templates, 'file'])) bad('Unknown on_edit template');
 });
 export type Config = z.infer<typeof configSchema>;
+let warnedUnsigned = false;
+export function warnUnsigned(config: Config) {
+  if (config.human.unsigned && !warnedUnsigned) {
+    process.stderr.write(`WARNING: ${approvalPolicy.unsigned}\n`);
+    warnedUnsigned = true;
+  }
+  return config;
+}
 export function template(value: string, key: string, root: string, base = '') {
   return value.replace(
     /\{(key|repo|base)\}/g,
@@ -191,7 +200,7 @@ export async function loadConfig(git: Git, version: string, packageName: string,
     required = configSchema.shape.requires.parse(raw?.requires);
   if (required !== version)
     throw refusal('version.mismatch', `npm i -g ${packageName}@${required}`, required);
-  return { config: configSchema.parse(raw), stale };
+  return { config: warnUnsigned(configSchema.parse(raw)), stale };
 }
 export function worktreePath(config: Config, key: string, root: string) {
   const path = resolve(root, template(config.env.root, key, root));

@@ -76,6 +76,16 @@ git('commit', '-m', 'Configure ADLC');
 git('push', '-u', 'origin', 'HEAD');
 // Hosted checks skip for this local origin; other readiness checks can need host tools.
 run([bin, 'doctor', '--fix'], app, [0, 3, 7]);
+const stopped = JSON.parse(run([bin, 'start', 't-1', '--json'], app, [3]));
+assert.equal(stopped.problems[0].id, 'ci.approval');
+assert.match(stopped.next.cmd, /ssh-keygen -t ed25519/);
+// Installation smoke uses explicit accident mode; the README test exercises signing.
+const config = join(app, 'adlc.yaml');
+assert.match(readFileSync(config, 'utf8'), /unsigned: false/);
+writeFileSync(config, readFileSync(config, 'utf8').replace('unsigned: false', 'unsigned: true'));
+git('add', 'adlc.yaml');
+git('commit', '-m', 'Explicit unsigned smoke fixture');
+git('push', 'origin', 'HEAD');
 const body =
   '## Problem\nP\n## Outcome\nO\n## Out of scope\nN\n## Verification\n- unit: it works\n';
 assert.match(

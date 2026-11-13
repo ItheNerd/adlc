@@ -12,6 +12,16 @@ process.env.ADLC_AGENT = '0';
 const rawConfig: unknown = parse(readFileSync('test/fixtures/adlc.yaml', 'utf8'));
 const config = configSchema.parse(rawConfig);
 const status = statusCommands;
+test('R70.config: signed is the template and schema default; unsigned requires an explicit true', () => {
+  expect(parse(readFileSync('templates/adlc.yaml', 'utf8')).human).toEqual({
+    gates: ['merge'],
+    key: '~/.ssh/adlc_approve',
+    unsigned: false,
+  });
+  for (const human of [undefined, {}, { key: '~/.ssh/adlc_approve' }])
+    expect(configSchema.parse({ ...config, human }).human.unsigned).toBe(false);
+  expect(configSchema.parse({ ...config, human: { unsigned: true } }).human.unsigned).toBe(true);
+});
 test('status.html-renders-stages-and-gates / status.html-escapes-facts / status.html-no-tokens-left', async () => {
   for (const metrics of [false, true]) {
     const r = await run(status, 'status', {

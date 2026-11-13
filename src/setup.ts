@@ -8,6 +8,7 @@ import { dirname, join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { parse, stringify } from 'yaml';
 import { type Config, configSchema, loadConfig, slotFor, worktreePath } from './config.js';
+import { warnUnsigned } from './config.js';
 
 import { type Git, repository, setIdentity, snapshot, writeAtomic } from './git.js';
 
@@ -167,6 +168,7 @@ export function commands(
       const config = ci
         ? configSchema.parse(parse((await git.show(`origin/${git.branch}`, 'adlc.yaml')) ?? ''))
         : (await loadConfig(git, pkg.version, pkg.name, !!values.fix)).config;
+      warnUnsigned(config);
       const machine = await machineName(git);
       let clone = (await git.run(['config', '--get', 'adlc.id'])).stdout.trim();
       if (fix && (!Object.keys(config.machines).length || machine)) clone = await identity(git);
@@ -502,6 +504,7 @@ export function commands(
           guides = Object.keys(config.guides);
         }
         const base = await git.show(`origin/${git.branch}`, 'adlc.yaml');
+        warnUnsigned(config);
         refuse(
           !base || configSchema.parse(parse(base)).tracker.kind === config.tracker.kind,
           'init.tracker-switch',

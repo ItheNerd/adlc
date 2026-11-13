@@ -150,6 +150,13 @@ test.concurrent('R62.doctor: test verification leaves the repository object data
       message: expect.stringContaining(detail!),
       cmd: expect.stringContaining(next!),
     });
+    await expect(
+      checkSigning(
+        await repository(r.root),
+        { ...r.config, human: { ...r.config.human, key } },
+        true,
+      ),
+    ).resolves.toBeUndefined(); // Agent machines need published policy, not the human private file.
   }
   await checkSigning(await repository(r.root), r.config);
   const checked = await proc(['git', 'fsck', '--full'], { cwd: r.root });

@@ -687,7 +687,9 @@ human-controlled base PR, and keeps `human.key` as a private-file path in their 
 Never ssh-add the approval key. Doctor reads the base signer file, checks its protection and policy, and
 uses an inert signed test object to check Git SSH verification. Adding a human repeats the key/public-key
 steps, then publishes the base signer list and reruns doctor. Windows uses Git for Windows/OpenSSH;
-README includes Git Bash and PowerShell commands and paths with spaces. Explicit unsigned mode warns.
+README includes Git Bash and PowerShell commands and paths with spaces. Signed approvals are the default (R70.1).
+Missing signing setup is a doctor gap; write commands refuse with the setup NEXT before session writes.
+Only explicit `human.unsigned: true` selects the accident profile; every command using it warns once on stderr.
 The old `human: [merge]` config migrates to `human: {gates: [merge], key: ~/.ssh/adlc_approve}`.
 
 `adlc doctor` is the repo-readiness audit (R46): each check has an area, a `fix` line (`--fix` applies the safe ones)
@@ -900,7 +902,7 @@ Judgement by design: cards ask for test-first work, choosing appropriate tests, 
 | Admission, the cap and the usage gate are check-then-push: two clones starting at the same moment can both pass; two chats in one worktree can drive one session | Each start re-reads live branches first; `status` shows overlaps and the count; the skill says one chat per worktree; the lock serialises writes |
 | protect and main-checkout are courtesy guards; shell patterns cover only simple literal writes | Signed approval covers every tracked path, including policy, keys and workflows; the base witness checks the exact tree |
 | An agent holding the human unlocked key, signing oracle, modified local CLI/Git/ssh-keygen, or admin token is outside ADLC isolation | Separate signing profile or OS user; passphrase key outside agent access, never ssh-add it. Signing removes SSH_AUTH_SOCK; it is hygiene, not proof that every Windows OpenSSH build avoids the agent service. Keep both key and passphrase secret. Doctor refuses a missing or unencrypted configured private key; CI verifies without that file. Required server rules are the backstop; typed yes alone is not identity |
-| Explicit human.unsigned: true has no proof for ordinary product merges or status; an agent can forge session state and a TTY | TTY confirmation is an accident guard only, warned by doctor. Protected candidate trees still need signed merge tags; use signed mode for history authority |
+| Explicit human.unsigned: true has no proof for ordinary product merges or status; an agent can forge session state and a TTY | TTY confirmation is an accident guard only, warned on every command. Protected candidate trees still need signed merge tags; use signed mode for history authority |
 | Non-OS machine labels come from clone config and are self-asserted; only OS labels are bound to the recorded process platform. Binding the row to the claim holder prevents renaming the configured machine mid-claim, but physical-host guarantees require independent CI provenance | CI reruns real checks on its own head; claims about physical non-OS hardware still need independent inspection |
 | A missing binary or host timeout can prevent a courtesy hook from running | Signed approval tags and the required base witness remain mandatory in signed mode |
 | A local process with write access to the worktree can always delete files itself. Native whole-entry removal unlinks links; this is not OS isolation against another writer | Preflight approves whole entries, native removal does not deliberately traverse links, and retained data stays outside disposable entries |

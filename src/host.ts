@@ -4,7 +4,7 @@ import { existsSync, statSync, readFileSync } from 'node:fs';
 import { realpath } from 'node:fs/promises';
 import { dirname, relative, resolve } from 'node:path';
 import { parse } from 'yaml';
-import { type Config, command, configSchema } from './config.js';
+import { type Config, command, configSchema, warnUnsigned } from './config.js';
 
 import { repository, Git } from './git.js';
 import { inScope, isAgent, within, commandMatches, refuse, refusal } from './contracts.js';
@@ -123,6 +123,7 @@ export const commands: Command<Git, Config>[] = [
         if (event === 'pre-commit' && !raw) return unavailable();
         guard(raw, 'hook.config');
         const config = configSchema.parse(parse(raw));
+        warnUnsigned(config);
         const metadata = new URL('../package.json', import.meta.url);
         const version = JSON.parse(readFileSync(metadata, 'utf8')).version as string;
         if (event === 'pre-commit' && config.requires !== version) return unavailable();

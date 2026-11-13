@@ -49,7 +49,9 @@ In a clone with an `origin` remote and at least one pushed commit:
 adlc init --yes
 ```
 
-Set up human signing before publishing. Use a passphrase and keep this private key and the signing
+Signed approvals are the default (R70.1). Set up human signing before publishing or running the first ticket.
+Without a configured key and base signer policy, doctor fails and write commands refuse with the setup NEXT.
+Use a passphrase and keep this private key and the signing
 profile outside agent access; never load it with `ssh-add`. Git 2.40+ and OpenSSH with SSH signing
 are required (Git for Windows includes them). Run interactively in Git Bash, including on Windows. Enter and confirm a nonempty passphrase at the prompts; never create an unencrypted approval key or pass `-N ""`. Keep the passphrase secret from agents too:
 
@@ -91,8 +93,9 @@ after the initial policy/signers bootstrap; later base transitions must have sig
 Keep historical approval tags. A direct write is refused by land/base CI even behind a later signed
 merge; the refusal names the last verified point for owner recovery. Protected policy repairs need
 a signed tree even in unsigned mode. Labels and trailers grant no authority. A team explicitly choosing
-`human: {unsigned: true, gates: [merge]}` gets TTY confirmation for ordinary product merges: an accident guard, warned by
-doctor, with no cryptographic approval guarantee. Reviewer independence is advisory on both hosts.
+`human: {unsigned: true, gates: [merge]}` gets TTY confirmation for ordinary product merges: an accident guard,
+with no cryptographic approval guarantee. Every command using that policy prints a one-line warning on stderr,
+including JSON commands; omitting the line keeps signed mode. Reviewer independence is advisory on both hosts.
 
 The first `init` drafts `adlc.yaml` (checks from the `lint`, `test`, `typecheck`, `build` and `e2e`
 scripts in `package.json`, a `secrets` check if `gitleaks` is installed, guides for design skills

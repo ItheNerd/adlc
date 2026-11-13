@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs';
 import { mkdir, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { basename, join, resolve } from 'node:path';
 import { expect, test } from 'vite-plus/test';
-import { world, type Machine } from './helpers/machine.js';
+import { world, scratch, type Machine } from './helpers/machine.js';
 import { occupy, readEnvFile } from './helpers/net.js';
 
 const node = process.execPath;
@@ -217,7 +217,7 @@ test.concurrent('env.windows-long-root', async () => {
   const { a, at } = await session(
     {
       config: (c) => {
-        c.env.root = `../${segment}/{key}`;
+        c.env.root = `../${segment.slice(0, Math.max(1, 180 - scratch.length))}/{key}`;
       },
     },
     (m) => m.git(['config', 'core.longpaths', 'true']), // doctor #13's fix for Windows
@@ -225,6 +225,7 @@ test.concurrent('env.windows-long-root', async () => {
   // git itself refuses a worktree path past MAX_PATH ("'$GIT_DIR' too big"): the root stays
   // below it, while files inside the worktree go beyond it.
   expect(at.length).toBeGreaterThan(100);
+  expect(at.length).toBeLessThan(240);
   await up(a, at);
   // A disposable file beyond MAX_PATH is still listed, deleted and the worktree removed.
   const deep = join(at, 'node_modules', ...Array.from({ length: 6 }, () => segment));

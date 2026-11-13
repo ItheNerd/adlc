@@ -180,8 +180,8 @@ export async function confirmApproval(git: Git, doc: Document, head = doc.tip!) 
   }
 }
 
-export async function checkSigning(git: Git, config: Config) {
-  if (config.human.unsigned) return 'Unsigned approvals: TTY only, an accident guard';
+export async function checkSigning(git: Git, config: Config, setupOnly = false) {
+  if (config.human.unsigned) return policy.unsigned;
   const allowed = await git.show(base(git), signersPath);
   refuse(
     allowed?.split('\n').some((l) => /^\S+ (?:namespaces="git" )?(?:ssh|ecdsa|sk)-/.test(l)) &&
@@ -192,13 +192,13 @@ export async function checkSigning(git: Git, config: Config) {
     signingNext,
     policy.policy,
   );
-  const capable = await signature(git, probe.tag, probe.signers, true);
-  refuse(capable, 'ci.approval', 'git --version', 'Git must verify SSH signatures');
+  if (setupOnly) return;
   const key = resolve(config.human.key!.replace(/^~(?=[/\\])/, homedir())),
     create = `ssh-keygen -t ed25519 -f ${quote(key)}`,
-    change = `ssh-keygen -p -f ${quote(key)}`,
-    exists = await stat(key).catch(() => false);
-  refuse(exists, 'ci.approval', create, policy.missing);
+    change = `ssh-keygen -p -f ${quote(key)}`;
+  refuse(await stat(key).catch(() => false), 'ci.approval', create, policy.missing);
+  const capable = await signature(git, probe.tag, probe.signers, true);
+  refuse(capable, 'ci.approval', 'git --version', 'Git must verify SSH signatures');
   const unlocked = await proc(['ssh-keygen', '-y', '-P', '', '-f', key]);
   const secure = unlocked.code !== 0 && /incorrect passphrase/i.test(unlocked.stderr),
     detail = unlocked.code === 0 ? policy.unencrypted : policy.invalid;
