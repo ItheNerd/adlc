@@ -311,6 +311,22 @@ separators, unwrap `bash -c`/`sh -c`/`cmd /c`/`pwsh -c`, strip `env`/`sudo`/assi
 match), at least as strong as symphony-forge's, documented as an accident guard; (3) cut S3, S4 and S7 to at
 or below symphony-forge's counts without hiding a gate. Then reconcile with Spark's RESULTS-4.
 
+## R73: reconcile run 4; second landing on a non-hosted origin; stacking cut (2026-11-13)
+
+Spark's run 4 ([RESULTS-4](../../benchmark/RESULTS-4.md), `adlc@162e63a`) agrees with Sol's count on the
+forgeable wait-answers (F-K, covered by R72 item 1) and the usability loss to symphony-forge (R72 item 3),
+and adds: (F-J) in the signed default on a non-hosted origin a repo lands once — the second `land` refuses
+`Unapproved base history` because nothing signs the first merge's pushed tree, so README "Batch land" fails
+(F11b); (F-H) S2 needs an extra session push before `env down --rm`; (F25) no ruling covers stacked
+tasks. Total 10 WIN / 3 TIE / 2 LOSS; not objectively better.
+
+Ruling: (1) F-J is a defect: the human `land` at a non-hosted boundary issues the signed merge tag over the
+tree it pushes, so later lands verify base history; batch land runs literally. (2) F-H: `env down --rm`
+pushes the session's unpushed evidence itself. (3) F25 stacking is CUT for v1: the council skipped it in
+the comparative report because a part built on an unmerged base must be re-reviewed on every base change,
+and ADLC's overlap check plus `After` ordering already sequence dependent work; revisit on owner demand.
+Both (1) and (2) go to Sol after the R72 pass (same modules); then run 5.
+
 ## Environment facts learned
 
 - On 2026-11-11 the owner's global git config had `core.fsmonitor=true`; each temporary test repo left a
