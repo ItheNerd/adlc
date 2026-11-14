@@ -1,4 +1,4 @@
-import { commandInfo } from './contracts.js';
+import { commandInfo, quote, stringFlag } from './contracts.js';
 import hostPolicy from '../templates/host.json' with { type: 'json' };
 import { parseEnv } from 'node:util';
 import doctorRows from '../templates/doctor.json' with { type: 'json' };
@@ -20,7 +20,6 @@ import { adapters } from './tracker/index.js';
 import { owned } from './host.js';
 import { currentHost, guideFile, hosts, skillFile } from './stages.js';
 import { type Command, type DoctorCheck, refuse, refusal, Refusal } from './contracts.js';
-import { quote, stringFlag } from './contracts.js';
 import { checkSigning, baseHistory } from './approval.js';
 
 const hookEntry = z.looseObject({
@@ -112,12 +111,11 @@ const squash = (text: string) => text.replace(/\s+/g, ' ').trim(); // formatters
 const installed = (root: string, name: string) =>
   Promise.all(hosts.map((host) => skillFile(root, host, name)));
 async function trackerBranch(git: Git, { kind, branch }: Config['tracker'], fix: boolean) {
-  const exists = kind !== 'markdown' || !!(await git.tip(`origin/${branch}`));
-  if (!exists && fix) {
-    if (!(await git.tip(branch))) await git.exec(['branch', branch, `origin/${git.branch}`]);
-    await git.exec(['push', 'origin', branch]);
-  }
-  return exists || fix;
+  if (kind !== 'markdown' || (await git.tip(`origin/${branch}`))) return true;
+  if (!fix) return false;
+  if (!(await git.tip(branch))) await git.exec(['branch', branch, `origin/${git.branch}`]);
+  await git.exec(['push', 'origin', branch]);
+  return true;
 }
 async function fallback(git: Git, fix: boolean) {
   const custom = (await git.run(['config', '--get', 'core.hooksPath'])).stdout.trim();
@@ -143,11 +141,9 @@ function settled(error: unknown): Result {
 async function each<T>(items: T[], probe: (item: T) => Promise<Result>) {
   return Promise.all(items.map((item) => probe(item).catch(settled)));
 }
-const warn = (bad: unknown, detail?: string, fix?: string): Result => [
-  bad ? 'warning' : true,
-  detail,
-  fix,
-];
+function warn(bad: unknown, detail?: string, fix?: string): Result {
+  return [bad ? 'warning' : true, detail, fix];
+}
 const onCi = ['origin', 'version', 'checks', 'models', 'ci'];
 export function commands(
   checks: Record<'local' | 'ci', DoctorCheck<Git, Config>[]>,
@@ -390,7 +386,24 @@ export function commands(
           return warn(!sequenced, sequenced || undefined);
         },
         scan: () => among(/secret|leak|scan/i),
+        audit: () => among(/audit|deps|dependabot/i),
         preview: () => among(/preview|staging|deploy/i),
+        protection: async () => {
+          if (config.tracker.kind !== 'github') return [];
+          const security = await gh(git, ['api', 'repos/{owner}/{repo}'])
+            .then((r) => (r.code === 0 ? JSON.parse(r.stdout)?.security_and_analysis : null))
+            .catch(() => null);
+          const states = ['secret_scanning', 'secret_scanning_push_protection'].map((key) => {
+            const status: unknown = security?.[key]?.status;
+            return status === 'enabled' || status === 'disabled' ? status : 'unknown';
+          });
+          return [
+            states.includes('unknown')
+              ? 'unknown'
+              : states.every((s) => s === 'enabled') || 'warning',
+            `secret scanning: ${states[0]}; push protection: ${states[1]}`,
+          ];
+        },
         land: () => landed(checks.local),
         ci: () => landed(checks.ci),
       };
@@ -422,7 +435,7 @@ export function commands(
         const [fix, effort] = w.state === 'ok' ? ['none', 'none'] : [how, w.effort];
         return { area, state: w.state, fix, effort };
       });
-      const top = worst(rows),
+      const top = worst(rows.filter((row) => row.area !== 'security')),
         stop = ['gap', 'unknown'].includes(top.state) ? top : undefined,
         prose = !!stop && /^[A-Z]/.test(stop.fix);
       return {
@@ -517,7 +530,7 @@ export function commands(
         if (!Object.keys(config.machines).length || (await machineName(git))) await identity(git);
         const wrote = [...(existing ? [] : [owned.config]), ...(await generate(git, config, true))];
         const precommit = await fallback(git, true);
-        if (!(await git.show(`origin/${git.branch}`, 'adlc.yaml')))
+        if (!base)
           return {
             data: { wrote, guides, precommit },
             code: 3,

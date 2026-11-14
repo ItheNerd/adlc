@@ -529,6 +529,17 @@ verify:
 Require the CI job that runs these checks. An audit reports known advisories; it does not update
 dependencies. The following intake creates reviewable update work instead.
 
+Doctor warns if required CI names (or non-environment `verify.checks` behind the required `checks`
+job) do not match `audit`, `deps` or `dependabot`. This name heuristic does not prove an audit ran.
+Choose your scanner; no command is forced. For a GitHub tracker, doctor also reads secret scanning
+and push protection settings. Disabled warns; offline, unavailable or unreadable is `unknown`.
+This advice never blocks doctor, enables settings or grants merge authority.
+
+**Flake observations.** Save one Vitest/Jest JSON or converted JUnit JSON report per run, then use
+`node examples/flakes/flakes.mjs run-1.json run-2.json run-3.json`. The ranked JSON reports per-test
+intermittent failure rates, persistent failures, skips and missing runs. See
+[formats and rate definition](examples/flakes/README.md). Data only: no quarantine or gate bypass.
+
 **Maintenance intake.** Run from your initialized adopter project, using the separate built checkout:
 
 ```powershell

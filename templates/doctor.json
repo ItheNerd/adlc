@@ -137,6 +137,18 @@
     "Add a preview deploy job, name it in land.ci and require it; rerun adlc doctor",
     "days"
   ],
+  "audit": [
+    "tests",
+    "a required status check runs a dependency/security audit (name heuristic)",
+    "Choose an audit command (for example npm audit, pip-audit or cargo audit), add it to verify.checks and active profiles, and require its CI job; rerun adlc doctor",
+    "hours"
+  ],
+  "protection": [
+    "security",
+    "secret scanning and push protection enabled (advisory)",
+    "Inspect repository Settings > Security > Secret protection and enable secret scanning and push protection where available; rerun adlc doctor",
+    "minutes"
+  ],
   "land": [
     "codebase",
     "Host blocks direct pushes; base-run check required; bypass lists empty",
