@@ -473,11 +473,90 @@ and do not measure agent effort:
 
 **Green-tag release.**
 
-1. The release job `needs:` the full test job in the same workflow run on the tag's commit; or
-2. gate on `test "$(gh run list --commit <sha> --workflow ci --status success --json databaseId --jq length)" -gt 0`,
-   which fails when there are no runs.
-3. Doctor requires strict checks or a merge queue only for agent merges; with human merges turn
-   on "Require branches to be up to date" yourself.
+The adopter [release template](templates/release.yml) resolves a tag to its commit and requires
+every named check/status to succeed on that SHA before `gh release create --generate-notes`.
+It publishes a GitHub release; add your own registry/provenance/deploy job after the same gate.
+From this checkout, PowerShell:
+
+```powershell
+New-Item -ItemType Directory -Force .github/workflows | Out-Null
+Copy-Item templates/release.yml .github/workflows/release.yml
+```
+
+Review `REQUIRED_CHECKS` in that copy: use exact unique job names, including your full suite and
+every required matrix job. Merge it to the default branch. Protect release tags against replacement,
+keep branch checks up to date (or use a merge queue), and let CI finish on the release commit.
+Choose an unused tag matching your project's version source; for a first `v0.1.0` release:
+
+```powershell
+git tag -a v0.1.0 -m "Release v0.1.0"
+git push origin v0.1.0
+```
+
+Missing, failed, skipped and unfinished checks refuse the release. Rerun the failed release workflow
+in Actions after CI turns green. Existing releases are never overwritten. No package manager is assumed.
+See [checks.yml](templates/checks.yml) for cache, matrix, slow-last and headed-browser job comments.
+
+**Dependency audit.** Choose your ecosystem's audit command; for an npm project, run literally:
+
+```powershell
+npm audit --audit-level=high
+```
+
+For another stack, use its installed scanner (for example `pip-audit` or `cargo audit`). Wire that
+same argv into `verify.checks` and your active profiles. This npm `verify` block is a complete
+example; merge the entries into your existing config, retaining its other checks and profiles:
+
+```yaml
+verify:
+  checks:
+    unit: { run: [npm, test] }
+    deps-audit: { run: [npm, audit, --audit-level=high] }
+  profiles: { code: [unit, deps-audit] }
+  rules: []
+  fallback: code
+```
+
+Require the CI job that runs these checks. An audit reports known advisories; it does not update
+dependencies. The following intake creates reviewable update work instead.
+
+**Maintenance intake.** From this checkout after `npm run build`, targeting the initialized ADLC
+project in your current directory (or set `ADLC_CLI` to an absolute installed `cli.js`):
+
+```powershell
+New-Item -ItemType Directory -Force .scratch | Out-Null
+try {
+  npm outdated --json | Set-Content -Encoding utf8 .scratch/outdated.json
+  if ($LASTEXITCODE -gt 1) { throw "npm outdated failed" }
+  node examples/maintenance/outdated.mjs --file .scratch/outdated.json --minor-only
+  if ($LASTEXITCODE) { throw "Maintenance intake failed; rerun after fixing its error" }
+} finally { Remove-Item -LiteralPath .scratch/outdated.json -ErrorAction SilentlyContinue }
+```
+
+`npm outdated` exits 1 when updates exist. `--minor-only` includes stable same-major minor/patch
+updates and skips unknown/prerelease versions; omit it to review all updates. Tickets use
+`adlc:outdated:<package>` sources and keep `needs-review`. Schedule the recipe monthly with your
+host scheduler. Reruns reuse existing non-dropped source tickets, without refreshing their body;
+after resolving an update, a human can drop its intake ticket to admit a later update for that package.
+
+For backlog adoption, the [import example](examples/import/import.mjs) accepts a UTF-8 JSON array
+or CSV with `title`, `url` (or `source`) and optional `body`; it copies those fields only. Quoted CSV
+commas, quotes and multiline bodies are supported. Export GitHub issues to a file, then import:
+
+```powershell
+New-Item -ItemType Directory -Force .scratch | Out-Null
+try {
+  gh issue list --state open --limit 1000 --json title,url,body | Set-Content -Encoding utf8 .scratch/issues.json
+  if ($LASTEXITCODE) { throw "Issue export failed" }
+  node examples/import/import.mjs --file .scratch/issues.json
+  if ($LASTEXITCODE) { throw "Backlog import failed; rerun after fixing its error" }
+} finally { Remove-Item -LiteralPath .scratch/issues.json -ErrorAction SilentlyContinue }
+```
+
+Use `--file backlog.csv` for an existing CSV export. Both examples validate the whole input before
+creating tickets, call `adlc ticket new --source` with argv and stdin rather than shell text, and
+keep no cursor or local deduplication ledger. Reruns after partial failures reuse non-dropped source
+tickets. Imported tickets need human triage before starting; neither example starts work or fetches inputs.
 
 **Batch land.** Loop over `adlc status --json` rows at stage `land`; run `adlc land <key>` for
 each, in `blocked_by` order; on a refusal follow its NEXT and continue the other chains. On a

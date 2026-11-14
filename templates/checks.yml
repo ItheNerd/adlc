@@ -18,6 +18,8 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version: 24
+          # For npm projects only: cache: npm (also set cache-dependency-path: package-lock.json).
+          # Cache the package manager's download store, never secrets or node_modules; run npm ci.
       # Add your stack's setup here (toolchain, dependency install): adlc assumes none.
       - name: Every verify.checks entry of the base adlc.yaml (those without env ready)
         shell: bash
@@ -34,6 +36,18 @@ jobs:
           EOF
           git remote set-head origin "$GITHUB_BASE_REF" # adlc reads the base config without the network
           npx -y "adlc-loop@$version" hook ci
+# Pin action versions to reviewed SHAs; let Renovate/Dependabot propose pin updates.
+# Optional matrix: add `strategy: { fail-fast: false, matrix: { os: [ubuntu-latest,
+# windows-latest], node: [24, 26] } }` under checks; use runs-on: ${{ matrix.os }} and
+# node-version: ${{ matrix.node }}. Keep shell: bash; require every expanded job name in protection
+# and templates/release.yml. Add the project's install step for each OS before running checks.
+# Slow-last: keep cheap lint/unit checks in checks, then add an e2e job with `needs: checks`.
+# To avoid running the slow check twice, split the project's actual argv between the jobs instead
+# of calling hook ci in both (hook ci runs ALL configured non-env checks). Require both jobs;
+# name the full-suite/e2e job in the release gate too. Each job checks out the same event SHA.
+# For B23 GUI proof: an e2e job can run the project's headed Playwright scenario under xvfb-run
+# on Linux, upload screenshot/console/metrics evidence, and fail on scenario assertions. Install
+# the project's browser dependencies first; uploading a screenshot alone proves no behaviour.
 # A check with `env: ready` needs your environment: give it a job of its own. A preview deploy is
 # also yours; name its job in `land.ci` and adlc waits for it before it merges:
 #

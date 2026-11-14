@@ -1,0 +1,49 @@
+import { readFileSync } from 'node:fs';
+import { parseArgs } from 'node:util';
+import { createTickets } from '../import/tickets.mjs';
+
+try {
+  const { values: v } = parseArgs({
+    options: {
+      file: { type: 'string' },
+      'minor-only': { type: 'boolean' },
+      help: { type: 'boolean' },
+    },
+  });
+  if (v.help)
+    process.stdout.write(
+      'node examples/maintenance/outdated.mjs --file outdated.json [--minor-only]\nReads npm outdated --json output. Minor-only accepts stable same-major updates, including patches.\n',
+    );
+  else {
+    if (!v.file) throw new Error('Supply --file outdated.json');
+    const raw = JSON.parse(readFileSync(v.file, 'utf8').replace(/^\uFEFF/, ''));
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw) || raw.error)
+      throw new Error('Expected npm outdated JSON object, not an npm error');
+    const rows = Object.entries(raw).map(([pkg, info]) => {
+      if (
+        !/^(?:@[\w.-]+\/)?[\w.-]+$/.test(pkg) ||
+        !info ||
+        typeof info !== 'object' ||
+        (info.current !== undefined && (typeof info.current !== 'string' || !info.current)) ||
+        typeof info.latest !== 'string' ||
+        !info.latest
+      )
+        throw new Error(`Invalid dependency: ${pkg}`);
+      const installed = info.current ?? 'missing',
+        current = installed.match(/^(0|[1-9]\d*)\.\d+\.\d+$/),
+        latest = info.latest.match(/^(0|[1-9]\d*)\.\d+\.\d+$/);
+      return {
+        title: `Update ${pkg} from ${installed} to ${info.latest}`,
+        source: `adlc:outdated:${pkg}`,
+        body: `## Problem\n${pkg}: installed ${installed}; latest ${info.latest}.\n## Outcome\nReview compatibility and update the dependency.\n## Out of scope\nUnrelated upgrades.\n## Verification\nRun the project's dependency audit and configured checks.\n`,
+        include:
+          installed !== info.latest &&
+          (!v['minor-only'] || (current && latest && current[1] === latest[1])),
+      };
+    });
+    createTickets(rows.filter((r) => r.include));
+  }
+} catch (e) {
+  process.stderr.write(`${e.message}\nNEXT: node examples/maintenance/outdated.mjs --help\n`);
+  process.exitCode = e.status || 2;
+}
