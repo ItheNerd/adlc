@@ -135,14 +135,15 @@ test.concurrent('land.skipped-required-check-refused: only pass passes', async (
   expect(id(await s.run(['land', 't-1']))).toBe('land.merge');
 });
 
-test.concurrent('land.pr-body-unverified-line: a reviewer-only confirmation of a non-UI AC is listed', async () => {
+test.concurrent('land.pr-body-unverified-line: a checked non-UI AC retains both witnesses without a false no-check label', async () => {
   const s = await ready({
     review: { findings: [], ac_confirmed: [{ ac: 'AC1', cite: 'src/app.ts:1' }] },
   });
   await s.github(green);
   expect(id(await s.run(['land', 't-1']))).toBe('land.merge');
   const { prs } = await s.stubs.read<{ prs: { body: string }[] }>('gh');
-  expect(prs[0]!.body).toContain('\nUnverified: AC1 (reviewer cite, no check)\n');
+  expect(prs[0]!.body).toContain('T1 Change greeting [AC1] (check: unit); src/app.ts:1');
+  expect(prs[0]!.body).toContain('\nUnverified: none\n');
 });
 
 test.concurrent('tracker.github.list-overflow-warns: a list at the 1,000-item limit says so on stderr', async () => {

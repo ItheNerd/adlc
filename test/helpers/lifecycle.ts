@@ -30,6 +30,9 @@ export async function toLand(a: Machine, key: string, at: string) {
   await writeFile(tasks, '- [x] T1 Check greeting [AC1] (check: unit)\n');
   await writeFile(join(at, 'src/app.ts'), `export const greeting = "hello"; // ${key}\n`);
   await step(['advance', key, '--commit', '--prove']);
-  const reviewed = await step(['review', key, '--stage', 'code', '--input', '-'], { findings: [] });
+  const reviewed = await step(['review', key, '--stage', 'code', '--input', '-'], {
+    findings: [],
+    ac_confirmed: [{ ac: 'AC1', cite: 'src/app.ts:1' }],
+  });
   expect(reviewed.json.data.stage).toBe('land');
 }

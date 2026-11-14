@@ -19,7 +19,7 @@ import { recordAnswers, view, writeSession } from './session.js';
 import type { ApprovalRule, Document } from './session.js';
 import { integrity, landing, next, regressTo, verifyGate } from './stages.js';
 import { gates as reviewGates } from './review.js';
-import { taskFile, unchanged, verifyProofs } from './proof.js';
+import { taskFile, unchanged, verifyProofs, runProof } from './proof.js';
 import { createTracker } from './tracker/index.js';
 import * as github from './tracker/github.js';
 
@@ -74,7 +74,6 @@ async function prBody(git: Git, doc: Document, tasks: string, closing = '') {
   ];
   const unverified = [
     ...b.ui.map((ac) => `${ac} (reviewer cite only)`),
-    ...seen.filter((p) => !b.ui.includes(p.ac)).map((p) => `${p.ac} (reviewer cite, no check)`),
     ...s.findings.filter((f) => f.status === 'waived').map((f) => `${f.id} waived: ${f.title}`),
   ];
   return [
@@ -155,7 +154,7 @@ async function land(git: Git, config: Config, doc: Document, input: unknown) {
     tracker = createTracker(git, config),
     cwd = await git.worktree(ref),
     done = await tracker.done(key);
-  if (!done) await baseHistory(git);
+  await baseHistory(git);
   await approval(git, config, doc, doc.tip!, 'human');
   if (done) {
     const base = `origin/${git.branch}`;
@@ -238,6 +237,13 @@ async function land(git: Git, config: Config, doc: Document, input: unknown) {
   }
   await verifyProofs(git, config, doc);
   if (boundary instanceof Refusal) {
+    const checks = await runProof(git, config, doc, []);
+    refuse(
+      !checks.failed && !checks.diagnostic && !s.wait,
+      'proof.stale',
+      checks.next.cmd,
+      checks.next.why,
+    );
     const before = (await git.tip('HEAD'))!,
       tree = await git.exec(['rev-parse', 'HEAD^{tree}']),
       merge = await git.exec(['commit-tree', tree, '-p', base, '-p', before], { input: title });

@@ -69,7 +69,7 @@ test.concurrent('live.merged-session-not-counted', async () => {
       },
     }),
     a = w.machines[0]!;
-  const at = await start(a, await ticket(a));
+  const at = await start(a, await ticket(a, 'src/**'));
   await toLand(a, 't-1', at);
   await a.git(['merge', '--no-edit', 'adlc/t-1']);
   await a.git(['push', 'origin', 'main']);
@@ -140,7 +140,7 @@ test.concurrent('admission.files-overlap-refused: planned scope replaces ticket 
   // through the same CLI steps; its files and its planned scope are this test's own.
   const r = await repo(),
     at = await toStage(r, 'plan');
-  expect((await r.run(['ticket', 'edit', 't-1', '--files', 'src/a/**'])).code).toBe(0);
+  expect((await r.run(['ticket', 'edit', 't-1', '--files', 'src/**'])).code).toBe(0);
   const dir = join(at, 'openspec/changes/t-1');
   await mkdir(dir, { recursive: true });
   await writeFile(join(dir, 'tasks.md'), '- [ ] T1 Implement [AC1] (check: unit)\n');
@@ -279,11 +279,13 @@ test.concurrent('spawn.start-detached-in-worktree', async () => {
     }),
     a = w.machines[0]!;
   const key = await ticket(a);
-  await w.stubs.script('claude', { rules: [{ match: ['-p'], hang: 'agent-alive' }] });
+  await w.stubs.script('claude', { rules: [{ match: ['-p'], pause: 'agent-alive' }] });
   const launched = a.run(['start', key, '--spawn']);
-  const call = await w.stubs.waitForCall((c) => c.tool === 'claude');
   let timer: NodeJS.Timeout | undefined;
   try {
+    const call = await w.stubs.waitForCall(
+      (c) => c.tool === 'claude' && w.stubs.hung('agent-alive'),
+    );
     const result = await Promise.race([
       launched,
       new Promise<null>((done) => {
@@ -299,8 +301,9 @@ test.concurrent('spawn.start-detached-in-worktree', async () => {
     expect(await stat(join(a.cwd, '.git/adlc/logs', key, 'agent.log'))).toBeTruthy();
   } finally {
     clearTimeout(timer);
-    process.kill(call.pid, 'SIGKILL');
     await launched;
+    await w.stubs.waitForCall((c) => c.tool === 'claude' && w.stubs.hung('agent-alive'));
+    await w.stubs.release('agent-alive');
   }
 });
 

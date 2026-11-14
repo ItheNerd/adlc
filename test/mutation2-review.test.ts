@@ -39,7 +39,15 @@ let serial = 0;
 async function review(r: Repo, input: unknown, values: Record<string, string> = {}, at?: string) {
   const git = await r.open(at),
     file = join(r.dir, `review-${++serial}.yaml`);
-  await writeFile(file, typeof input === 'string' ? input : stringify(input));
+  await writeFile(
+    file,
+    typeof input === 'string'
+      ? input
+      : stringify({
+          ac_confirmed: [{ ac: 'AC1', cite: 'src/app.ts:1' }],
+          ...(input as object),
+        }),
+  );
   const doc = await loadSession(git, 't-1');
   return run(reviewCommands, 'review', {
     git,
@@ -56,7 +64,11 @@ const commit = async (r: Repo, file: string, text: string) => {
 };
 
 test.concurrent('review.refuses-before-it-reads-the-input: stage, stop, worktree, dirty tree', async () => {
-  const r = await sessionRepo(verifying(), putSection('', 'Brief', briefText), self);
+  const r = await sessionRepo(
+    verifying(),
+    putSection('', 'Brief', briefText.replace(/^AC[23]:.*\n/gm, '')),
+    self,
+  );
   const ok = { findings: [] };
   expect(await refusal(() => review(r, ok, { stage: 'ship' }))).toBe('2 review.stage'); /* R18 */
   // From the main checkout: the reviewer reads the tree it reviews.
@@ -78,17 +90,24 @@ test.concurrent('review.refuses-before-it-reads-the-input: stage, stop, worktree
 test.concurrent('review.stopped-session-and-missing-attestation-refused', async () => {
   const stopped = await sessionRepo(
     verifying({ state: 'awaiting-human', wait: { reason: 'reserved', q: ['Ship?'], at } }),
-    putSection('', 'Brief', briefText),
+    putSection('', 'Brief', briefText.replace(/^AC[23]:.*\n/gm, '')),
     self,
   );
   expect(await refusal(() => review(stopped, { findings: [] }))).toBe('4 review.wait'); /* R19 */
-  const hooked = await sessionRepo(verifying(), putSection('', 'Brief', briefText));
+  const hooked = await sessionRepo(
+    verifying(),
+    putSection('', 'Brief', briefText.replace(/^AC[23]:.*\n/gm, '')),
+  );
   const done = await review(hooked, { findings: [] });
   expect(done.data.review).toMatchObject({ attested: 'self', agent: 'self' });
 });
 
 test.concurrent('review.findings: title, impact, cite and axis are validated', async () => {
-  const r = await sessionRepo(verifying(), putSection('', 'Brief', briefText), self);
+  const r = await sessionRepo(
+    verifying(),
+    putSection('', 'Brief', briefText.replace(/^AC[23]:.*\n/gm, '')),
+    self,
+  );
   const bad = (over: object) => refusal(() => review(r, { findings: [{ ...finding, ...over }] }));
   expect(await bad({ title: '   ' })).toBe('2 review.impact'); /* R28 */
   expect(await bad({ impact: '  ' })).toBe('2 review.impact'); /* R29 */
@@ -107,7 +126,11 @@ test.concurrent('review.findings: title, impact, cite and axis are validated', a
 });
 
 test.concurrent('review.prior-findings: each open id is addressed once; close and withdraw are checked', async () => {
-  const r = await sessionRepo(verifying(), putSection('', 'Brief', briefText), self);
+  const r = await sessionRepo(
+    verifying(),
+    putSection('', 'Brief', briefText.replace(/^AC[23]:.*\n/gm, '')),
+    self,
+  );
   const first = await review(r, { findings: [finding, { ...finding, title: 'Second' }] });
   expect(first.data.findings.map((f: { id: string }) => f.id)).toEqual(['R1', 'R2']);
   const again = (input: object) => refusal(() => review(r, input));
@@ -157,8 +180,20 @@ test.concurrent('review.ac-evidence: known ACs, resolving cites, one real image 
   await mkdir(dir, { recursive: true });
   const confirm = (...rows: [string, string][]) =>
     refusal(() =>
-      review(r, { findings: [], ac_confirmed: rows.map(([ac, cite]) => ({ ac, cite })) }),
+      review(r, {
+        findings: [],
+        ac_confirmed: [
+          ...rows.map(([ac, cite]) => ({ ac, cite })),
+          ...[
+            { ac: 'AC1', cite: 'src/app.ts:1' },
+            { ac: 'AC2', cite: '.adlc/evidence/t-1/control-home.png' },
+            { ac: 'AC3', cite: '.adlc/evidence/t-1/control-about.png' },
+          ].filter((p) => !rows.some(([ac]) => ac === p.ac)),
+        ],
+      }),
     );
+  await writeFile(join(dir, 'control-home.png'), png());
+  await writeFile(join(dir, 'control-about.png'), png());
   const shot = (name: string) => `.adlc/evidence/t-1/${name}`;
   expect(await confirm(['AC9', 'src/app.ts:1'])).toBe('2 review.ac'); /* R37 */
   expect(await confirm(['AC1', 'src/missing.ts:1'])).toBe('2 review.ui'); /* R39 */
@@ -215,7 +250,11 @@ test.concurrent('review.evidence-through-a-linked-directory-refused', async () =
   await symlink(real, dir, 'junction');
   const input = {
     findings: [],
-    ac_confirmed: [{ ac: 'AC2', cite: '.adlc/evidence/t-1/home.png' }],
+    ac_confirmed: [
+      { ac: 'AC1', cite: 'src/app.ts:1' },
+      { ac: 'AC2', cite: '.adlc/evidence/t-1/home.png' },
+      { ac: 'AC3', cite: '.adlc/evidence/t-1/about.png' },
+    ],
   };
   expect(await refusal(() => review(r, input))).toBe('2 review.evidence'); /* N15 */
   expect((await state(r)).review).toBeNull();

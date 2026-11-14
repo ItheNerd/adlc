@@ -371,7 +371,10 @@ test.concurrent('verify.reviewer-independence-is-advisory', async () => {
   const r = await repo(),
     at = await toStage(r, 'verify'),
     input = join(r.dir, 'review.yaml');
-  await writeFile(input, stringify({ findings: [] }));
+  await writeFile(
+    input,
+    stringify({ findings: [], ac_confirmed: [{ ac: 'AC1', cite: 'src/app.ts:1' }] }),
+  );
   const reviewed = await r.run(['review', 't-1', '--stage', 'code', '--input', input], at);
   expect(reviewed.data.review.attested).toBe('self');
   expect([reviewed.code, reviewed.data.stage]).toEqual([0, 'land']);

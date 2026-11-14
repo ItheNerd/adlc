@@ -21,7 +21,7 @@ import { owned } from './host.js';
 import { currentHost, guideFile, hosts, skillFile } from './stages.js';
 import { type Command, type DoctorCheck, refuse, refusal, Refusal } from './contracts.js';
 import { quote, stringFlag } from './contracts.js';
-import { checkSigning } from './approval.js';
+import { checkSigning, baseHistory } from './approval.js';
 
 const hookEntry = z.looseObject({
   hooks: z.array(z.looseObject({ type: z.string(), command: z.string().optional() })),
@@ -247,7 +247,11 @@ export function commands(
           undefined,
           setIdentity,
         ],
-        signing: () => checkSigning(git, config).then((warning) => warn(warning, warning)),
+        signing: async () => {
+          const warning = await checkSigning(git, config);
+          await baseHistory(git, fix);
+          return warn(warning, warning);
+        },
         deps: async () => {
           const files = await readdir(git.root);
           const locked = doctorRows.deps[4]!.split(' ').some((f) => files.includes(f));

@@ -202,7 +202,10 @@ async function step(r: Repo, stage: Stage, at: string): Promise<string> {
   if (stage === 'land') {
     // An independent review with no findings, then the real verify gate.
     const input = join(r.dir, 'review.yaml');
-    await writeFile(input, stringify({ findings: [] }));
+    await writeFile(
+      input,
+      stringify({ findings: [], ac_confirmed: [{ ac: 'AC1', cite: 'src/app.ts:1' }] }),
+    );
     // The attestation is the one-use receipt the host hook hands a reviewer (ADR 0014).
     const review = ['review', 't-1', '--stage', 'code', '--attest', await attest(at)];
     ok(await r.run([...review, '--input', input], at));

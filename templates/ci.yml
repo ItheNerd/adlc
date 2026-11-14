@@ -58,7 +58,14 @@ jobs:
         env:
           GIT_NO_REPLACE_OBJECTS: 1
           ADLC_FETCH_TOKEN: ${{ github.token }}
+          ADLC_TRUST_ANCHOR: ${{ vars.ADLC_TRUST_ANCHOR }}
         run: |
+          # Owner-managed repository variable, never a commit supplied by the PR or base branch.
+          if ! [[ "$ADLC_TRUST_ANCHOR" =~ ^[a-f0-9]{40}$ ]]; then
+            echo "::error::Set ADLC_TRUST_ANCHOR from a trusted clone's git config --local adlc.trustAnchor."
+            exit 1
+          fi
+          git -C "$GITHUB_WORKSPACE" config --local adlc.trustAnchor "$ADLC_TRUST_ANCHOR"
           auth=$(printf 'x-access-token:%s' "$ADLC_FETCH_TOKEN" | base64 | tr -d '\n')
           export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.extraheader
           export GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $auth"

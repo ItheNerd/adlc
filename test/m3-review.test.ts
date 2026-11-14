@@ -14,7 +14,10 @@ const finding = {
 };
 async function review(r: Repo, at: string, input: unknown, flags?: string[], stage = 'code') {
   const file = join(r.dir, 'review.yaml');
-  await writeFile(file, stringify(input));
+  await writeFile(
+    file,
+    stringify({ ac_confirmed: [{ ac: 'AC1', cite: 'src/app.ts:1' }], ...(input as object) }),
+  );
   return r.run(
     [
       'review',
@@ -174,8 +177,8 @@ test.concurrent('ui.ac-needs-screenshot', async () => {
   });
   expect(bad.code).toBe(2);
   expect(bad.problems[0].id).toBe('review.ui');
-  await review(r, at, { findings: [] });
-  expect((await r.run(['advance', 't-1'], at)).problems[0].id).toBe('review.ui');
+  const missing = await review(r, at, { findings: [], ac_confirmed: [] });
+  expect(missing.problems[0].id).toBe('review.ac');
   const cite = '.adlc/evidence/t-1/desktop.png';
   await mkdir(join(at, '.adlc/evidence/t-1'), { recursive: true });
   await writeFile(join(at, cite), 'not an image');

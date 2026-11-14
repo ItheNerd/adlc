@@ -11,6 +11,7 @@ import {
   type ApprovalRule,
 } from './session.js';
 import { authorize, approval } from './approval.js';
+import { admit } from './claim.js';
 import { createTracker } from './tracker/index.js';
 import { parse } from 'yaml';
 import { readFile } from 'node:fs/promises';
@@ -152,7 +153,8 @@ export async function begin(git: Git, config: Config, key: string, worktree: str
     doc = await loadSession(git, key);
   const field = (name: string) => C.section(ticket.body, name).replace(/\n/g, ' ');
   const ac = C.criteria(ticket.body).map(
-    (c, i) => `AC${i + 1}: [${c.split(':')[0]}] ${c.slice(c.indexOf(':') + 2)}`,
+    (c, i) =>
+      `AC${i + 1}: ${/^V\d+: GUI check:/i.test(c) ? '[ui] ' : ''}[${c.split(':')[0]}] ${c.slice(c.indexOf(':') + 2)}`,
   );
   const brief = `Problem: ${field('Problem')}
 Outcome: ${field('Outcome')}
@@ -234,7 +236,17 @@ async function planGate({ git, config, doc, input }: GateContext) {
   const s = doc.meta,
     key = s.key;
   await planTasks(git, config, doc);
-  s.scope = parsed('plan', key, () => C.scope((input as { scope: string[] }).scope));
+  const scope = parsed('plan', key, () => C.scope((input as { scope: string[] }).scope)),
+    tracker = createTracker(git, config);
+  await admit(
+    git,
+    config,
+    tracker,
+    await tracker.get(key),
+    scope,
+    /^H\d+: start --allow-overlap$/m.test(C.section(doc.body, 'Answers')),
+  );
+  s.scope = scope;
   if (config.plan.validate.length) {
     const argv = command(config.plan.validate, key, git.root, s.base.sha),
       r = await proc(argv, { cwd: git.root });

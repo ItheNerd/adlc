@@ -155,7 +155,7 @@ test.concurrent('tracker.github.stubbed: a session lands on the GitHub tracker a
       ['review', 't-1', '--stage', 'code', '--attest', await attest(at), '--input', '-'],
       {
         at,
-        input: 'findings: []',
+        input: 'findings: []\nac_confirmed: [{ ac: AC1, cite: "src/app.ts:1" }]',
       },
     ),
   );

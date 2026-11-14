@@ -9,7 +9,7 @@ import { green, ready } from './m4-ready.js';
 
 async function review(r: Repo, at: string, code = 0) {
   const input = join(r.dir, 'clean-review.yaml');
-  await writeFile(input, 'findings: []\n');
+  await writeFile(input, 'findings: []\nac_confirmed: [{ ac: AC1, cite: "src/app.ts:1" }]\n');
   const result = await r.run(
     ['review', 't-1', '--stage', 'code', '--attest', await attest(at), '--input', input],
     at,

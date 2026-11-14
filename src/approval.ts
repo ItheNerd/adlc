@@ -71,7 +71,12 @@ export async function approval(
     refuse(!trusted || (await git.ancestor(trusted, head)), 'ci.approval', next);
     const range = [head, ...(trusted ? [`^${trusted}`] : [])],
       path = sessionPath(key);
-    const log = await git.exec([...policy.history, ...range, '--', path]);
+    const log = await git.exec([
+      ...policy.history.filter((a) => a !== '--first-parent'),
+      ...range,
+      '--',
+      path,
+    ]);
     const commits = log.split('\n').filter(Boolean),
       paths = commits.map((sha) => `${sha}:${path}`);
     await snapshot(git, '', paths);
@@ -186,9 +191,13 @@ export const authorize =
     await approval(git, config, doc, sha, 'human', 'sign');
   };
 
-export async function baseHistory(git: Git) {
+export async function baseHistory(git: Git, fix = false) {
   const head = (await git.tip(base(git)))!,
-    commits = (await git.exec([...policy.history, head])).split('\n');
+    anchor = (await git.run(['config', '--local', '--get', 'adlc.trustAnchor'])).stdout.trim(),
+    next = `git log --first-parent -p ${base(git)}`,
+    descends = !anchor || (isSha(anchor) && (await git.ancestor(anchor, head)));
+  refuse(descends, 'ci.approval', next, policy.anchorChanged);
+  const commits = (await git.exec([...policy.history, head])).split('\n');
   const paths = commits.flatMap((c) => [`${c}:adlc.yaml`, `${c}:${signersPath}`]);
   await snapshot(git, '', paths);
   let trusted: { sha: string; config: Config } | undefined;
@@ -204,13 +213,17 @@ export async function baseHistory(git: Git) {
       } catch {
         throw refusal(
           'ci.approval',
-          `git log --first-parent -p ${base(git)}`,
+          next,
           `Unapproved base history at ${sha}; last verified point ${trusted.sha}. Ask the repository owner to restore the base and land a signed merge`,
         );
       }
     }
     if (config && (trusted || (!config.human.unsigned && (await git.show(sha, signersPath)))))
       trusted = { sha, config };
+  }
+  if (trusted && !anchor) {
+    refuse(fix, 'ci.approval', 'adlc doctor --fix', policy.anchorMissing);
+    await git.exec(['config', '--local', 'adlc.trustAnchor', head]);
   }
   return verified;
 }

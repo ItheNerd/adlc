@@ -42,7 +42,7 @@ export async function sync(git: Git, key: string, stale: boolean, human = false)
   refuse(mine, 'claim.held', doc.meta.claim.holder ? `adlc status ${key}` : `adlc take ${key}`);
   return doc;
 }
-async function admit(
+export async function admit(
   git: Git,
   config: Config,
   tracker: Tracker,
@@ -57,7 +57,10 @@ async function admit(
       .filter((ref) => /^origin\/adlc\/t-[1-9]\d*$/.test(ref))
       .map((ref) => loadSession(git, ref.split('/').at(-1)!, ref)),
   );
-  const live = docs.filter((doc) => C.isLive(doc.meta, merged.has(sessionPath(doc.meta.key)))),
+  const live = docs.filter(
+      (doc) =>
+        doc.meta.key !== ticket.key && C.isLive(doc.meta, merged.has(sessionPath(doc.meta.key))),
+    ),
     all = await tracker.list();
   const running = new Set(live.filter((d) => d.meta.state === 'running').map((d) => d.meta.key));
   const yielder = ranked(all).findLast((t) => running.has(t.key));
@@ -69,6 +72,22 @@ async function admit(
   const tickets = new Map(all.map((t) => [t.key, t]));
   const conflict = overlap ? undefined : C.admission(config, ticket, live, tickets, scope);
   refuse(!conflict, 'start.admission', ready, conflict);
+  const bounded =
+    !ticket.files.length ||
+    scope.every((p) =>
+      ticket.files.some(
+        (f) =>
+          p === f ||
+          (f.endsWith('/**') && p.startsWith(f.slice(0, -2))) ||
+          (!/[?*[{(!]/.test(p) && C.inScope(p, [f])),
+      ),
+    );
+  refuse(
+    overlap || bounded,
+    'start.admission',
+    `adlc ticket edit ${ticket.key} ${scope.map((p) => `--files=${C.quote(p)}`).join(' ')}`,
+    'Plan scope exceeds ticket files; update the ticket and obtain scope approval',
+  );
 }
 async function workspace(git: Git, config: Config, key: string) {
   const existing = await git.worktree(`adlc/${key}`),

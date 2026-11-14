@@ -130,14 +130,16 @@ test.concurrent('land.base-merge-reenters-verify: a product change on the base',
     (
       await s.run(
         ['review', 't-1', '--stage', 'code', '--attest', await attest(s.at), '--input', '-'],
-        { input: 'findings: []' },
+        { input: 'findings: []\nac_confirmed: [{ ac: AC1, cite: "src/app.ts:1" }]' },
       )
     ).ok,
   ).toBe(true);
   const verified = await s.run(['next', 't-1']);
   expect(verified, JSON.stringify(verified)).toMatchObject({ code: 0, data: { stage: 'land' } });
   expect(id(await land(s))).toBe('land.merge');
-  expect((await pulls(s))[0]!.body).toContain('| AC1 | T1 Change greeting [AC1] (check: unit) |');
+  expect((await pulls(s))[0]!.body).toContain(
+    '| AC1 | T1 Change greeting [AC1] (check: unit); src/app.ts:1 |',
+  );
   expect(await s.stubs.calls('openspec')).toHaveLength(1);
 });
 
@@ -165,7 +167,7 @@ test.concurrent('land.openspec-semantic-edit-stales: integration requires fresh 
     (
       await s.run(
         ['review', 't-1', '--stage', 'code', '--attest', await attest(s.at), '--input', '-'],
-        { input: 'findings: []' },
+        { input: 'findings: []\nac_confirmed: [{ ac: AC1, cite: "src/app.ts:1" }]' },
       )
     ).ok,
   ).toBe(true);
@@ -195,7 +197,9 @@ test.concurrent('land.archive-idempotent: the archive argv runs once', async () 
   expect(files).toMatch(/^openspec\/changes\/archive\/\d{4}-\d\d-\d\d-t-1\/tasks\.md$/m);
   expect(files).not.toContain('openspec/changes/t-1/');
   // The PR body still shows the tasks, read from the verified commit.
-  expect((await pulls(s))[0]!.body).toContain('| AC1 | T1 Change greeting [AC1] (check: unit) |');
+  expect((await pulls(s))[0]!.body).toContain(
+    '| AC1 | T1 Change greeting [AC1] (check: unit); src/app.ts:1 |',
+  );
 });
 
 test.concurrent('land.conflict-regresses-build: merge aborted, one repair round', async () => {
@@ -268,7 +272,7 @@ test.concurrent('land.pr-body-unverified-line: none, with Brief and the AC table
   const { body } = (await pulls(s))[0]!;
   expect(body).toContain(briefText);
   expect(body).toContain(
-    '| AC | Evidence |\n|---|---|\n| AC1 | T1 Change greeting [AC1] (check: unit) |',
+    '| AC | Evidence |\n|---|---|\n| AC1 | T1 Change greeting [AC1] (check: unit); src/app.ts:1 |',
   );
   expect(body).toContain('\nUnverified: none\n');
   expect(body).not.toContain('Closes #');
@@ -458,7 +462,7 @@ test.concurrent('evidence.done-without-pr: Result on stdin, state done, no PR', 
   ok(await r.run(['proof', 't-1', 'unit'], at));
   ok(await r.run(['advance', 't-1'], at));
   const review = join(r.dir, 'review.yaml');
-  await writeFile(review, 'findings: []\n');
+  await writeFile(review, 'findings: []\nac_confirmed: [{ ac: AC1, cite: "src/app.ts:1" }]\n');
   ok(
     await r.run(
       ['review', 't-1', '--stage', 'code', '--attest', await attest(at), '--input', review],

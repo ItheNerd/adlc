@@ -4,7 +4,7 @@ import { parse, stringify } from 'yaml';
 import { beforeAll, expect, test } from 'vite-plus/test';
 import { configSchema } from '../src/config.js';
 import { section, putSection } from '../src/contracts.js';
-import { approval as verifyApproval, checkSigning } from '../src/approval.js';
+import { approval as verifyApproval, checkSigning, baseHistory } from '../src/approval.js';
 import { repository } from '../src/git.js';
 import { hash } from '../src/session.js';
 import { packedCli, setupTimeout } from './helpers/cli.js';
@@ -78,7 +78,10 @@ async function signedReady(legacy = false) {
         await writeFile(join(r.cwd, '.adlc/sessions/t-2.md'), 'legacy session\n');
       }
     },
-    prepare: (r, at) => sign(r, at, human.key, 'brief').then(() => {}),
+    prepare: async (r, at) => {
+      await baseHistory(await repository(at), true);
+      await sign(r, at, human.key, 'brief');
+    },
   });
   await s.github(green);
   const config = configSchema.parse(parse(await readFile(join(s.r.cwd, 'adlc.yaml'), 'utf8')));

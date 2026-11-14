@@ -9,6 +9,7 @@ import { localRepo, git, hook } from './helpers/local.js';
 import { keypair } from './helpers/approval.js';
 import { installStubs, pathKey } from './helpers/stubs.js';
 import { directPush, required, unattended } from '../src/tracker/github.js';
+import { baseHistory } from '../src/approval.js';
 
 test('R69.accident-guards: reported literal variants refuse and ordinary commands stay usable', async () => {
   const r = await localRepo();
@@ -95,6 +96,7 @@ async function signedBase() {
   await mkdir(join(r.root, '.adlc'), { recursive: true });
   await writeFile(join(r.root, '.adlc/allowed_signers'), human.allowed);
   const anchor = await r.commit('bootstrap signers');
+  await baseHistory(await repository(r.root), true);
   const sign = async (head: string, base: string) => {
     const tree = await git(r.root, 'rev-parse', `${head}^{tree}`),
       name = `adlc/merge/${tree}`;

@@ -5,6 +5,8 @@ import { beforeAll, expect } from 'vite-plus/test';
 import { once, setupTimeout } from './cli.js';
 import { keypair } from './approval.js';
 import { repo, restore, started, briefText } from './repo.js';
+import { baseHistory } from '../../src/approval.js';
+import { repository } from '../../src/git.js';
 
 /** Real encrypted signing policy and started session, built once and copied per test. */
 const snapshot = () =>
@@ -18,6 +20,7 @@ const snapshot = () =>
     await writeFile(join(r.cwd, '.adlc/allowed_signers'), human.allowed);
     await writeFile(join(r.cwd, 'adlc.yaml'), stringify(r.config));
     await r.commit(r.cwd, 'signed policy');
+    await baseHistory(await repository(r.cwd), true);
     await started(r);
     return { dir: r.dir, config: r.config, human };
   });

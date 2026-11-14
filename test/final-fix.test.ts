@@ -101,7 +101,10 @@ test.concurrent('review.before-brief (X4): review before an approved Brief names
   const r = await repo();
   const at = await started(r);
   const input = join(r.dir, 'review.yaml');
-  await writeFile(input, stringify({ findings: [] }));
+  await writeFile(
+    input,
+    stringify({ findings: [], ac_confirmed: [{ ac: 'AC1', cite: 'src/app.ts:1' }] }),
+  );
   const review = ['review', 't-1', '--stage', 'code', '--input', input, '--attest'];
   const refused = await r.run([...review, await attest(at)], at);
   expect([refused.code, refused.problems[0].id, refused.next.cmd]).toEqual([

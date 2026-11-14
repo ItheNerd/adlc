@@ -301,7 +301,7 @@ question order:
 | deferred (blocked) | Resumes | — |
 
 R72: every human session write appends a digest of its exact candidate snapshot to `authority`, then publishes a signed `adlc/<key>/human/<digest>` tag before its session ref. The canonical human digest covers Answers, authority receipts, waived findings, raised cap and non-Brief human gate stamps. The base signer policy and shared verifier also bind repository, key, target tree, purpose, base, Brief and ticket context. Prior records must verify before another human write can sign; merge approval cannot launder unsigned human records. `take --steal`, `start --allow-overlap`, drop/defer/resume and all approve routes use this path; `env --force` signs a detached `adlc/force/<tree>` authorization before destructive work. Explicit unsigned mode retains its warned accident profile.
-ADR 0041 additionally checks first-parent session transitions after the signed checkpoint (from creation
+ADRs 0041/0042 additionally check session-path transitions after the signed checkpoint (from creation
 when no human record exists): held-to-held claim changes, epoch jumps, stop clearing/replacement and
 unrecorded drop/defer require a human signature. Ordinary release/take remains unsigned; historical
 record erasure cannot skip verification. The check authenticates transitions, not an unsigned writer's identity.
@@ -651,6 +651,8 @@ is closed and redone. The same applies if the current base is not an ancestor of
    a reviewer cite, waived findings, or `none`), minor and withdrawn findings, `Closes #n` (github). A Brief `Measure:`
    files `ticket new "check: <metric>" --kind evidence --source adlc:<key>#measure --blocked-by <key>` (idempotent).
    **From here the CLI writes nothing to `adlc/<key>`.**
+   R76: mandatory non-UI review confirmations accompany the required task checks; their presence alone
+   does not mark an AC unchecked. UI reviewer-only evidence and waivers remain in `Unverified:`.
 4. Read the live PR, require the intended base, one PR, current published head, and normal gate consistency.
    Then verify the Brief tag and exact merge-tree tag using the single approval verifier. The base signer
    file is copied to temporary storage; Git verifies the SSH signature, internal tag name, target tree,
@@ -755,21 +757,21 @@ adlc/
 | `git.ts` | git exec, plumbing write (one or more files), fetch/push classification, worktrees and clean-worktree adoption, diff, ls-tree, lock, atomic file write, the ref and object snapshot (one `for-each-ref`, one `cat-file --batch`) | 310 |
 | `config.ts` | zod schema (`version`, `x-*`), load from `origin/<default>`, version check, templating, stage → slot | 210 |
 | `session.ts` | Session schema, read/serialise, clone identity, holder and push-first writes, the claim fence (`holds`), park, human stops and answers, the review bar and image decoding, gate and approval types | 340 |
-| `claim.ts` | sync-in; commands `start` (readiness, admission, cap, usage gate, `--spawn`), `take`, `handoff` (`--to` via env, ADR 0011) | 270 |
+| `claim.ts` | sync-in; shared admission at start, take and plan; commands `start` (readiness, admission, cap, usage gate, `--spawn`), `take`, `handoff` (`--to` via env, ADR 0011) | 290 |
 | `proof.ts` | Command `proof`: check runner with before/after guard, selection, freshness, platform labels; M3 adds AC and `[ui]` coverage | 230 |
-| `review.ts` | M3. Command `review`: findings merge, closure and withdrawal-cite rules, waiver and review bar; the verify gate | 180 |
+| `review.ts` | M3. Command `review`: findings merge, complete AC coverage, closure and withdrawal-cite rules, waiver and review bar; the verify gate | 190 |
 | `tracker/index.ts` | Adapter interface and factory; command `ticket` | 70 |
 | `tracker/markdown.ts` | Markdown adapter: ticket schema, ranking, `ticket.rev`, source dedupe, skeleton, idempotent split, corrupt-ticket isolation | 240 |
 | `tracker/github.ts` | M4. GitHub adapter: labels and body lines, zod `gh` parsing | 310 |
-| `stages.ts` | Gates office-hours → build and skill stamps; commands `advance`, `regress`, `wait`, `approve`, `drop`, `split`; approval rules; `next`; card text | 580 |
+| `stages.ts` | Gates office-hours → build and skill stamps; commands `advance`, `regress`, `wait`, `approve`, `drop`, `split`; approval rules; `next`; card text | 590 |
 | `env.ts` | M5. Command `env`: ports, `.adlc.env`, env hooks, disposable-file removal; ssh handoff; agent spawn | 330 |
 | `land.ts` | M4. Archive and evidence removal, base merge, verify re-entry, protection read, PR, one CI read, merge, measure follow-up; command `update` (base merge before land, ADR 0027) | 390 |
 | `status.ts` | Commands `status` and `next`: ready queue, ranking, preflight problems, `--human`, ticket-level and stage cards; metrics and raw session facts | 380 |
-| `approval.ts` | R62 shared SSH tag verifier, terminal signing and capability probe (layer 3) | 260 |
+| `approval.ts` | R62 shared SSH tag verifier, terminal signing, local trust anchor and capability probe (layer 3) | 270 |
 | `host.ts` | M3. Hook handlers (deny list, `protect`, main checkout, post-edit, pre-commit), generated files | 240 |
 | `setup.ts` | M3/M6. init (+ pre-commit install), 19 doctor table rows with areas, `unknown` and audit table, `--ci` | 530 |
 | `cli.ts` | Static composition of the owners' `commands`; argument parsing, bootstrap dispatch, human-only policy, pre-sync guards, envelope, exit codes, help | 210 |
-| **Total** | Hard cap **5,540**; measured **5,537** (ADR 0041, signed steals and suite reliability) | **5,540** |
+| **Total** | Hard cap **5,600**; measured **5,595** (ADR 0042, R76 after simplification) | **5,600** |
 
 Shipped agent prose remains under the 900-line hard cap; ADR 0024 records final measurements. The refusal catalogue has its own 303-line cap (ADR 0027). Both caps are tests (`budget.test.ts` counts non-blank lines), and so is every module: a built module's cap is its
 measured size rounded up to ten (the override table in `budget.test.ts`, ADR 0007); an unbuilt module's cap is its
@@ -897,6 +899,22 @@ Each milestone is releasable to npm and usable alone. Tests run the packed CLI a
 
 ## 15. Known limits and honest non-guarantees
 
+R76 (ADR 0042): plan scope is re-admitted against live sessions and must conservatively fit the ticket's
+declared files (equal globs, descendants of a declared `/**` directory, or matching literal paths), unless
+the signed human `start --allow-overlap` override exists. Empty ticket files impose no additional bound.
+Code review confirms every current Brief AC; dropping a requirement uses the existing human-approved
+Brief revision, not omission from review. Non-hosted human land reruns selected configured checks on the
+integrated tree before signing; stored proof rows alone are not authority. GUI check criteria auto-draft
+as `[ui]`. Session history follows the session side of a merge, retaining release/take transitions.
+
+The trust anchor is a base commit recorded once by `doctor --fix` in clone-local `adlc.trustAnchor`
+Git config, outside all pushable branches. Doctor, land and CI reject a missing signed-mode anchor or a
+base that no longer descends from it; `--fix` never replaces one. The owner must bootstrap from a trusted
+base and preserve that local state. Fresh clones/CI do not inherit it through Git: provision CI from the
+owner-managed `ADLC_TRUST_ANCHOR` repository variable, as the shipped witness template does. Blindly
+bootstrapping a rewritten remote is not verification. An agent controlling the human's machine can edit
+local config or the executable; this is outside ADLC's isolation boundary. Hosted protection remains required.
+
 R73/R74 (ADR 0040): stacking on unmerged work is CUT for v1; use overlap checks and `blocked_by` ordering. `ticket new --start` attempts the ordinary Brief gate using the ticket fields and keeps creation on refusal. `update` may merge the base at a human stop without clearing it; stale signing points to `adlc update`. `env down --rm` publishes owned evidence/integration commits before removal, and endpoints report verified state. Unpushed product work still requires an explicit push. A non-hosted remote provides local-only enforcement; local doctor names this warning, while base CI and hosted protection remain strict.
 
 Draft/ready PR choreography and writing-format policy enforcement are cut (R59 item 15). Real self-dogfood and owner conformance remain unverified follow-ups; the auditor reruns aggregate completion after this pass.
@@ -905,6 +923,7 @@ Judgement by design: cards ask for test-first work, choosing appropriate tests, 
 
 | Limit | What still catches it |
 |---|---|
+| R75 M1: a same-tree merge replay can change its message or parents and still verify; the merge tag binds the tree, not the commit id | Landed content cannot change; local anchor ancestry and signed base-history checks still apply. Binding the commit id would break the honest push of the signed tree |
 | ADLC_AGENT, PreToolUse and pre-commit are accident guards only. Computed environment names, scripts, raw git and a manufactured TTY bypass them | Only SSH-signed tags checked against base-owned allowed_signers authorize Briefs and exact merge trees in the signed profile. Every required base witness must pass with an empty bypass list |
 | Reviewer independence and model identity are advisory on both hosts; no same-principal nonce supplies provenance | Findings, substantive review gates, signed human approvals and required base CI |
 | A test can be weakened to pass; a scope can list every directory | Reviewer reads the diff; size budget; CI runs the base branch's config |

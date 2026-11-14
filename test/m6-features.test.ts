@@ -17,7 +17,10 @@ const finding = (over: object = {}) => ({
 let serial = 0;
 async function review(r: Repo, at: string, input: object) {
   const path = join(r.dir, `review-${++serial}.yaml`);
-  await writeFile(path, stringify(input));
+  await writeFile(
+    path,
+    stringify({ ac_confirmed: [{ ac: 'AC1', cite: 'src/app.ts:1' }], ...input }),
+  );
   return r.run(
     ['review', 't-1', '--stage', 'code', '--attest', await attest(at), '--input', path],
     at,

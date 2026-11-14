@@ -112,6 +112,11 @@ export function memoryGit(
   git.objects.set(`${main}:adlc.yaml`, null);
   git.objects.set(`${main}:.adlc/allowed_signers`, null);
   // The model has one unsigned bootstrap commit, with no historical base transitions.
+  const runGit = git.run.bind(git);
+  git.run = (args, options) =>
+    args.join(' ') === 'config --local --get adlc.trustAnchor'
+      ? Promise.resolve({ code: 1, stdout: '', stderr: '', timedOut: false })
+      : runGit(args, options);
   const exec = git.exec.bind(git);
   git.exec = (args, options) =>
     args[0] === 'rev-list' && args.includes('--first-parent')

@@ -148,7 +148,7 @@
     2,
     "narrow targets build; material targets office-hours through plan; reason required"
   ],
-  "review.ac": [2, "Unknown acceptance criterion"],
+  "review.ac": [2, "Unknown or unconfirmed acceptance criterion: {}"],
   "review.axis": [2, "A new finding needs axis, one of: {}"],
   "review.cite": [2, "Finding cite must resolve"],
   "review.cwd": [3, "Run in the session worktree"],

@@ -142,7 +142,10 @@ test.concurrent('identity.missing-names-git-config (F11): a CLI commit without a
     at = await toStage(r, 'verify'),
     input = join(r.dir, 'review.yaml'),
     none = { GIT_CONFIG_GLOBAL: join(r.dir, 'no-global'), GIT_CONFIG_NOSYSTEM: '1' };
-  await writeFile(input, stringify({ findings: [] }));
+  await writeFile(
+    input,
+    stringify({ findings: [], ac_confirmed: [{ ac: 'AC1', cite: 'src/app.ts:1' }] }),
+  );
   await r.git(['config', '--unset', 'user.name']);
   await r.git(['config', '--unset', 'user.email']);
   await r.git(['config', 'user.useConfigOnly', 'true']);

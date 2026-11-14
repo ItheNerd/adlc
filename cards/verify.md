@@ -8,7 +8,7 @@ xs/s: review the plan too. m/l: use high effort and a cold read.
 For [ui] ACs, invoke verify-ui after `adlc env up <key>` and ready hooks.
 Drive desktop and 375 px layouts; inspect text, layout, error, empty, loading and console states.
 Capture every observed step under `.adlc/evidence/<key>/`; report PASS/FAIL per AC. Review validates and commits cited screenshots; no separate git add/commit/push is needed.
-Confirm only steps actually seen. Each UI AC cites a distinct screenshot. Accepted image extensions: `.png`, `.jpg`, `.jpeg`.
+Confirm every Brief AC with a resolving cite; confirm only steps actually seen. Each UI AC cites a distinct screenshot. Accepted image extensions: `.png`, `.jpg`, `.jpeg`.
 Submit YAML; the CLI assigns new finding IDs and preserves prior IDs:
 
 ```yaml
@@ -26,7 +26,7 @@ Accepted risk stays a human waiver. A problem this change introduced is a findin
 Pre-existing problem outside the change: `adlc ticket new "<title>" --source adlc:<key>#spotted-<cite path:line> --label needs-review --body -`.
 Run `adlc review <key> --stage code --input -`, then `adlc advance <key>`.
 Submit from the reviewer subagent; with `attest: hook` the host hook supplies attestation.
-With read-only tools, pipe literal YAML: `printf '%s\n' 'findings: []' | adlc review <key> --stage code --input -`.
+With read-only tools, pipe the complete YAML above into `adlc review <key> --stage code --input -`.
 Use a single-line YAML mapping for populated findings; never supply or reuse `--attest`.
 Human-only: approvals, accepted-risk waivers, changed intent and irreversible actions.
 Open blocker/major returns to build; exhausted repair rounds stop for human guidance.

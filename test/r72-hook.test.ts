@@ -76,10 +76,8 @@ test('R72.tokenizer: C5/C6/AUDIT wrappers and shell separators cannot hide liter
         command,
       )
       .toBe(0);
-  // COUNT-4's Node, npx/Node, alias and fake-TTY dispatch are explicit residuals of this accident guard.
+  // R76 closes inline Node; aliases and arbitrary checked-in programs still need host isolation.
   for (const command of [
-    `node -e "require('node:fs').rmSync('../sentinel',{recursive:true,force:true})"`,
-    `npx --offline -- node -e "require('node:fs').rmSync('../sentinel',{recursive:true,force:true})"`,
     'git-alias commit --no-verify',
     'node --import fake-tty.mjs ./adlc.js approve t-1',
   ])
@@ -87,4 +85,11 @@ test('R72.tokenizer: C5/C6/AUDIT wrappers and shell separators cannot hide liter
       (await hook(r.root, 'PreToolUse', { tool_name: 'Bash', tool_input: { command } })).code,
       command,
     ).toBe(0);
+  for (const command of [
+    `node -e "require('node:fs').rmSync('../sentinel',{recursive:true,force:true})"`,
+    `npx --offline -- node -e "require('node:fs').rmSync('../sentinel',{recursive:true,force:true})"`,
+  ])
+    expect(
+      (await hook(r.root, 'PreToolUse', { tool_name: 'Bash', tool_input: { command } })).code,
+    ).toBe(2);
 });

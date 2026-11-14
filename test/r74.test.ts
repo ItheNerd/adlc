@@ -136,7 +136,7 @@ test('R74.F2m: new --start reaches the mandatory medium-ticket interview without
 test('R74.F5: clean code review automatically runs the input-free verify gate', async () => {
   const s = await ready();
   const input = join(s.r.dir, 'clean.yaml');
-  await writeFile(input, 'findings: []\n');
+  await writeFile(input, 'findings: []\nac_confirmed: [{ ac: AC1, cite: "src/app.ts:1" }]\n');
   const result = await s.run(['review', 't-1', '--stage', 'code', '--input', input]);
   expect(result.code, JSON.stringify(result)).toBe(0);
   expect(result.data.stage).toBe('land');

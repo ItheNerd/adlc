@@ -93,7 +93,13 @@
     [
       "(?:^|[;&|()])\\s*adlc\\s+start\\b[^\\r\\n;&|]*--allow-overlap",
       "Run human-only commands yourself"
-    ]
+    ],
+    ["(?:^|[;&|()])\\s*find\\b[^\\r\\n;&|]*\\s-delete\\b", "Ask a human before find -delete"],
+    [
+      "(?:^|[;&|()])\\s*node(?:js)?\\b[^\\r\\n;&|]*(?:\\s-[a-z]*[ep]\\b|\\s--(?:eval|print)(?:=|\\s))",
+      "Inline Node programs require human review; use a checked-in script"
+    ],
+    ["(?:^|[;&|()])\\s*rimraf(?:\\s|$)", "Ask a human before recursive deletion"]
   ],
   "secretFiles": "(?:^|[\\\\/\\s:\"'=])(?:[\\w-]*\\.env[\\d]*(?:\\.(?!(?:example|sample|template)(?:$|[^\\w.-]))[\\w.-]+)?|\\.adlc\\.env|id_(?:rsa|ed25519|ecdsa)|\\.npmrc|\\.git-credentials|credentials(?:\\.json)?|service-account[\\w.-]*\\.json|[^\\s\\\\/]+\\.pem)(?=$|[^\\w.-])",
   "keyLiterals": "sk-(?:ant-|proj-)[A-Za-z0-9_-]{20,}|sk-[A-Za-z0-9]{24,}|(?:AKIA|ASIA)[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}|xox[baprs]-[A-Za-z0-9-]{12,}|AIza[A-Za-z0-9_-]{35}|-----BEGIN [A-Z ]*PRIVATE KEY-----|(?:api[_-]?key|secret|token|password|passwd)[A-Za-z_]*[\"']?\\s*[:=]\\s*[\"'][A-Za-z0-9_/+=.-]{24,}[\"']",

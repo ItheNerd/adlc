@@ -10,9 +10,9 @@ const lines = (paths: string[]) =>
         .filter((line) => line.trim()).length,
     0,
   );
-// R73/R74: signed local integration and command folds after simplification (ADR 0040).
-test('budget.src: at most 5,540 non-blank runtime source lines (R73/R74, ADR 0040)', () => {
-  expect(lines(globSync('src/**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}'))).toBeLessThanOrEqual(5_540);
+// R76: plan re-admission, merge checks and local trust after simplification (ADR 0042).
+test('budget.src: at most 5,600 non-blank runtime source lines (R76, ADR 0042)', () => {
+  expect(lines(globSync('src/**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}'))).toBeLessThanOrEqual(5_600);
 });
 test('budget.prose: at most 900 non-blank shipped agent prose lines', () => {
   const paths = [
@@ -26,8 +26,8 @@ test('budget.prose: at most 900 non-blank shipped agent prose lines', () => {
 });
 // ADR 0037: structural checks paid by data extraction; measured sizes rounded up to ten.
 const overrides: Record<string, number> = {
-  'approval.ts': 260,
-  'claim.ts': 270,
+  'approval.ts': 270,
+  'claim.ts': 290,
   'cli.ts': 210,
   'config.ts': 210,
   'contracts.ts': 420,
@@ -37,10 +37,10 @@ const overrides: Record<string, number> = {
   'land.ts': 390,
   'proc.ts': 120,
   'proof.ts': 230,
-  'review.ts': 180,
+  'review.ts': 190,
   'session.ts': 340,
   'setup.ts': 530,
-  'stages.ts': 580,
+  'stages.ts': 590,
   'status.ts': 380,
   'tracker/github.ts': 310,
   'tracker/index.ts': 70,

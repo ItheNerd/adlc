@@ -127,7 +127,10 @@ export async function ready(o: Options = {}) {
       if (!result.ok) throw new Error(JSON.stringify(result));
   if (from !== 'land') {
     const input = join(r.dir, 'review.yaml');
-    await writeFile(input, stringify(o.review ?? { findings: [] }));
+    await writeFile(
+      input,
+      stringify({ findings: [], ac_confirmed: [{ ac: 'AC1', cite: 'src/app.ts:1' }], ...o.review }),
+    );
     for (const result of [
       await r.run(
         ['review', 't-1', '--stage', 'code', '--attest', await attest(at), '--input', input],

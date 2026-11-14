@@ -27,7 +27,7 @@ test('R72.review-advance: open major findings retain the ordinary repair refusal
     input = join(s.r.dir, 'major.yaml');
   await writeFile(
     input,
-    'findings:\n  - sev: major\n    axis: spec\n    title: Still broken\n    impact: Wrong greeting\n    cite: src/app.ts:1\n',
+    'findings:\n  - sev: major\n    axis: spec\n    title: Still broken\n    impact: Wrong greeting\n    cite: src/app.ts:1\nac_confirmed: [{ ac: AC1, cite: "src/app.ts:1" }]\n',
   );
   const result = await s.run(['review', 't-1', '--stage', 'code', '--input', input, '--advance']);
   expect(result.code).toBe(3);
@@ -40,7 +40,7 @@ test('R72.review-advance: the real verify gate and cleanup status complete the w
   const s = await ready();
   await s.github(green);
   const input = join(s.r.dir, 'review.yaml');
-  await writeFile(input, 'findings: []\n');
+  await writeFile(input, 'findings: []\nac_confirmed: [{ ac: AC1, cite: "src/app.ts:1" }]\n');
   const reviewed = await s.run(['review', 't-1', '--stage', 'code', '--input', input, '--advance']);
   expect(reviewed.code, JSON.stringify(reviewed)).toBe(0);
   expect(reviewed.data.stage).toBe('land');

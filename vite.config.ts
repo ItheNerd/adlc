@@ -35,10 +35,9 @@ export default defineConfig({
     // on first use, and shared by every file and worker (test/helpers/cli.ts).
     globalSetup: ['test/helpers/global.ts'],
     // Files run in parallel; each test owns a temp repo under the run's scratch directory.
-    // Process creation is the bottleneck, and a test waits on its own steps most of the time:
-    // on a quiet 20-thread Windows machine 6 files x 3 tests ran the suite in 430 s where 4 x 3
-    // took 613 s, with the same time per test (ADR 0017). `--maxWorkers=3` on a busy machine.
-    maxWorkers: Math.max(1, Math.min(6, Math.floor(availableParallelism() / 2))),
+    // R76: signed lifecycle cases exhaust their unchanged limits at 6 files x 3 tests on Windows.
+    // Keep explicit races and per-file concurrency; bound competing process trees (ADR 0042).
+    maxWorkers: Math.max(1, Math.min(3, Math.floor(availableParallelism() / 2))),
     maxConcurrency: 3,
     // Full-ticket flows drive over twenty CLI steps; under Windows suite load they take 200 s.
     testTimeout: 240_000,

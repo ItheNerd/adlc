@@ -93,7 +93,7 @@ test.concurrent('verify.selected-profile-is-required-beyond-task-checks', async 
   await built(r, at);
   await r.run(['advance', 't-1'], at);
   const path = join(r.dir, 'review.yaml');
-  await writeFile(path, 'findings: []\n');
+  await writeFile(path, 'findings: []\nac_confirmed: [{ ac: AC1, cite: "src/app.ts:1" }]\n');
   await r.run(
     ['review', 't-1', '--stage', 'code', '--attest', await attest(at), '--input', path],
     at,

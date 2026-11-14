@@ -81,6 +81,11 @@ git add -A && git commit -m "Configure ADLC" && git push -u origin HEAD && adlc 
 
 `approve` displays the full head/tree, Brief and diff stat, asks for typed `yes` in your terminal,
 then signs and pushes an approval tag with the SSH agent socket removed. Piped input is refused.
+`doctor --fix` records a clone-local base trust anchor in `adlc.trustAnchor` Git config. It never
+replaces an existing anchor; doctor, land and CI refuse rewritten ancestry. Bootstrap new clones
+from a base the owner trusts. For fresh CI, set the owner-managed repository variable
+`ADLC_TRUST_ANCHOR` to `git config --local --get adlc.trustAnchor` from that trusted clone; the
+shipped witness template installs it locally. Neither branches nor approval tags carry this anchor.
 After the merge tag is pushed, rerun the existing base witness with `gh run rerun RUN_ID`, wait for
 green checks, and run `adlc land t-1`. Any later tree change needs a new signature. Require the base
 witness workflow with an empty bypass list and strict up-to-date checks; disable rebase and merge
@@ -116,6 +121,7 @@ if your formatter has its own ignore file, list `.adlc/` there.
 
 For a non-hosted markdown repository, local `doctor` exits 0 after setup and names the warning
 `enforcement is local only`. `doctor --ci` still verifies signed history and every gate strictly.
+Human `land` reruns the selected configured checks on the integrated tree before signing it.
 Hosted repositories still require readable host protection and the required base witness
 ([adoption step 3](#adoption-order)); missing protection fails, and unreadable protection is unknown.
 

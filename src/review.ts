@@ -100,8 +100,7 @@ export const commands: Command<Git, Config, session.Document>[] = [
         if (f.id) continue; // a repeated ID keeps its stored axis, so a removed axis strands nothing
         const axes = config.review.axes,
           axis = f.axis ?? '';
-        if (!axes.includes(axis))
-          throw refusal('review.axis', cmd, axes.join(', '), C.reviewExample);
+        check(axes.includes(axis), 'review.axis', axes.join(', '));
         s.findings.push({ ...f, axis, id: `R${++n}`, sha: head, status: 'open', round });
       }
       for (const id of input.closed) {
@@ -130,6 +129,11 @@ export const commands: Command<Git, Config, session.Document>[] = [
         if (C.evidenceImage(key, p.cite)) evidence.push(p.cite);
         else check(!b.ui.includes(p.ac) && (await session.validCite(git, p.cite)), 'review.ui');
       }
+      check(
+        stage !== 'code' || b.ac.every((ac) => input.ac_confirmed.some((p) => p.ac === ac)),
+        'review.ac',
+        'Confirm every Brief AC',
+      );
       s.review = {
         round,
         sha: head,
