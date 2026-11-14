@@ -293,3 +293,24 @@ for the dogfood pass, back to 5,200 after) → R64 (5,350 for the parity pass) �
 5. Three-model release verdict.
 6. Release notes `docs/release/0.1.0.md` (fill the `<<SHA>>`/`<<TESTS>>`/`<<LINES>>` placeholders).
 7. Owner items in `docs/release/owner-items.md` (`8b77a64`): remove the stray key, create the real approval key, push `bootstrap` and open the PR, hosted CI with branch protection and the trust-anchor variable, live Claude Code and Codex sessions, one real GitHub landing, live SSH handoff, `npm publish` as `adlc-loop`.
+
+## Pause for a machine restart, 2026-11-15 ~02:45 IST (at `adlc@ecadd39`)
+
+On 2026-11-15 the owner paused work to restart the machine. State at the pause:
+
+- Committed on `bootstrap`: R77 (`575beab`), package A merged (`e8e5646`), owner items
+  ([owner-items](../release/owner-items.md), `8b77a64`), wiki state (`ecadd39`).
+- In flight, each told to stop at a safe point and write a resume note:
+  - R78 (Sol, main checkout, uncommitted): note at scratchpad `r78/RESUME.md`.
+  - Package B notify (Sol, worktree `feat/notify`) and package C trust-checks (Sol, worktree
+    `feat/trust-checks`): `RESUME.md` in each worktree root; may hold a `wip:` commit.
+  - R77 live re-verification (Spark, scratch `rv77`, partial report `docs/reviews/r77-reverify-spark.md`)
+    and R77 code review (Spark, partial `docs/reviews/r77-code-spark.md`), both uncommitted.
+- Resume order: (1) re-send each in-flight agent to its own thread to continue from its note; (2) Spark
+  reviews package B and C (scoped), fixes by the author, merge, remove worktrees; (3) R78's two clean full
+  runs on the merged tree; (4) confirming two-counter benchmark (Spark plus one other) on the final tree;
+  (5) three-model release verdict; (6) Spark fills `docs/release/0.1.0.md`; (7) remind the owner of
+  [owner-items](../release/owner-items.md). Estimate on 2026-11-15: 14–18 hours of work from here if no
+  new major finding.
+- Owner preferences in force: Muse Spark for well-scoped tasks and second opinions; minimal commentary;
+  clean up worktrees, branches, scratch and temp leftovers.
