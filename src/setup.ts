@@ -2,6 +2,7 @@ import { commandInfo } from './contracts.js';
 import hostPolicy from '../templates/host.json' with { type: 'json' };
 import { parseEnv } from 'node:util';
 import doctorRows from '../templates/doctor.json' with { type: 'json' };
+import pkg from '../package.json' with { type: 'json' };
 import { z } from 'zod';
 import { readFile, readdir, writeFile, stat, mkdtemp, rmdir } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
@@ -29,9 +30,6 @@ const settingsSchema = z.looseObject({
   env: z.record(z.string(), z.string()).optional(),
   hooks: z.record(z.string(), z.array(hookEntry)).optional(),
 });
-
-const meta = await readFile(new URL('../package.json', import.meta.url), 'utf8');
-const pkg = JSON.parse(meta) as { version: string; name: string };
 
 const template = (name: string, vars: Record<string, string> = {}) =>
   readFile(new URL(`../templates/${name}`, import.meta.url), 'utf8').then((t) =>

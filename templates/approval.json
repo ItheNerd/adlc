@@ -18,6 +18,7 @@
     "-c",
     "gpg.minTrustLevel=fully"
   ],
+  "history": ["rev-list", "--first-parent", "--reverse"],
   "policy": "Add each human public key to .adlc/allowed_signers; protect it and publish human.key plus approval_repository on base",
   "missing": "Configured human.key is missing; create a passphrase-protected approval key",
   "unsigned": "Unsigned approvals: TTY only, an accident guard",

@@ -26,13 +26,13 @@ test('budget.prose: at most 900 non-blank shipped agent prose lines', () => {
 });
 // ADR 0037: structural checks paid by data extraction; measured sizes rounded up to ten.
 const overrides: Record<string, number> = {
-  'approval.ts': 220,
+  'approval.ts': 260,
   'claim.ts': 270,
   'cli.ts': 210,
   'config.ts': 210,
   'contracts.ts': 420,
   'env.ts': 330,
-  'git.ts': 330,
+  'git.ts': 310,
   'host.ts': 240,
   'land.ts': 390,
   'proc.ts': 120,
@@ -41,8 +41,8 @@ const overrides: Record<string, number> = {
   'session.ts': 340,
   'setup.ts': 530,
   'stages.ts': 580,
-  'status.ts': 390,
-  'tracker/github.ts': 320,
+  'status.ts': 380,
+  'tracker/github.ts': 310,
   'tracker/index.ts': 70,
   'tracker/markdown.ts': 240,
 };

@@ -217,8 +217,7 @@ export async function pushFirst(
       const doc = await loadSession(git, key, `origin/${ref}`);
       await git.guardFile(ref, sessionPath(key));
       await change(doc);
-      if (human)
-        doc.meta.authority = [...(doc.meta.authority ?? []), hash(serialize(doc.meta, doc.body))];
+      if (human) (doc.meta.authority ??= []).push(hash(serialize(doc.meta, doc.body)));
       const sha = await commitSession(git, doc, doc.tip, human);
       await authorize?.(doc, sha);
       if (await git.accepted(sha, ref)) {

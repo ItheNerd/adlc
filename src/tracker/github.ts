@@ -171,9 +171,7 @@ export async function unattended(git: Git, checks: string[], jobs: string[], que
       (r) =>
         r.type === 'required_status_checks' && r.parameters?.strict_required_status_checks_policy,
     );
-  if (!safe && queue) {
-    safe = effective.some((rule) => rule.type === 'merge_queue');
-  }
+  safe ||= queue && effective.some((rule) => rule.type === 'merge_queue');
   if (!safe && /HTTP 403|Not Found/.test(strict.stderr))
     throw refusal('land.protection-unreadable', human, strict.stderr.trim());
   if (!queue) {

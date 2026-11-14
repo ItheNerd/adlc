@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import policy from '../templates/host.json' with { type: 'json' };
-import { existsSync, statSync, readFileSync } from 'node:fs';
+import { existsSync, statSync } from 'node:fs';
+import pkg from '../package.json' with { type: 'json' };
 import { realpath } from 'node:fs/promises';
 import { dirname, relative, resolve } from 'node:path';
 import { parse } from 'yaml';
@@ -150,11 +151,9 @@ export const commands: Command<Git, Config>[] = [
         refuse(raw, 'hook.config');
         const config = configSchema.parse(parse(raw));
         warnUnsigned(config);
-        const metadata = new URL('../package.json', import.meta.url);
-        const version = JSON.parse(readFileSync(metadata, 'utf8')).version as string;
-        if (event === 'pre-commit' && config.requires !== version) return unavailable();
+        if (event === 'pre-commit' && config.requires !== pkg.version) return unavailable();
         refuse(
-          config.requires === version,
+          config.requires === pkg.version,
           'hook.version',
           `npm i -g adlc-loop@${config.requires}`,
         );

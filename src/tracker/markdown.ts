@@ -215,19 +215,15 @@ export class MarkdownTracker {
       for (const title of new Set(titles)) {
         let child = tickets.find((t) => t.parent === key && t.title === title);
         if (!child) {
-          const { body, ...meta } = parent;
           child = {
-            ...ticketSchema.parse({
-              ...meta,
-              key: `t-${++n}`,
-              title,
-              kind: kind ?? parent.kind,
-              parent: key,
-              sources: [],
-              blocked_by: [],
-              status: 'open',
-            }),
-            body,
+            ...parent,
+            key: `t-${++n}`,
+            title,
+            kind: kind ?? parent.kind,
+            parent: key,
+            sources: [],
+            blocked_by: [],
+            status: 'open',
           };
           changed.push(child);
         }

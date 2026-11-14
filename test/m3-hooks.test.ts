@@ -46,6 +46,15 @@ const hook = (
     at: atPath,
     input: JSON.stringify({ tool_name, tool_input, ...extra }),
   });
+
+test.each(['approve', 'drop'])('R75.hook-help: adlc %s --help is readable', async (command) => {
+  expect((await hook('Bash', { command: `adlc ${command} --help` })).code).toBe(0);
+  expect((await hook('Bash', { command: `adlc ${command} t-1` })).code).toBe(2);
+  expect(
+    (await hook('Bash', { command: `adlc ${command} --help; adlc ${command} t-1` })).code,
+  ).toBe(2);
+  expect((await hook('Bash', { command: `adlc ${command} --helpful` })).code).toBe(2);
+});
 test.each([
   ['hook.deny.rm-rf-outside', 'Bash', 'rm -rf /tmp/x'],
   ['hook.deny.rm-split-flags', 'Bash', 'rm -r -f /tmp/x'],

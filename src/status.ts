@@ -123,10 +123,7 @@ async function status(git: Git, config: Config, filter: Filter) {
   const since = new Map(
     live.map((d) => [
       d.meta.key,
-      Object.values(d.meta.gates)
-        .map((gate) => gate.at)
-        .sort()
-        .at(-1) ?? d.meta.claim.at,
+      Object.values(d.meta.gates).reduce((at, g) => (g.at > at ? g.at : at), '') || d.meta.claim.at,
     ]),
   );
   const rank = (row: Ranked) => (row.wait ? 0 : row.state === 'running' ? 1 : 2);
@@ -150,10 +147,6 @@ async function roleCard(config: Config, role: string) {
   return `${await cardText(role === 'orchestrator' ? 'orchestrate' : role)}\nintake sources: ${config.intake.sources.join(', ')}`;
 }
 const reviews = (stage: string) => stage === 'verify' || stage === 'land';
-const intake = {
-  cmd: 'adlc ticket new "First change"',
-  why: 'No claimable tickets; capture the next change',
-};
 async function card(git: Git, config: Config, ticket: Ticket, role: string, doc?: Document) {
   refuse(
     Object.hasOwn(config.roles, role),
@@ -294,15 +287,6 @@ async function metrics(git: Git, config: Config) {
   };
 }
 
-async function report(data: unknown) {
-  const text = JSON.stringify(data, null, 2).replace(
-    /[&<>"']|\{\{/g,
-    (c) => entities[c as keyof typeof entities],
-  );
-  const page = await readFile(new URL('../templates/report.html', import.meta.url), 'utf8');
-  return C.fillReport(page, '<pre>' + text + '</pre>');
-}
-
 export const commands: Command<Git, Config, Document>[] = [
   {
     ...C.commandInfo('status.status'),
@@ -325,9 +309,14 @@ export const commands: Command<Git, Config, Document>[] = [
             },
             next: { cmd: 'adlc next', why: 'Choose work' },
           };
-      if ('rows' in result.data && !result.data.rows.length) result.next = intake;
+      if ('rows' in result.data && !result.data.rows.length) result.next = C.intake;
       if (!v.html) return result;
-      const data = await report(result.data);
+      const text = JSON.stringify(result.data, null, 2).replace(
+        /[&<>"']|\{\{/g,
+        (c) => entities[c as keyof typeof entities],
+      );
+      const page = await readFile(new URL('../templates/report.html', import.meta.url), 'utf8');
+      const data = C.fillReport(page, '<pre>' + text + '</pre>');
       return { ...result, data, ...(!v.json ? { output: data } : {}) };
     },
   },
@@ -366,7 +355,7 @@ export const commands: Command<Git, Config, Document>[] = [
         const rows = await status(git, config, { ready: true, released: true });
         return {
           data: v.card ? page(await roleCard(config, role)) : { stale, rows, ...more },
-          next: rows.length ? { cmd: 'adlc status --ready', why: 'Choose work' } : intake,
+          next: rows.length ? { cmd: 'adlc status --ready', why: 'Choose work' } : C.intake,
         };
       }
       if (!doc)

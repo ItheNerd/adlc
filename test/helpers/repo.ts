@@ -52,7 +52,7 @@ function snapshots() {
 beforeAll(async () => void (await snapshots()), setupTimeout(180_000));
 
 /** Copy a snapshot over `dir` and point the absolute paths git stores at the new place. */
-async function restore(from: string, dir: string) {
+export async function restore(from: string, dir: string) {
   await cp(from, dir, { recursive: true, force: true });
   const config = join(dir, 'clone/.git/config');
   await writeFile(

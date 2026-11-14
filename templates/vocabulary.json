@@ -23,13 +23,18 @@
     "findings": []
   },
   "stages": {
-    "office-hours": null,
-    "gather": null,
-    "grill": null,
-    "plan": null,
+    "office-hours": "brief",
+    "gather": "evidence",
+    "grill": "decisions",
+    "plan": "scope",
     "build": null,
     "verify": null,
     "land": null
+  },
+  "budgets": { "xs": [3, 150], "s": [10, 500], "m": [30, 2000] },
+  "intake": {
+    "cmd": "adlc ticket new \"First change\"",
+    "why": "No claimable tickets; capture the next change"
   },
   "reasons": {
     "approve-brief": null,

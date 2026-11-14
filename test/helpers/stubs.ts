@@ -145,7 +145,10 @@ export async function launcher(bin: string, name: string, command: string[]) {
 export async function gitEnv(dir: string): Promise<NodeJS.ProcessEnv> {
   await mkdir(dir, { recursive: true });
   const file = join(dir, 'gitconfig');
-  await writeFile(file, ['[core]', 'autocrlf = false', 'fsmonitor = false', ''].join('\n'));
+  await writeFile(
+    file,
+    ['[core]', 'autocrlf = false', 'fsmonitor = false', 'longpaths = true', ''].join('\n'),
+  );
   return { GIT_CONFIG_GLOBAL: file };
 }
 

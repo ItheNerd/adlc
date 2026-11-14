@@ -1,6 +1,6 @@
 import { mkdir, readFile, writeFile, mkdtemp } from 'node:fs/promises';
 import { join } from 'node:path';
-import { parse } from 'yaml';
+import { parse, stringify } from 'yaml';
 import { expect, test } from 'vite-plus/test';
 import { Git, lock } from '../src/git.js';
 import { configSchema } from '../src/config.js';
@@ -160,6 +160,33 @@ test.concurrent('tracker.initial-branch-is-product-free', async () => {
   await r.run(['ticket', 'new', 'Greeting', '--size', 'xs']);
   expect(await r.git(['ls-tree', '-r', '--name-only', 'adlc/tickets'])).toBe('tickets/t-1.md');
   expect(await r.git(['rev-list', '--count', 'adlc/tickets'])).toBe('1');
+});
+
+test.concurrent('R75.tracker: custom tracker branches retain batched ticket reads', async () => {
+  const r = await repo();
+  await started(r);
+  await r.git([
+    'push',
+    'origin',
+    'refs/remotes/origin/adlc/tickets:refs/heads/custom/tickets',
+    ':refs/heads/adlc/tickets',
+  ]);
+  r.config.tracker.branch = 'custom/tickets';
+  await writeFile(join(r.cwd, 'adlc.yaml'), stringify(r.config));
+  await r.commit(r.cwd);
+  const trace = join(r.dir, 'custom-tracker.jsonl');
+  const listed = await r.run(['ticket', 'list'], r.cwd, { GIT_TRACE2_EVENT: trace });
+  expect(listed.code, JSON.stringify(listed)).toBe(0);
+  expect(listed.data.rows.map((t: { key: string }) => t.key)).toEqual(['t-1']);
+  const calls = (await readFile(trace, 'utf8'))
+    .trim()
+    .split('\n')
+    .map((line) => JSON.parse(line))
+    .filter((e) => e.event === 'start' && !e.sid.includes('/'))
+    .map((e) => e.argv as string[]);
+  expect(calls.filter((args) => args[1] === 'show' && /:tickets\//.test(args[2] ?? ''))).toEqual(
+    [],
+  );
 });
 
 test.concurrent('build.literal-filename-counts-toward-size', async () => {

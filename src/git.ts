@@ -3,6 +3,7 @@ import { dirname, join, resolve } from 'node:path';
 import { createHash, randomBytes } from 'node:crypto';
 import { refuse, refusal } from './contracts.js';
 import { proc } from './proc.js';
+import policy from '../templates/git.json' with { type: 'json' };
 
 export const isSha = (text: string) => /^[a-f0-9]{40,64}$/.test(text);
 export const setIdentity =
@@ -78,17 +79,7 @@ export class Git {
     this.objects.clear();
     this.trees.clear();
     this.refsLoaded = false;
-    this.stale =
-      (
-        await this.run([
-          'fetch',
-          'origin',
-          '--prune',
-          '--no-tags',
-          '+refs/heads/*:refs/remotes/origin/*',
-          '+refs/tags/adlc/*:refs/adlc-approvals/adlc/*',
-        ])
-      ).code !== 0;
+    this.stale = (await this.run(policy.fetch)).code !== 0;
     if (
       !this.stale &&
       !(await fs.stat(join(this.common, 'refs/remotes/origin/HEAD')).catch(() => false))
@@ -197,11 +188,7 @@ export const commitMessage = (key: string, epoch: number, human = false) =>
 export async function repository(cwd: string, empty = false) {
   const directory = (await fs.stat(cwd).catch(() => null))?.isDirectory();
   refuse(directory, 'git.repository', 'git status');
-  const ask = '--show-toplevel --path-format=absolute --git-common-dir --symbolic-full-name';
-  const location = await proc(
-    ['git', 'rev-parse', ...ask.split(' '), '--verify', 'refs/remotes/origin/HEAD'],
-    { cwd },
-  );
+  const location = await proc(['git', ...policy.repository], { cwd });
   const [root, common, head] = location.stdout.trim().split('\n');
   // Missing remote HEAD still leaves both repository paths in stdout.
   refuse(root && common, 'git.repository', 'git status');

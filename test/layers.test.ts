@@ -101,7 +101,7 @@ function violations(file: string, source: string): string[] {
               targetLayer < layer ||
               (module === 'tracker' && dependency === 'tracker') ||
               sameLayer[module]?.includes(dependency)));
-        if (!allowed && !(module === 'cli' && target === 'package.json'))
+        if (!allowed && !(['cli', 'host', 'setup'].includes(module) && target === 'package.json'))
           errors.push(`${file} → ${name}`);
       }
     }

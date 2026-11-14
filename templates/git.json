@@ -1,0 +1,19 @@
+{
+  "repository": [
+    "rev-parse",
+    "--show-toplevel",
+    "--path-format=absolute",
+    "--git-common-dir",
+    "--symbolic-full-name",
+    "--verify",
+    "refs/remotes/origin/HEAD"
+  ],
+  "fetch": [
+    "fetch",
+    "origin",
+    "--prune",
+    "--no-tags",
+    "+refs/heads/*:refs/remotes/origin/*",
+    "+refs/tags/adlc/*:refs/adlc-approvals/adlc/*"
+  ]
+}

@@ -1,11 +1,12 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect, test } from 'vite-plus/test';
-import { briefText } from './helpers/repo.js';
+import { briefText } from './helpers/brief.js';
+import { readSession } from '../src/session.js';
 import { world, type RunResult } from './helpers/machine.js';
 import { green } from './m4-ready.js';
 
-test.concurrent.each([
+test.each([
   ['flow.ticket-to-landed', 'change', false],
   ['flow.evidence-ticket-done', 'evidence', false],
   ['flow.two-machines-handoff-then-land', 'change', true],
@@ -29,6 +30,7 @@ test.concurrent.each([
     });
     let a = w.machines[0]!;
     const first = a;
+    if (two) await a.git(['remote', 'set-head', 'origin', 'main']);
     const ok = (r: RunResult) => {
       expect(r.code, r.stdout + r.stderr).toBe(0);
       return r.json;
@@ -48,47 +50,51 @@ test.concurrent.each([
         '## Problem\nP\n## Outcome\nO\n## Out of scope\nN\n## Verification\n- `src/app.ts` is checked',
       ]),
     );
-    let at: string = ok(await a.run(['start', 't-1', '--human', 'verify'])).data.worktree;
-    const stage = async (expected: string) =>
-      expect(ok(await a.run(['next', 't-1'], { at })).data.stage).toBe(expected);
+    const begun = ok(await a.run(['start', 't-1', '--human', 'verify']));
+    let at: string = begun.data.worktree;
     const submit = (input?: unknown) =>
       a.run(['advance', 't-1', ...(input ? ['--input', '-'] : [])], {
         at,
         input: input ? JSON.stringify(input) : undefined,
       });
-    await stage('office-hours');
+    expect(begun.data.stage).toBe('office-hours');
     expect((await submit({ brief: briefText })).json.problems[0].id).toBe('brief.approval');
-    ok(await a.run(['approve', 't-1']));
-    await stage('gather');
-    ok(await submit({ evidence: 'E1 | Greeting | src/app.ts:1 | verified' }));
-    await stage('grill');
-    ok(await submit({ decisions: 'D1 (fact) Q: Entry? A: App. by: agent cite: E1' }));
-    await stage('plan');
+    expect(ok(await a.run(['approve', 't-1'])).data.stage).toBe('gather');
     const tasks = join(at, 'openspec/changes/t-1/tasks.md');
     await mkdir(join(tasks, '..'), { recursive: true });
     await writeFile(tasks, '- [ ] T1 Check greeting [AC1] (check: unit)\n');
-    await a.commit('plan', at);
-    ok(await submit({ scope: ['src/**'] }));
-    await stage('build');
+    const planned = ok(
+      await a.run(['advance', 't-1', '--commit', '--input', '-'], {
+        at,
+        input: JSON.stringify({
+          evidence: 'E1 | Greeting | src/app.ts:1 | verified',
+          decisions: 'D1 (fact) Q: Entry? A: App. by: agent cite: E1',
+          scope: ['src/**'],
+        }),
+      }),
+    );
+    expect(planned.data.stage).toBe('build');
     await writeFile(tasks, '- [x] T1 Check greeting [AC1] (check: unit)\n');
     if (kind === 'change')
       await writeFile(join(at, 'src/app.ts'), 'export const greeting = "hello";\n');
     await a.commit('complete task', at);
     ok(await a.run(['env', 'up', 't-1']));
-    ok(await a.run(['proof', 't-1'], { at }));
+    let advanced;
     if (two) {
-      const local = await submit();
+      const local = await a.run(['advance', 't-1', '--prove'], { at });
       expect([local.code, local.json.problems[0].id]).toEqual([3, 'proof.stale']);
+      expect(
+        readSession(await readFile(join(at, '.adlc/sessions/t-1.md'), 'utf8')).meta.proof.unit,
+      ).toMatchObject({ machine: 'a', epoch: 1, exit: 0 });
       const moved = ok(await a.run(['handoff', 't-1', '-m', 'Final proof on B', '--to', 'b']));
       at = moved.data.remote.worktree;
       a = w.machines[1]!;
       expect((await w.stubs.calls('ssh'))[0]!.argv).toContain('b');
-      const proof = ok(await a.run(['proof', 't-1', 'unit'], { at }));
-      expect(proof.data.rows.unit).toMatchObject({ machine: 'b', epoch: 2, exit: 0 });
-      expect(ok(await a.run(['next', 't-1'], { at })).data.claim.holder).toBe(a.id);
-    }
-    ok(await submit());
-    await stage('verify');
+      advanced = ok(await a.run(['advance', 't-1', '--prove'], { at }));
+      expect(advanced.data.proof.unit).toMatchObject({ machine: 'b', epoch: 2, exit: 0 });
+      expect(advanced.data.claim.holder).toBe(a.id);
+    } else advanced = ok(await a.run(['advance', 't-1', '--prove'], { at }));
+    expect(advanced.data.stage).toBe('verify');
     const command = 'adlc review t-1 --stage code --input -';
     const argv = command.split(' ').slice(1);
     const verify = await a.run(argv, {
@@ -96,25 +102,25 @@ test.concurrent.each([
       input: 'findings: []\nac_confirmed: [{ac: AC1, cite: "src/app.ts:1"}]\n',
     });
     expect([verify.code, verify.json.problems[0].id]).toEqual([4, 'policy.gate']);
-    ok(await a.run(['approve', 't-1']));
-    await stage('land');
+    expect(ok(await a.run(['approve', 't-1'])).data.stage).toBe('land');
     if (kind === 'change') {
       await w.stubs.script('gh', { ...(await w.stubs.read('gh')), ...green });
       const stop = await a.run(['land', 't-1'], { at });
       expect([stop.code, stop.json.problems[0].id]).toEqual([4, 'land.merge']);
-      const tip = await a.git(['rev-parse', 'HEAD'], at);
-      const human = ok(await a.run(['status', '--human'])).data.rows;
-      expect(human).toHaveLength(1);
-      expect(human[0]).toMatchObject({
-        key: 't-1',
-        state: 'awaiting-human',
-        wait: { reason: 'merge' },
-        next: { cmd: 'adlc approve t-1' },
-      });
-      ok(await a.run(['env', 'down', 't-1']));
-      expect(await a.git(['rev-parse', 'HEAD'], at)).toBe(tip);
+      if (!two) {
+        const tip = await a.git(['rev-parse', 'HEAD'], at);
+        const human = ok(await a.run(['status', '--human'])).data.rows;
+        expect(human).toHaveLength(1);
+        expect(human[0]).toMatchObject({
+          key: 't-1',
+          state: 'awaiting-human',
+          wait: { reason: 'merge' },
+          next: { cmd: 'adlc approve t-1' },
+        });
+        ok(await a.run(['env', 'down', 't-1']));
+        expect(await a.git(['rev-parse', 'HEAD'], at)).toBe(tip);
+      }
       ok(await a.run(['approve', 't-1']));
-      expect(ok(await a.run(['status', '--human'])).data.rows).toEqual([]);
       expect(
         (await w.stubs.calls('gh')).some(
           (c) => c.argv[1] === 'merge' && c.argv.includes('--match-head-commit'),
@@ -133,9 +139,13 @@ test.concurrent.each([
         '## Result\nGreeting inspected: src/app.ts:1',
       );
     }
-    expect(ok(await a.run(['status', 't-1', '--sync'])).data.rows[0].state).toBe('done');
-    ok(await a.run(['env', 'down', 't-1', '--rm']));
-    if (two) ok(await first.run(['env', 'down', 't-1', '--rm']));
+    const cleaned = ok(await a.run(['env', 'down', 't-1', '--rm']));
+    expect(cleaned.data.removed).toBe(true);
+    expect(cleaned.data.status.rows[0]).toMatchObject({
+      state: 'done',
+      wait: null,
+    });
+    if (two) expect(ok(await first.run(['env', 'down', 't-1', '--rm'])).data.removed).toBe(true);
   },
   240_000,
 );

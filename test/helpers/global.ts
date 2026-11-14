@@ -40,7 +40,10 @@ export default async function setup({ config }: { config: { hookTimeout: number 
   await mkdir(home);
   process.env.HOME = process.env.USERPROFILE = home;
   process.env.GIT_CONFIG_GLOBAL = join(home, '.gitconfig');
-  await writeFile(process.env.GIT_CONFIG_GLOBAL, '[core]\n\tautocrlf = false\n');
+  await writeFile(
+    process.env.GIT_CONFIG_GLOBAL,
+    '[core]\n\tautocrlf = false\n\tlongpaths = true\n',
+  );
   return async () => {
     // A daemon leaves `.git/fsmonitor--daemon/` behind: some git child lost the
     // core.fsmonitor=false that `test.env` in vite.config.ts gives every test process.

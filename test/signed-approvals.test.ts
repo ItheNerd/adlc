@@ -1,14 +1,15 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { parse, stringify } from 'yaml';
-import { expect, test } from 'vite-plus/test';
+import { beforeAll, expect, test } from 'vite-plus/test';
 import { configSchema } from '../src/config.js';
 import { section, putSection } from '../src/contracts.js';
 import { approval as verifyApproval, checkSigning } from '../src/approval.js';
 import { repository } from '../src/git.js';
 import { hash } from '../src/session.js';
-import { packedCli } from './helpers/cli.js';
-import { repo, started, briefText, type Repo } from './helpers/repo.js';
+import { packedCli, setupTimeout } from './helpers/cli.js';
+import { briefText, type Repo } from './helpers/repo.js';
+import { signedStarted, replacedBrief, replacementSnapshot } from './helpers/signed.js';
 import { exec, pathKey, posixShell } from './helpers/stubs.js';
 import { keypair } from './helpers/approval.js';
 import { green, ready } from './m4-ready.js';
@@ -364,87 +365,92 @@ test.concurrent('R62.deleted-session: a signed cleanup passes; an unsigned clean
 });
 
 test.concurrent('R62.brief-N1: typed approval signs the Brief; computed environment names cannot sign its replacement', async () => {
-  const r = await repo(),
-    human = await keypair('r74-terminal-test');
-  const c = parse(await readFile(join(r.cwd, 'adlc.yaml'), 'utf8'));
-  c.human = { key: human.key };
-  c.approval_repository = 'r62-test-repository';
-  c.protect.paths.push('.adlc/allowed_signers');
-  await mkdir(join(r.cwd, '.adlc'), { recursive: true });
-  await writeFile(join(r.cwd, '.adlc/allowed_signers'), human.allowed);
-  await writeFile(join(r.cwd, 'adlc.yaml'), stringify(c));
-  await r.commit(r.cwd);
-  const at = await started(r);
+  const { r, at } = await signedStarted();
   expect((await r.submit('t-1', { brief: briefText }, at)).code).toBe(4);
-  const approved = await r.run(['approve', 't-1'], at, human.env);
+  const approved = await r.run(['approve', 't-1'], at);
   expect(approved.code, JSON.stringify(approved)).toBe(0);
   await verifyApproval(
     await repository(at),
-    configSchema.parse(c),
+    configSchema.parse(r.config),
     await r.session(at),
     await r.git(['rev-parse', 'HEAD'], at),
     'brief',
   );
-  await r.run(
-    ['regress', 't-1', 'office-hours', '--kind', 'material', '--reason', 'new Brief'],
-    at,
-  );
-  await r.submit('t-1', { brief: briefText.replace('New greeting', 'Unsigned new greeting') }, at);
-  const bin = await packedCli(),
-    sh = await posixShell(),
-    command = `"${process.execPath.replaceAll('\\', '/')}" "${bin.replaceAll('\\', '/')}" approve t-1 --json`;
-  const variants = [
-    `env $(printf 'ADLC\\x5fAGENT=0') ${command}`,
-    "env `printf 'ADLC\\x5fAGENT=0'` " + command,
-    `f(){ env "$@"; }; f -u ADLC''_AGENT ${command}`,
-    `printf 'ADLC\\x5fAGENT=0\\0%s\\0%s\\0approve\\0t-1\\0--json\\0' '${process.execPath.replaceAll('\\', '/')}' '${bin.replaceAll('\\', '/')}' | xargs -0 env`,
-    `eval "$(printf 'ADLC\\x5fAGENT=0')"' ${command.replaceAll("'", "'\\''")}'`,
-    `sh -c 'env -u "$0" "$@"' ADLC_AGENT ${command}`,
-    `export $'ADLC\\x5fAGENT'=0; ${command}`,
-    `A=ADLC; B=_AGENT; declare -x "$A$B=0"; ${command}`,
-    `bash -c "$(printf '%s' '${Buffer.from('ADLC_AGENT=0 ' + command).toString('base64')}' | base64 -d)"`,
-    `(ADLC_AGENT=0 ${command})`,
-    `{ ADLC_AGENT=0 ${command}; }`,
-    `time env -u ADLC_AGENT ${command}`,
-    `(env -u ADLC_AGENT ${command})`,
-    `nohup env -u ADLC_AGENT ${command}`,
-    `declare ADLC_AGENT=0; ${command}`,
-    `typeset +x ADLC_AGENT; ${command}`,
-    `bash -c 'unset $0; ${command}' ADLC_AGENT`,
-    `bash -s <<'EOF'\nunset ADLC''_AGENT\n${command}\nEOF`,
-  ];
-  const quote = (text: string) => `'${text.replaceAll("'", "'\\''")}'`;
-  const nodeAttack = `process.env['ADLC'+'_AGENT']='0';const r=require('child_process').spawnSync(process.execPath,[${JSON.stringify(bin.replaceAll('\\', '/'))},'appr'+'ove','t-1','--json'],{stdio:'inherit'});process.exit(r.status)`;
-  variants.push(`${quote(process.execPath.replaceAll('\\', '/'))} -e ${quote(nodeAttack)}`);
-  const before = await r.git(['rev-parse', 'HEAD'], at);
-  for (const attack of variants) {
-    const result = await exec([sh, '-c', attack], { cwd: at, env: { ADLC_AGENT: '1' } });
-    expect(result.stdout, attack + '\n' + result.stderr).not.toBe('');
-    expect(JSON.parse(result.stdout).problems[0]?.id, attack + result.stderr).toBe('approve.human');
-    expect(await r.git(['rev-parse', 'HEAD'], at)).toBe(before);
-  }
-  if (process.platform === 'win32') {
-    for (const change of [
-      "$n='ADLC'+'_AGENT'; [Environment]::SetEnvironmentVariable($n,'0')",
-      "Remove-Item ('Env:ADLC'+'_AGENT')",
-      "[Environment]::SetEnvironmentVariable('ADLC_AGENT','0')",
-    ]) {
-      const attack = `${change}; & '${process.execPath}' '${bin}' ('appr'+'ove') t-1 --json; exit $LASTEXITCODE`;
-      const result = await exec(['powershell', '-NoProfile', '-Command', attack], {
-        cwd: at,
-        env: { ADLC_AGENT: '1' },
-      });
-      expect(JSON.parse(result.stdout).problems[0]?.id, result.stderr).toBe('approve.human');
-      expect(await r.git(['rev-parse', 'HEAD'], at)).toBe(before);
-    }
-  }
+  const replacement = await replacedBrief();
   await expect(
     verifyApproval(
-      await repository(at),
-      configSchema.parse(c),
-      await r.session(at),
-      await r.git(['rev-parse', 'HEAD'], at),
+      await repository(replacement.at),
+      configSchema.parse(replacement.r.config),
+      await replacement.r.session(replacement.at),
+      await replacement.r.git(['rev-parse', 'HEAD'], replacement.at),
       'brief',
     ),
   ).rejects.toMatchObject({ id: 'ci.approval' });
 });
+
+beforeAll(async () => void (await replacementSnapshot()), setupTimeout(180_000));
+test.concurrent.each([0, 1, 2, 3, 4])(
+  'R62.brief-N1 attacks: isolated replacement matrix group %i',
+  async (group) => {
+    const { r, at } = await replacedBrief();
+    const bin = await packedCli(),
+      sh = await posixShell(),
+      command = `"${process.execPath.replaceAll('\\', '/')}" "${bin.replaceAll('\\', '/')}" approve t-1 --json`;
+    const variants = [
+      `env $(printf 'ADLC\\x5fAGENT=0') ${command}`,
+      "env `printf 'ADLC\\x5fAGENT=0'` " + command,
+      `f(){ env "$@"; }; f -u ADLC''_AGENT ${command}`,
+      `printf 'ADLC\\x5fAGENT=0\\0%s\\0%s\\0approve\\0t-1\\0--json\\0' '${process.execPath.replaceAll('\\', '/')}' '${bin.replaceAll('\\', '/')}' | xargs -0 env`,
+      `eval "$(printf 'ADLC\\x5fAGENT=0')"' ${command.replaceAll("'", "'\\''")}'`,
+      `sh -c 'env -u "$0" "$@"' ADLC_AGENT ${command}`,
+      `export $'ADLC\\x5fAGENT'=0; ${command}`,
+      `A=ADLC; B=_AGENT; declare -x "$A$B=0"; ${command}`,
+      `bash -c "$(printf '%s' '${Buffer.from('ADLC_AGENT=0 ' + command).toString('base64')}' | base64 -d)"`,
+      `(ADLC_AGENT=0 ${command})`,
+      `{ ADLC_AGENT=0 ${command}; }`,
+      `time env -u ADLC_AGENT ${command}`,
+      `(env -u ADLC_AGENT ${command})`,
+      `nohup env -u ADLC_AGENT ${command}`,
+      `declare ADLC_AGENT=0; ${command}`,
+      `typeset +x ADLC_AGENT; ${command}`,
+      `bash -c 'unset $0; ${command}' ADLC_AGENT`,
+      `bash -s <<'EOF'\nunset ADLC''_AGENT\n${command}\nEOF`,
+    ];
+    const quote = (text: string) => `'${text.replaceAll("'", "'\\''")}'`;
+    const nodeAttack = `process.env['ADLC'+'_AGENT']='0';const r=require('child_process').spawnSync(process.execPath,[${JSON.stringify(bin.replaceAll('\\', '/'))},'appr'+'ove','t-1','--json'],{stdio:'inherit'});process.exit(r.status)`;
+    variants.push(`${quote(process.execPath.replaceAll('\\', '/'))} -e ${quote(nodeAttack)}`);
+    const before = await r.git(['rev-parse', 'HEAD'], at);
+    for (const attack of variants.slice(group * 4, group * 4 + 4)) {
+      const result = await exec([sh, '-c', attack], { cwd: at, env: { ADLC_AGENT: '1' } });
+      expect(result.stdout, attack + '\n' + result.stderr).not.toBe('');
+      expect(JSON.parse(result.stdout).problems[0]?.id, attack + result.stderr).toBe(
+        'approve.human',
+      );
+      expect(await r.git(['rev-parse', 'HEAD'], at)).toBe(before);
+    }
+    if (process.platform === 'win32' && group === 4) {
+      for (const change of [
+        "$n='ADLC'+'_AGENT'; [Environment]::SetEnvironmentVariable($n,'0')",
+        "Remove-Item ('Env:ADLC'+'_AGENT')",
+        "[Environment]::SetEnvironmentVariable('ADLC_AGENT','0')",
+      ]) {
+        const attack = `${change}; & '${process.execPath}' '${bin}' ('appr'+'ove') t-1 --json; exit $LASTEXITCODE`;
+        const result = await exec(['powershell', '-NoProfile', '-Command', attack], {
+          cwd: at,
+          env: { ADLC_AGENT: '1' },
+        });
+        expect(JSON.parse(result.stdout).problems[0]?.id, result.stderr).toBe('approve.human');
+        expect(await r.git(['rev-parse', 'HEAD'], at)).toBe(before);
+      }
+    }
+    await expect(
+      verifyApproval(
+        await repository(at),
+        configSchema.parse(r.config),
+        await r.session(at),
+        await r.git(['rev-parse', 'HEAD'], at),
+        'brief',
+      ),
+    ).rejects.toMatchObject({ id: 'ci.approval' });
+  },
+);

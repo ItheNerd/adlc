@@ -301,6 +301,10 @@ question order:
 | deferred (blocked) | Resumes | — |
 
 R72: every human session write appends a digest of its exact candidate snapshot to `authority`, then publishes a signed `adlc/<key>/human/<digest>` tag before its session ref. The canonical human digest covers Answers, authority receipts, waived findings, raised cap and non-Brief human gate stamps. The base signer policy and shared verifier also bind repository, key, target tree, purpose, base, Brief and ticket context. Prior records must verify before another human write can sign; merge approval cannot launder unsigned human records. `take --steal`, `start --allow-overlap`, drop/defer/resume and all approve routes use this path; `env --force` signs a detached `adlc/force/<tree>` authorization before destructive work. Explicit unsigned mode retains its warned accident profile.
+ADR 0041 additionally checks first-parent session transitions after the signed checkpoint (from creation
+when no human record exists): held-to-held claim changes, epoch jumps, stop clearing/replacement and
+unrecorded drop/defer require a human signature. Ordinary release/take remains unsigned; historical
+record erasure cannot skip verification. The check authenticates transitions, not an unsigned writer's identity.
 
 ## 5. CLI reference
 
@@ -748,7 +752,7 @@ adlc/
 |---|---|---|
 | `proc.ts` | cross-spawn wrapper: argv, cwd, env, timeout with tree kill, tail capture, stdin; executable lookup; `spawnDetached` | 120 |
 | `contracts.ts` | Pure parsers/validators: Brief (+`Measure:`, `[ui]`), Evidence, Decisions, tasks + box-flip diff, cites, sections, scope/`files` globs, size table; `Refusal` and the problem catalogue lookup (`refuse`, `refusal`); the shared predicates (`terminal`, `hasHeading`, `within`, `isAgent`); admission and readiness; envelope text; the `Command` definition types | 420 |
-| `git.ts` | git exec, plumbing write (one or more files), fetch/push classification, worktrees and clean-worktree adoption, diff, ls-tree, lock, atomic file write, the ref and object snapshot (one `for-each-ref`, one `cat-file --batch`) | 330 |
+| `git.ts` | git exec, plumbing write (one or more files), fetch/push classification, worktrees and clean-worktree adoption, diff, ls-tree, lock, atomic file write, the ref and object snapshot (one `for-each-ref`, one `cat-file --batch`) | 310 |
 | `config.ts` | zod schema (`version`, `x-*`), load from `origin/<default>`, version check, templating, stage → slot | 210 |
 | `session.ts` | Session schema, read/serialise, clone identity, holder and push-first writes, the claim fence (`holds`), park, human stops and answers, the review bar and image decoding, gate and approval types | 340 |
 | `claim.ts` | sync-in; commands `start` (readiness, admission, cap, usage gate, `--spawn`), `take`, `handoff` (`--to` via env, ADR 0011) | 270 |
@@ -756,16 +760,16 @@ adlc/
 | `review.ts` | M3. Command `review`: findings merge, closure and withdrawal-cite rules, waiver and review bar; the verify gate | 180 |
 | `tracker/index.ts` | Adapter interface and factory; command `ticket` | 70 |
 | `tracker/markdown.ts` | Markdown adapter: ticket schema, ranking, `ticket.rev`, source dedupe, skeleton, idempotent split, corrupt-ticket isolation | 240 |
-| `tracker/github.ts` | M4. GitHub adapter: labels and body lines, zod `gh` parsing | 320 |
+| `tracker/github.ts` | M4. GitHub adapter: labels and body lines, zod `gh` parsing | 310 |
 | `stages.ts` | Gates office-hours → build and skill stamps; commands `advance`, `regress`, `wait`, `approve`, `drop`, `split`; approval rules; `next`; card text | 580 |
 | `env.ts` | M5. Command `env`: ports, `.adlc.env`, env hooks, disposable-file removal; ssh handoff; agent spawn | 330 |
 | `land.ts` | M4. Archive and evidence removal, base merge, verify re-entry, protection read, PR, one CI read, merge, measure follow-up; command `update` (base merge before land, ADR 0027) | 390 |
-| `status.ts` | Commands `status` and `next`: ready queue, ranking, preflight problems, `--human`, ticket-level and stage cards; metrics and raw session facts | 390 |
-| `approval.ts` | R62 shared SSH tag verifier, terminal signing and capability probe (layer 3) | 220 |
+| `status.ts` | Commands `status` and `next`: ready queue, ranking, preflight problems, `--human`, ticket-level and stage cards; metrics and raw session facts | 380 |
+| `approval.ts` | R62 shared SSH tag verifier, terminal signing and capability probe (layer 3) | 260 |
 | `host.ts` | M3. Hook handlers (deny list, `protect`, main checkout, post-edit, pre-commit), generated files | 240 |
 | `setup.ts` | M3/M6. init (+ pre-commit install), 19 doctor table rows with areas, `unknown` and audit table, `--ci` | 530 |
 | `cli.ts` | Static composition of the owners' `commands`; argument parsing, bootstrap dispatch, human-only policy, pre-sync guards, envelope, exit codes, help | 210 |
-| **Total** | Hard cap **5,540**; measured **5,540** (ADR 0040, R73/R74) | **5,540** |
+| **Total** | Hard cap **5,540**; measured **5,537** (ADR 0041, signed steals and suite reliability) | **5,540** |
 
 Shipped agent prose remains under the 900-line hard cap; ADR 0024 records final measurements. The refusal catalogue has its own 303-line cap (ADR 0027). Both caps are tests (`budget.test.ts` counts non-blank lines), and so is every module: a built module's cap is its
 measured size rounded up to ten (the override table in `budget.test.ts`, ADR 0007); an unbuilt module's cap is its
@@ -784,6 +788,9 @@ registry. Adding a command, gate, approval rule, doctor check or adapter edits o
 `tracker/github.ts`; M5 `env.ts` and the handoff routing in `claim.ts`.
 
 **Dependency direction** (a module imports only lower layers; enforced by `layers.test.ts` reading imports):
+
+Static JSON under templates is data. CLI, host and setup may also import the bundled package manifest
+for the installed version/name (ADR 0041); this adds no source-layer edge.
 
 ```
 L0  proc, contracts                 (contracts is pure: no I/O)

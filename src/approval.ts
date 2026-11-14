@@ -7,17 +7,13 @@ import { configSchema, type Config } from './config.js';
 import { parseDocument } from 'yaml';
 import { type Git, isSha, snapshot } from './git.js';
 import { section, inScope, refuse, refusal, Refusal, quote } from './contracts.js';
-import { hash, loadSession, type Document } from './session.js';
+import { hash, loadSession, sessionPath, type Document } from './session.js';
 import probe from '../templates/signing-test.json' with { type: 'json' };
 import { proc } from './proc.js';
 
 const { signingNext, signersPath } = policy;
 const base = (git: Git) => `origin/${git.branch}`;
 const tree = (git: Git, head: string) => git.exec(['rev-parse', `${head}^{tree}`]);
-const tagName = (purpose: string, key: string, digest: string, t: string) =>
-  purpose === 'merge' || purpose === 'force'
-    ? `adlc/${purpose}/${t}`
-    : `adlc/${key}/${purpose}/${digest.slice(7)}`;
 const humanRecord = (doc: Document, config: Config) => {
   const { meta: s, body } = doc;
   const records = [
@@ -67,19 +63,57 @@ export async function approval(
   action: 'verify' | 'sign' = 'verify',
   against?: string,
 ) {
-  if (purpose === 'human' && doc && !humanRecord(doc, config)) return;
+  const key = doc?.meta.key ?? '',
+    next = key ? `adlc approve ${key}` : 'adlc status',
+    treeSigned = purpose === 'merge' || purpose === 'force';
+  // Trust the signed checkpoint; subsequent claim/stop changes must follow the agent protocol.
+  async function history(trusted = '') {
+    refuse(!trusted || (await git.ancestor(trusted, head)), 'ci.approval', next);
+    const range = [head, ...(trusted ? [`^${trusted}`] : [])],
+      path = sessionPath(key);
+    const log = await git.exec([...policy.history, ...range, '--', path]);
+    const commits = log.split('\n').filter(Boolean),
+      paths = commits.map((sha) => `${sha}:${path}`);
+    await snapshot(git, '', paths);
+    let prev = trusted ? (await loadSession(git, key, trusted)).meta : undefined;
+    const record = humanRecord(doc!, config);
+    for (const sha of commits) {
+      const entry = await loadSession(git, key, sha),
+        s = entry.meta,
+        a = prev?.claim,
+        b = s.claim;
+      const claim = !a
+        ? b.epoch === 1
+        : (a.epoch === b.epoch && (a.holder === b.holder || b.holder === null)) ||
+          (a.holder === null && b.holder !== null && b.epoch === a.epoch + 1);
+      const stop =
+        !prev?.wait ||
+        JSON.stringify(prev.wait) === JSON.stringify(s.wait) ||
+        (prev.wait.reason === 'approve-brief' && s.wait?.reason === 'scope-change');
+      const drop =
+        prev?.state === s.state ||
+        (prev?.state !== 'dropped' && !['blocked', 'dropped'].includes(s.state));
+      refuse(
+        claim && stop && drop && humanRecord(entry, config) === record,
+        'ci.approval',
+        next,
+        'Unsigned claim or human-stop transition',
+      );
+      prev = s;
+    }
+  }
+  if (purpose === 'human' && doc && !humanRecord(doc, config))
+    return action === 'verify' && (!config.human.unsigned || against) ? history() : undefined;
   if (config.human.unsigned && !against) {
     if (purpose !== 'merge') return;
     const protectedPaths = [...config.protect.paths, 'adlc.yaml', signersPath];
     if (!(await git.diff(base(git), head)).some((p) => inScope(p, protectedPaths))) return;
   }
-  const key = doc?.meta.key ?? '',
-    next = key ? `adlc approve ${key}` : 'adlc status',
-    digest = doc
+  const digest = doc
       ? hash(purpose === 'human' ? humanRecord(doc, config) : section(doc.body, 'Brief'))
       : '',
     t = await tree(git, head),
-    name = tagName(purpose, key, digest, t),
+    name = treeSigned ? `adlc/${purpose}/${t}` : `adlc/${key}/${purpose}/${digest.slice(7)}`,
     ref = `refs/${action === 'sign' ? 'tags' : 'adlc-approvals'}/${name}`,
     b = (await git.tip(against ?? base(git)))!;
   if (action === 'sign')
@@ -121,7 +155,7 @@ export async function approval(
       match[3] === message(config, signed, purpose, signedBase, targetTree) &&
       (await git.ancestor(signedBase, b)) &&
       (await git.ancestor(signedBase, target)) &&
-      (purpose === 'merge' || purpose === 'force'
+      (treeSigned
         ? targetTree === t
         : purpose === 'human'
           ? signed && humanRecord(signed, config) === humanRecord(doc!, config)
@@ -130,6 +164,7 @@ export async function approval(
             signed.meta.ticket.rev === doc?.meta.ticket.rev);
     refuse(bound, 'ci.approval', next, name);
     refuse(await signature(git, object, signers), 'ci.approval', next, name);
+    if (purpose === 'human' && doc && action === 'verify') await history(target);
     if (purpose === 'merge' && signed)
       await approval(git, config, signed, target, 'human', 'verify', against);
     if (action === 'sign') {
@@ -153,7 +188,7 @@ export const authorize =
 
 export async function baseHistory(git: Git) {
   const head = (await git.tip(base(git)))!,
-    commits = (await git.exec(['rev-list', '--first-parent', '--reverse', head])).split('\n');
+    commits = (await git.exec([...policy.history, head])).split('\n');
   const paths = commits.flatMap((c) => [`${c}:adlc.yaml`, `${c}:${signersPath}`]);
   await snapshot(git, '', paths);
   let trusted: { sha: string; config: Config } | undefined;

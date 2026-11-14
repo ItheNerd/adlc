@@ -7,6 +7,8 @@ import exampleInputs from '../templates/examples.json' with { type: 'json' };
 import problems from '../templates/problems.json' with { type: 'json' };
 
 export const stages = Object.keys(vocabulary.stages) as (keyof typeof vocabulary.stages)[];
+export const stageInputs = vocabulary.stages;
+export const intake = vocabulary.intake;
 export type Stage = (typeof stages)[number];
 export const keySchema = z.string().regex(/^t-[1-9]\d*$/);
 export const kindSchema = z.enum(['change', 'evidence']);
@@ -254,12 +256,7 @@ export const onlyBoxFlips = (before: string, after: string) =>
 export const product = (paths: string[]) =>
   paths.filter((p) => !p.startsWith('.adlc/') && !p.startsWith('openspec/'));
 export const inScope = (path: string, globs: string[]) => globs.some((g) => matchesGlob(path, g));
-export const budgets: Record<string, [number, number]> = {
-  xs: [3, 150],
-  s: [10, 500],
-  m: [30, 2000],
-  l: [Infinity, Infinity],
-};
+export const budgets = { ...vocabulary.budgets, l: [Infinity, Infinity] };
 const sectionText = z
   .string()
   .min(1)
@@ -288,10 +285,10 @@ export function usage(code: number | null, stdout: string) {
   }
 }
 export const inputSchemas = {
-  gather: z.strictObject({ evidence: sectionText }),
-  grill: z.strictObject({ decisions: sectionText }),
-  'office-hours': z.strictObject({ brief: sectionText }),
-  plan: z.strictObject({ scope: z.array(z.string()).min(1) }),
+  gather: z.strictObject({ [stageInputs.gather]: sectionText }),
+  grill: z.strictObject({ [stageInputs.grill]: sectionText }),
+  'office-hours': z.strictObject({ [stageInputs['office-hours']]: sectionText }),
+  plan: z.strictObject({ [stageInputs.plan]: z.array(z.string()).min(1) }),
 };
 export const examples: Record<string, string> = exampleInputs;
 export const reviewExample = exampleInputs.review;

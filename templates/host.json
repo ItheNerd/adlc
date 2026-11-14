@@ -47,7 +47,7 @@
       "Force pushes and branch deletion are human-only"
     ],
     [
-      "(?:^|[;&|()])\\s*(?:(?:\\S+=\\S+|env|sudo|command)\\s+)*adlc\\s+(?:(?:approve|drop)\\b|take\\b[^\\r\\n;&|]*--steal|env\\b[^\\r\\n;&|]*--force)",
+      "(?:^|[;&|()])\\s*(?:(?:\\S+=\\S+|env|sudo|command)\\s+)*adlc\\s+(?!(?:approve|drop)\\s+--help\\s*(?:$|[;&|)]))(?:(?:approve|drop)\\b|take\\b[^\\r\\n;&|]*--steal|env\\b[^\\r\\n;&|]*--force)",
       "Run human-only commands yourself"
     ],
     [

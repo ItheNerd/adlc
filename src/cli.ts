@@ -27,8 +27,9 @@ const owners =
         import('./setup.js'),
       ]);
 const [tracker, claim, stage, proof, status, review, land, env, setup] = owners ?? [];
-const definitions: Command<Git, Config, Document>[] = (
-  owners
+const definitions: Command<Git, Config, Document>[] = [
+  ...hostCommands,
+  ...(owners
     ? [
         ...[tracker!, claim!, status!, review!, land!, env!].flatMap((m) => m.commands),
         ...proof!.commands,
@@ -38,11 +39,10 @@ const definitions: Command<Git, Config, Document>[] = (
           args: review!.approveArgs,
           leave: land!.leave,
         }),
-        ...hostCommands,
         ...setup!.commands(land!.doctorChecks),
       ]
-    : hostCommands
-).sort((a, b) => a.name.localeCompare(b.name));
+    : []),
+].sort((a, b) => a.name.localeCompare(b.name));
 const commands = new Map(definitions.map((c) => [c.name, c]));
 const globals = { ...flagOptions('boolean', 'json help version'), ...flagOptions('string', 'C') };
 const purpose = (c: Command<Git, Config, Document>) =>

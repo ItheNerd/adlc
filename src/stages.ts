@@ -406,13 +406,11 @@ export function commands(
         requireRunning(doc, 'Session is not running');
         const raw = path === undefined ? '' : await readInput(path, s.stage, key);
         const payload = path === undefined ? {} : parsed(s.stage, key, () => parse(raw));
-        const names = Object.fromEntries(
-          Object.entries(C.inputSchemas).map(([k, { shape }]) => [k, Object.keys(shape)[0]!]),
-        );
+        const names = C.stageInputs;
         const fields = Object.keys(payload ?? {}),
           batch = fields.filter((k) => Object.values(names).includes(k)).length > 1,
           example = C.stages
-            .filter((stage) => stage in names)
+            .filter((stage) => names[stage])
             .map((stage) => C.examples[stage])
             .join('\n');
         if (batch && fields.some((k) => !Object.values(names).includes(k)))
@@ -535,8 +533,7 @@ export function commands(
         };
         const approved = await pushFirst(git, key, change, true, async (candidate, sha) => {
           await authorize(git, config, true)(candidate, sha);
-          if (!approvingBrief) return;
-          if (candidate.meta.brief_hash)
+          if (approvingBrief && candidate.meta.brief_hash)
             await approval(git, config, candidate, sha, 'brief', 'sign');
         });
         return output(approved);
