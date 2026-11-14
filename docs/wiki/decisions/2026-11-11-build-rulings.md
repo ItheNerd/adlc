@@ -345,6 +345,22 @@ NEXT `adlc update`, and `update` works at a human stop; (4) Q2–Q4, Q7–Q10 fi
 (DESIGN §15), `doctor --ci` stays strict; on a hosted origin R69 stands (missing protection fails). This
 makes "init then doctor green" true on a fresh local repo without hiding the limit.
 
+## R75: steal closed; same-tree merge replay is a documented limit; run 5 (2026-11-14)
+
+Spark's R72 re-verification ([r72-reverify-spark](../../reviews/r72-reverify-spark.md)) found an unsigned
+`take --steal` passing `advance` and `land`; Sol fixed it at `adlc@2092219` (ADR 0041: an 11-path audit of
+human records, all signed and verified) and closed the suite's 13 intermittent failures (9 stale
+assertions, 2 load timeouts made cheaper, 2 real races fixed; no timeout raised), with two consecutive full
+runs of 1,152 tests and zero failures. Spark's R73/R74 re-verification
+([r74-reverify-spark](../../reviews/r74-reverify-spark.md)) confirmed all 12 earlier defects fixed by hand
+and found one minor, M1: a merge commit rewritten with the same tree and new message or parents still
+verifies, because the merge tag binds the tree, not the commit.
+
+Ruling: M1 is accepted as a documented limit in DESIGN §15 (it cannot change landed content; binding the
+commit id would break the honest push of the signed tree), not a code change. Benchmark run 5 runs at
+`2092219` with two independent counters, Spark and Opus (Sol wrote the code under test), per PROTOCOL §3a;
+it includes the steal re-test.
+
 ## Environment facts learned
 
 - On 2026-11-11 the owner's global git config had `core.fsmonitor=true`; each temporary test repo left a
