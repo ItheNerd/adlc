@@ -380,6 +380,26 @@ walk; F-M; deny rows). F-R's anchor stays honest about its limit (an agent that 
 machine is out of scope, DESIGN §15). Cap 5,540: pay by simplification first; an ADR may raise it to at
 most 5,600. Spark's independent run-5 count continues at `2092219`; its findings are reconciled after.
 
+## R77: run 6 (Opus) defects (2026-11-14)
+
+Sol's R76 pass landed at `adlc@d3b0128` (cap raised to 5,600 by ADR 0042; two clean full runs of 1,161).
+Opus's run-6 count ([RESULTS-6-opus](../../benchmark/RESULTS-6-opus.md), `8592670`, references re-read from
+the restored clones): 0 GAP, 12 WIN / 3 TIE / 0 LOSS, every run-5 defect fixed except F-N, and new defects:
+F-S (major, C2) a forged `holder: null` release plus a plain `take` steals a session and bypasses admission;
+F-R2 the agent rewrites or re-pins the clone-local trust anchor with its own `doctor --fix`; hook leaks
+`git commit --no-verif` (git's prefix abbreviation) and `find -exec rm`, `xargs rm`, `git config
+core.hooksPath`, `git config adlc.trustAnchor`. Opus calls the margin thin: counting ADLC's cleanup against
+symphony-forge gives 72 vs ≈63.
+
+Ruling, one Sol pass, failing test first each: (1) F-S as Opus proposes — a release must carry the preimage
+of a token hash recorded at `take`, verified in history; (2) F-R2 — anchor writes are human-only (refused
+under the agent marker) plus deny rows, documented in DESIGN §15 as an accident guard, with the CI clone's
+owner variable as the enforcement; (3) the hook leaks, matching git long-option prefixes generally, as data;
+(4) F-N, a second concurrent `start` on overlapping files is refused; (5) the non-hosted human `land` pushes
+its signed merge and honours `--rm` (the push is the command's evident follow-on; no gate is skipped).
+Cap 5,600: pay by simplification; an ADR may raise it to at most 5,640. Spark's run-6 count continues at
+`d3b0128` and is reconciled after.
+
 ## Environment facts learned
 
 - On 2026-11-11 the owner's global git config had `core.fsmonitor=true`; each temporary test repo left a
