@@ -1,5 +1,14 @@
-import { spawnSync, type SpawnSyncReturns } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { execFileSync, spawnSync, type SpawnSyncReturns } from 'node:child_process';
+import {
+  copyFileSync,
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { join, resolve } from 'node:path';
 import { compileFunction } from 'node:vm';
 import { parse } from 'yaml';
@@ -26,6 +35,10 @@ function sandbox(
       if (!source || !argv.includes('--body')) throw Error('missing source/body');
       if (argv[argv.indexOf('--label') + 1] !== 'needs-review') throw Error('missing review label');
       const body = readFileSync(0, 'utf8');
+      if (existsSync(path + '.refuse')) {
+        process.stdout.write(JSON.stringify({ problems: [{ id: 'config.missing' }], next: { cmd: 'git push origin main' } }));
+        process.exit(3);
+      }
       const rows = existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : [];
       if (!argv[2].startsWith('--title=')) throw Error('missing title');
       if (!rows.some(row => row.source === source)) rows.push({ source, title: argv[2].slice(8), body });
@@ -118,7 +131,11 @@ test('adopt.maintenance: npm outdated intake is rerun-safe, with conservative mi
       JSON.parse(readFileSync(join(dir, 'tickets.json'), 'utf8')).map(
         (r: { source: string }) => r.source,
       ),
-    ).toEqual(['adlc:outdated:alpha', 'adlc:outdated:@scope/beta', 'adlc:outdated:unknown']);
+    ).toEqual([
+      'adlc:outdated:alpha:1.2.0',
+      'adlc:outdated:@scope/beta:2.0.0',
+      'adlc:outdated:unknown:3.0.0',
+    ]);
     writeFileSync(file, '{"new-package":{"current":"1","latest":"2"},"bad":{}}');
     expect(invoke('examples/maintenance/outdated.mjs', '--file', file).status).toBe(2);
     expect(JSON.parse(readFileSync(join(dir, 'tickets.json'), 'utf8'))).toHaveLength(3);
@@ -172,6 +189,7 @@ test('adopt.templates: YAML parses; release waits for named checks on the resolv
     'missing',
     'missing-other',
     'old-success',
+    'status-collision',
     'status-success',
     'status-failure',
     'empty',
@@ -181,23 +199,29 @@ test('adopt.templates: YAML parses; release waits for named checks on the resolv
       rest: { repos: api, checks: api },
       paginate: async (endpoint: string, params: { ref: string }) => {
         expect(params.ref).toBe('peeled-tag-sha');
+        if (endpoint === 'statuses' && state === 'status-collision')
+          return [{ context: 'checks', state: 'success' }];
         if (endpoint === 'statuses')
           return state.startsWith('status-') ? [{ context: 'checks', state: state.slice(7) }] : [];
         const control =
           state === 'missing-other'
             ? []
             : [{ id: 3, name: 'adlc', status: 'completed', conclusion: 'success' }];
-        if (state === 'missing' || state.startsWith('status-')) return control;
+        if (state === 'missing' || (state.startsWith('status-') && state !== 'status-collision'))
+          return control;
         return [
           ...control,
+          { id: 1, name: 'checks', status: 'completed', conclusion: 'success' },
           {
             id: 2,
             name: 'checks',
             status: state === 'pending' ? 'in_progress' : 'completed',
-            conclusion:
-              state === 'old-success' ? 'failure' : state === 'missing-other' ? 'success' : state,
+            conclusion: ['old-success', 'status-collision'].includes(state)
+              ? 'failure'
+              : state === 'missing-other'
+                ? 'success'
+                : state,
           },
-          { id: 1, name: 'checks', status: 'completed', conclusion: 'success' },
         ];
       },
     };
@@ -222,10 +246,252 @@ test('adopt.templates: YAML parses; release waits for named checks on the resolv
           throw new Error(message);
         },
       },
-      { env: { REQUIRED_CHECKS: state === 'empty' ? '' : gate.env.REQUIRED_CHECKS } },
+      { env: { REQUIRED_CHECKS: state === 'empty' ? '' : 'checks\nadlc' } },
     );
     if (['success', 'status-success'].includes(state))
       await expect(result).resolves.toBeUndefined();
     else await expect(result).rejects.toThrow(/required|green|checks/i);
   }
+});
+
+test('adopt.maintenance.targets: a newer target creates a ticket after the old one is done; identical targets dedupe', () => {
+  sandbox((dir, invoke) => {
+    const file = join(dir, 'outdated.json'),
+      tickets = join(dir, 'tickets.json');
+    for (const version of ['1.2.0', '1.2.0', '1.3.0', '1.3.0']) {
+      writeFileSync(
+        file,
+        '\uFEFF' + JSON.stringify({ zed: { current: '1.0.0', latest: version } }),
+      );
+      const result = invoke('examples/maintenance/outdated.mjs', '--file', file);
+      expect(result.status, result.stderr).toBe(0);
+      const rows = JSON.parse(readFileSync(tickets, 'utf8'));
+      expect(rows).toHaveLength(version === '1.2.0' ? 1 : 2);
+      rows[0].done = true;
+      writeFileSync(tickets, JSON.stringify(rows));
+    }
+    expect(
+      JSON.parse(readFileSync(tickets, 'utf8')).map((r: { source: string }) => r.source),
+    ).toEqual(['adlc:outdated:zed:1.2.0', 'adlc:outdated:zed:1.3.0']);
+  });
+});
+
+test('adopt.maintenance.zero-major: minor-only permits 0.x patches but refuses 0.x minor breaks', () => {
+  sandbox((dir, invoke) => {
+    const file = join(dir, 'outdated.json');
+    writeFileSync(
+      file,
+      JSON.stringify({
+        breaking: { current: '0.1.0', latest: '0.2.0' },
+        patch: { current: '0.1.0', latest: '0.1.1' },
+      }),
+    );
+    expect(invoke('examples/maintenance/outdated.mjs', '--file', file, '--minor-only').status).toBe(
+      0,
+    );
+    expect(
+      JSON.parse(readFileSync(join(dir, 'tickets.json'), 'utf8')).map(
+        (r: { title: string }) => r.title,
+      ),
+    ).toEqual(['Update patch from 0.1.0 to 0.1.1']);
+  });
+});
+
+test('adopt.maintenance.workspaces: per-package arrays dedupe the same target across locations', () => {
+  sandbox((dir, invoke) => {
+    const file = join(dir, 'outdated.json');
+    writeFileSync(
+      file,
+      JSON.stringify({
+        zed: [
+          { current: '1.0.0', latest: '1.2.0', location: 'packages/a/node_modules/zed' },
+          { current: '1.1.0', latest: '1.2.0', location: 'packages/b/node_modules/zed' },
+        ],
+      }),
+    );
+    for (let i = 0; i < 2; i++)
+      expect(invoke('examples/maintenance/outdated.mjs', '--file', file).status).toBe(0);
+    expect(JSON.parse(readFileSync(join(dir, 'tickets.json'), 'utf8'))).toHaveLength(1);
+  });
+});
+
+test('adopt.intake.diagnostics: delegated refusal preserves its JSON, recovery command and exit status', () => {
+  sandbox((dir, invoke) => {
+    writeFileSync(join(dir, 'tickets.json.refuse'), '');
+    const file = join(dir, 'issues.json');
+    writeFileSync(file, JSON.stringify([{ title: 'Issue', url: 'https://example.org/1' }]));
+    const result = invoke('examples/import/import.mjs', '--file', file);
+    expect(result.status).toBe(3);
+    expect(result.stdout).toContain('config.missing');
+    expect(result.stdout).toContain('git push origin main');
+    expect(result.stderr).not.toContain('--help');
+  });
+});
+
+const bash =
+  process.platform === 'win32'
+    ? resolve(
+        execFileSync('git', ['--exec-path'], { encoding: 'utf8', windowsHide: true }).trim(),
+        '../../../bin/bash.exe',
+      )
+    : 'bash';
+function shell(script: string, env: NodeJS.ProcessEnv) {
+  return spawnSync(bash, ['-e', '-o', 'pipefail', '-c', script], {
+    encoding: 'utf8',
+    windowsHide: true,
+    env: { ...process.env, ...env },
+  });
+}
+
+test.each(['squash', 'merge'])(
+  'adopt.release.merge-sha: %s creates commit checks and releases only their green SHA through stubbed gh',
+  async (method) => {
+    const checks = parse(readFileSync('templates/checks.yml', 'utf8'));
+    expect(checks.on.push?.branches).toContain('main');
+    const release = parse(readFileSync('templates/release.yml', 'utf8'));
+    const parent = process.env.ADLC_TEST_TMPDIR ?? resolve('.scratch');
+    const dir = mkdtempSync(join(parent, 'release-'));
+    try {
+      const fixture = join(dir, 'checks.json'),
+        log = join(dir, 'gh.jsonl'),
+        stub = join(dir, 'gh.mjs');
+      const sha = `${method}-commit-sha`;
+      writeFileSync(
+        fixture,
+        JSON.stringify({
+          'pr-head-sha': [{ id: 1, name: 'checks', status: 'completed', conclusion: 'success' }],
+        }),
+      );
+      writeFileSync(
+        stub,
+        `
+      import { appendFileSync, readFileSync } from 'node:fs';
+      const a = process.argv.slice(2), env = process.env;
+      appendFileSync(env.GH_LOG, JSON.stringify(a) + '\\n');
+      const rows = JSON.parse(readFileSync(env.CHECKS_FILE, 'utf8'));
+      if (a[0] === 'api') process.stdout.write(JSON.stringify(a[1].endsWith('/commits/v1') ? { sha: env.MERGE_SHA } : a[1].endsWith('/check-runs') ? (rows[env.MERGE_SHA] ?? []) : []));
+    `,
+      );
+      const env = {
+        ADOPT_NODE: process.execPath.replaceAll('\\', '/'),
+        GH_STUB: stub.replaceAll('\\', '/'),
+        GH_LOG: log,
+        CHECKS_FILE: fixture,
+        MERGE_SHA: sha,
+        GITHUB_BASE_REF: '',
+        GITHUB_REF_NAME: 'main',
+        GITHUB_SHA: sha,
+        GH_REPO: 'owner/repo',
+        RELEASE_TAG: 'v1',
+      };
+      const ghApi = (ref: string) =>
+        JSON.parse(
+          execFileSync(process.execPath, [stub, 'api', `repos/owner/repo/commits/${ref}`], {
+            encoding: 'utf8',
+            windowsHide: true,
+            env: { ...process.env, ...env },
+          }),
+        );
+      const github = {
+        rest: {
+          repos: {
+            getCommit: async () => ({ data: ghApi('v1') }),
+            listCommitStatusesForRef: 'statuses',
+          },
+          checks: { listForRef: 'checks' },
+        },
+        paginate: async (endpoint: string, params: { ref: string }) => {
+          expect(params.ref).toBe(sha);
+          return ghApi(`${params.ref}/${endpoint === 'checks' ? 'check-runs' : 'statuses'}`);
+        },
+      };
+      const gate = () =>
+        compileFunction(
+          `return (async () => { ${release.jobs['required-checks'].steps[0].with.script} })()`,
+          ['github', 'context', 'core', 'process'],
+        )(
+          github,
+          { repo: { owner: 'owner', repo: 'repo' }, ref: 'refs/tags/v1' },
+          {
+            setFailed: (message: string) => {
+              throw new Error(message);
+            },
+          },
+          { env: release.jobs['required-checks'].env },
+        );
+      await expect(gate()).rejects.toThrow(/not green/);
+      const ci = join(dir, 'ci.mjs');
+      writeFileSync(
+        ci,
+        `import { writeFileSync } from 'node:fs'; writeFileSync(process.env.CHECKS_FILE, JSON.stringify({ [process.env.GITHUB_SHA]: [{ id: 1, name: 'checks', status: 'completed', conclusion: 'success' }] }));`,
+      );
+      const ciResult = shell(
+        `git() { if [ "$1" = show ]; then [ "$2" = origin/main:adlc.yaml ] || return 1; printf 'requires: 0.0.0\\n'; fi; }\nnpx() { "$ADOPT_NODE" "$CI_STUB"; }\n${checks.jobs.checks.steps.at(-1).run}`,
+        { ...env, CI_STUB: ci.replaceAll('\\', '/') },
+      );
+      expect(ciResult.status, ciResult.stderr).toBe(0);
+      await expect(gate()).resolves.toBeUndefined();
+      const result = shell(
+        `gh() { "$ADOPT_NODE" "$GH_STUB" "$@"; }\n${release.jobs.release.steps[0].run}`,
+        env,
+      );
+      expect(result.status, result.stderr).toBe(0);
+      expect(readFileSync(log, 'utf8')).toContain(`commits/${sha}/check-runs`);
+      expect(readFileSync(log, 'utf8')).toContain(
+        '["release","create","v1","--verify-tag","--generate-notes"]',
+      );
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  },
+);
+
+test('adopt.release.prerelease: SemVer RC tags pass --prerelease to gh', () => {
+  const release = parse(readFileSync('templates/release.yml', 'utf8'));
+  const result = shell(`gh() { printf '%s\\n' "$@"; }\n${release.jobs.release.steps[0].run}`, {
+    RELEASE_TAG: 'v1.0.0-rc.1',
+  });
+  expect(result.status, result.stderr).toBe(0);
+  expect(result.stdout).toContain('--prerelease');
+});
+
+test('adopt.recipes: literal PowerShell runs from an adopter directory with a separate checkout path containing spaces', () => {
+  sandbox((dir) => {
+    const checkout = join(dir, 'ADLC checkout'),
+      adopter = join(dir, 'adopter');
+    mkdirSync(join(checkout, 'dist'), { recursive: true });
+    mkdirSync(adopter);
+    writeFileSync(join(checkout, 'package.json'), '{"type":"module"}');
+    copyFileSync(join(dir, 'cli.mjs'), join(checkout, 'dist/cli.js'));
+    for (const sub of ['templates', 'examples/import', 'examples/maintenance'])
+      cpSync(resolve(sub), join(checkout, sub), { recursive: true });
+    const readme = readFileSync('README.md', 'utf8')
+      .replaceAll('\r\n', '\n')
+      .split('**Green-tag release.**')[1]!
+      .split('**Batch land.**')[0]!;
+    const blocks = [...readme.matchAll(/```powershell\n([\s\S]*?)\n```/g)].map((m) => m[1]);
+    const script = join(dir, 'recipes.ps1');
+    writeFileSync(
+      script,
+      `$ErrorActionPreference = 'Stop'
+function Read-Host { $env:ADOPT_CHECKOUT }
+function gh { '[{"title":"Imported","url":"https://example.org/1"}]'; $global:LASTEXITCODE = 0 }
+function npm { if ($args[0] -eq 'outdated') { '{"zed":{"current":"1.0.0","latest":"1.2.0"}}'; $global:LASTEXITCODE = 1 } else { $global:LASTEXITCODE = 0 } }
+function git { $global:LASTEXITCODE = 0 }
+${blocks.join('\n')}
+`,
+    );
+    const result = spawnSync('pwsh', ['-NoProfile', '-File', script], {
+      cwd: adopter,
+      encoding: 'utf8',
+      windowsHide: true,
+      env: { ...process.env, ADOPT_CHECKOUT: checkout, TICKETS: join(dir, 'tickets.json') },
+    });
+    expect(result.status, result.stderr).toBe(0);
+    expect(existsSync(join(adopter, '.github/workflows/release.yml'))).toBe(true);
+    expect(existsSync(join(adopter, '.github/workflows/adlc-checks.yml'))).toBe(true);
+    expect(JSON.parse(readFileSync(join(dir, 'tickets.json'), 'utf8'))).toHaveLength(2);
+    for (const file of ['issues.json', 'outdated.json'])
+      expect(existsSync(join(adopter, '.scratch', file))).toBe(false);
+  });
 });

@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 export function createTickets(rows) {
   const cli = process.env.ADLC_CLI ?? fileURLToPath(new URL('../../dist/cli.js', import.meta.url));
   for (const { title, source, body } of rows) {
-    const result = execFileSync(
+    execFileSync(
       process.execPath,
       [
         cli,
@@ -20,8 +20,7 @@ export function createTickets(rows) {
         '-',
         '--json',
       ],
-      { input: body, encoding: 'utf8', windowsHide: true },
+      { input: body, stdio: ['pipe', 'inherit', 'inherit'], windowsHide: true },
     );
-    process.stdout.write(result);
   }
 }

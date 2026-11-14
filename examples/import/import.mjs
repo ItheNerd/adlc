@@ -78,6 +78,7 @@ try {
     createTickets(rows);
   }
 } catch (e) {
-  process.stderr.write(`${e.message}\nNEXT: node examples/import/import.mjs --help\n`);
+  if (!e.status)
+    process.stderr.write(`${e.message}\nNEXT: node examples/import/import.mjs --help\n`);
   process.exitCode = e.status || 2;
 }

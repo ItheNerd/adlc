@@ -11,13 +11,14 @@ permissions:
 jobs:
   required-checks:
     runs-on: ubuntu-latest # Hosted runner tools only; no adopter runtime/toolchain assumed.
-    timeout-minutes: 5 # Fail rather than waiting indefinitely for absent or unfinished checks.
+    timeout-minutes: 5 # Bound API calls; the gate checks once and refuses pending checks without polling.
     env:
       # One exact, unique job/status name per line. Include your FULL suite, not just a fast lane.
       # Match branch protection and matrix job names; skipped/neutral/missing checks fail closed.
+      # checks.yml runs checks on default-branch pushes, including new squash/merge commit SHAs.
+      # The adlc witness in ci.yml is PR-only; do not require it on a release commit SHA.
       REQUIRED_CHECKS: |
         checks
-        adlc
     steps:
       - uses: actions/github-script@v8 # Pin actions to reviewed commit SHAs and update with your bot.
         with:
@@ -51,7 +52,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           RELEASE_TAG: ${{ github.ref_name }} # Pass tag text as data, never interpolate it into shell code.
-        run: gh release create "$RELEASE_TAG" --verify-tag --generate-notes
+        shell: bash
+        run: |
+          flags=()
+          # SemVer prerelease tags must not become ordinary stable GitHub releases.
+          if [[ "$RELEASE_TAG" =~ ^v?[0-9]+\.[0-9]+\.[0-9]+- ]]; then flags+=(--prerelease); fi
+          gh release create "$RELEASE_TAG" --verify-tag --generate-notes "${flags[@]}"
 # Enable tag protection: trusted humans/bots create immutable release tags; no forced updates.
 # Configure .github/release.yml for changelog categories if wanted. A rerun of an existing release
 # refuses rather than replacing it. For provenance publishing, add your stack's job after the gate.

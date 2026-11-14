@@ -5,6 +5,8 @@
 name: adlc-checks
 on:
   pull_request:
+  push:
+    branches: [main] # Use your default branch: squash/merge commits need their OWN green checks before tagging.
 permissions:
   contents: read
 jobs:
@@ -24,9 +26,10 @@ jobs:
       - name: Every verify.checks entry of the base adlc.yaml (those without env ready)
         shell: bash
         run: |
-          if ! config=$(git show "origin/$GITHUB_BASE_REF:adlc.yaml" 2>/dev/null); then
-            echo "::notice::No adlc.yaml on $GITHUB_BASE_REF yet: no checks to run."
-            exit 0
+          base=${GITHUB_BASE_REF:-$GITHUB_REF_NAME} # pull_request has a base; push uses the default branch itself.
+          if ! config=$(git show "origin/$base:adlc.yaml" 2>/dev/null); then
+            echo "::error::No adlc.yaml on $base: publish the check policy first."
+            exit 1
           fi
           version=
           while read -r name value _; do
@@ -34,7 +37,7 @@ jobs:
           done <<EOF
           $config
           EOF
-          git remote set-head origin "$GITHUB_BASE_REF" # adlc reads the base config without the network
+          git remote set-head origin "$base" # adlc reads the base config without the network
           npx -y "adlc-loop@$version" hook ci
 # Pin action versions to reviewed SHAs; let Renovate/Dependabot propose pin updates.
 # Optional matrix: add `strategy: { fail-fast: false, matrix: { os: [ubuntu-latest,

@@ -476,16 +476,24 @@ and do not measure agent effort:
 The adopter [release template](templates/release.yml) resolves a tag to its commit and requires
 every named check/status to succeed on that SHA before `gh release create --generate-notes`.
 It publishes a GitHub release; add your own registry/provenance/deploy job after the same gate.
-From this checkout, PowerShell:
+Start in your **adopter project's directory**. Keep a separate ADLC checkout built with
+`npm ci --ignore-scripts` and `npm run build` in that checkout. These PowerShell recipes prompt
+for its path; they keep the current directory as the adopter project. Templates are shipped in
+the npm package, but these examples require the checkout because `examples/` is not packaged.
 
 ```powershell
+$ADLC = (Resolve-Path (Read-Host 'Path to the built ADLC checkout')).Path
 New-Item -ItemType Directory -Force .github/workflows | Out-Null
-Copy-Item templates/release.yml .github/workflows/release.yml
+Copy-Item (Join-Path $ADLC 'templates/release.yml') .github/workflows/release.yml
+Copy-Item (Join-Path $ADLC 'templates/checks.yml') .github/workflows/adlc-checks.yml
 ```
 
 Review `REQUIRED_CHECKS` in that copy: use exact unique job names, including your full suite and
-every required matrix job. Merge it to the default branch. Protect release tags against replacement,
-keep branch checks up to date (or use a merge queue), and let CI finish on the release commit.
+every required matrix job. In `adlc-checks.yml`, change `push.branches: [main]` to your default
+branch and add your stack's setup/install steps. Merge both workflows to that branch. Its push
+runs `checks` on the new squash/merge SHA; wait for that run before tagging. The `adlc` witness
+is PR-only and is not a required release-commit check. Protect release tags against replacement
+and keep branch checks up to date (or use a merge queue).
 Choose an unused tag matching your project's version source; for a first `v0.1.0` release:
 
 ```powershell
@@ -494,7 +502,8 @@ git push origin v0.1.0
 ```
 
 Missing, failed, skipped and unfinished checks refuse the release. Rerun the failed release workflow
-in Actions after CI turns green. Existing releases are never overwritten. No package manager is assumed.
+in Actions after CI turns green. SemVer prerelease tags (such as `v1.0.0-rc.1`) create prereleases.
+Existing releases are never overwritten. No package manager is assumed.
 See [checks.yml](templates/checks.yml) for cache, matrix, slow-last and headed-browser job comments.
 
 **Dependency audit.** Choose your ecosystem's audit command; for an npm project, run literally:
@@ -520,43 +529,47 @@ verify:
 Require the CI job that runs these checks. An audit reports known advisories; it does not update
 dependencies. The following intake creates reviewable update work instead.
 
-**Maintenance intake.** From this checkout after `npm run build`, targeting the initialized ADLC
-project in your current directory (or set `ADLC_CLI` to an absolute installed `cli.js`):
+**Maintenance intake.** Run from your initialized adopter project, using the separate built checkout:
 
 ```powershell
+$ADLC = (Resolve-Path (Read-Host 'Path to the built ADLC checkout')).Path
+$env:ADLC_CLI = Join-Path $ADLC 'dist/cli.js'
 New-Item -ItemType Directory -Force .scratch | Out-Null
 try {
   npm outdated --json | Set-Content -Encoding utf8 .scratch/outdated.json
   if ($LASTEXITCODE -gt 1) { throw "npm outdated failed" }
-  node examples/maintenance/outdated.mjs --file .scratch/outdated.json --minor-only
+  node (Join-Path $ADLC 'examples/maintenance/outdated.mjs') --file .scratch/outdated.json --minor-only
   if ($LASTEXITCODE) { throw "Maintenance intake failed; rerun after fixing its error" }
 } finally { Remove-Item -LiteralPath .scratch/outdated.json -ErrorAction SilentlyContinue }
 ```
 
-`npm outdated` exits 1 when updates exist. `--minor-only` includes stable same-major minor/patch
-updates and skips unknown/prerelease versions; omit it to review all updates. Tickets use
-`adlc:outdated:<package>` sources and keep `needs-review`. Schedule the recipe monthly with your
-host scheduler. Reruns reuse existing non-dropped source tickets, without refreshing their body;
-after resolving an update, a human can drop its intake ticket to admit a later update for that package.
+`npm outdated` exits 1 when updates exist; per-package workspace arrays are accepted.
+`--minor-only` includes stable same-major updates, restricting 0.x to patch updates within its
+minor; it skips unknown/prerelease versions. Omit it to review all updates. Tickets use
+`adlc:outdated:<package>:<target-version>` sources and keep `needs-review`: the same target
+reuses a non-dropped ticket, while a newer target creates new work even after an earlier ticket
+is done. Schedule the recipe monthly with your host scheduler.
 
 For backlog adoption, the [import example](examples/import/import.mjs) accepts a UTF-8 JSON array
 or CSV with `title`, `url` (or `source`) and optional `body`; it copies those fields only. Quoted CSV
-commas, quotes and multiline bodies are supported. Export GitHub issues to a file, then import:
+commas, quotes and multiline bodies are supported. From the adopter project, export then import:
 
 ```powershell
+$ADLC = (Resolve-Path (Read-Host 'Path to the built ADLC checkout')).Path
+$env:ADLC_CLI = Join-Path $ADLC 'dist/cli.js'
 New-Item -ItemType Directory -Force .scratch | Out-Null
 try {
   gh issue list --state open --limit 1000 --json title,url,body | Set-Content -Encoding utf8 .scratch/issues.json
   if ($LASTEXITCODE) { throw "Issue export failed" }
-  node examples/import/import.mjs --file .scratch/issues.json
+  node (Join-Path $ADLC 'examples/import/import.mjs') --file .scratch/issues.json
   if ($LASTEXITCODE) { throw "Backlog import failed; rerun after fixing its error" }
 } finally { Remove-Item -LiteralPath .scratch/issues.json -ErrorAction SilentlyContinue }
 ```
 
 Use `--file backlog.csv` for an existing CSV export. Both examples validate the whole input before
 creating tickets, call `adlc ticket new --source` with argv and stdin rather than shell text, and
-keep no cursor or local deduplication ledger. Reruns after partial failures reuse non-dropped source
-tickets. Imported tickets need human triage before starting; neither example starts work or fetches inputs.
+use tracker-owned source deduplication. Imported tickets need human triage before starting;
+neither example starts work or fetches inputs. Delegated CLI refusals retain their reason and NEXT.
 
 **Batch land.** Loop over `adlc status --json` rows at stage `land`; run `adlc land <key>` for
 each, in `blocked_by` order; on a refusal follow its NEXT and continue the other chains. On a
