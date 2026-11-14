@@ -400,6 +400,25 @@ its signed merge and honours `--rm` (the push is the command's evident follow-on
 Cap 5,600: pay by simplification; an ADR may raise it to at most 5,640. Spark's run-6 count continues at
 `d3b0128` and is reconciled after.
 
+## R78: the baseline check must prove tests pass (2026-11-14)
+
+Opus's traceability audit 3 at `adlc@26cd8c4` ([traceability-3](../../reviews/traceability-3.md), `c772731`;
+two Spark attempts lost to provider network drops, Fable at its usage limit): B1–B48 36 met, 7 partial
+(recipes B1/B45, judgements B22/B23/B29, seam-only B26/B28), 0 not met; brief 15 met, 3 partial (#8, #9,
+#17), 0 not met. Every cited test passed when run; 19 of 21 broken mechanisms failed their cited tests (B8's
+unblock ordering and B9's start gate survived; uncited tests catch them). Majors: `test/baseline.test.ts`
+proves only that a cited title substring exists, so a never-run or empty test satisfies it; brief #9's
+141-row reference ledger was not re-audited.
+
+Ruling, one Sol pass after R77: (1) the baseline check matches whole titles, treats `runIf`/`skipIf` as
+skipped, and fails unless every cited test passed in the same `npm test` run (read the run's JSON report,
+no second run); (2) cite the tests that catch B8 and B9; re-file B18 as met with its test; give each
+judgement row its own specific evidence; (3) make `split.children-unblock-parent` cheaper so it fits the
+default timeout. Brief #9: benchmark runs 4–6 re-audited all reference rows (super-board 53, symphony-forge
+56, sdlc-loop 34) with 0 GAP from live runs and re-read sources ([RECONCILE-6](../../benchmark/RECONCILE-6.md));
+that Part A supersedes the 141-row ledger as #9's evidence. #8 (context-appropriate testing) and the
+recipe/judgement/seam rows stay as R59 ruled; the release notes list them plainly.
+
 ## Environment facts learned
 
 - On 2026-11-11 the owner's global git config had `core.fsmonitor=true`; each temporary test repo left a
