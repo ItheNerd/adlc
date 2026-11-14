@@ -419,6 +419,14 @@ default timeout. Brief #9: benchmark runs 4–6 re-audited all reference rows (s
 that Part A supersedes the 141-row ledger as #9's evidence. #8 (context-appropriate testing) and the
 recipe/judgement/seam rows stay as R59 ruled; the release notes list them plainly.
 
+Addendum, 2026-11-14: the owner found and deleted stray files left by agents. The director found 59
+`adlc-*` directories in the user temp folder created by the suite (`browser`, `compare`, `latency`,
+`release`, `usage`, `packed`, `ports`; e.g. `test/browser-verify.test.ts:7,53` `mkdtemp(tmpdir())` without
+removal) and removed the 46 older than 3 hours, plus 15 merged worktrees and 28 merged branches. The same
+pass adds (4): every test and example creates scratch only under the run's scratch directory
+(`test/helpers/global.ts`) or removes it in `finally`, and a guard test fails if a full run leaves any new
+`adlc-*` entry in the OS temp folder.
+
 ## Environment facts learned
 
 - On 2026-11-11 the owner's global git config had `core.fsmonitor=true`; each temporary test repo left a
