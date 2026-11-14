@@ -427,6 +427,23 @@ pass adds (4): every test and example creates scratch only under the run's scrat
 (`test/helpers/global.ts`) or removes it in `finally`, and a guard test fails if a full run leaves any new
 `adlc-*` entry in the OS temp folder.
 
+## R79: v1 feature packages (2026-11-14)
+
+The owner asked on 2026-11-14 for ADLC to be feature-rich as a software factory. Spark's proposal
+([features-v1-spark](../../council/features-v1-spark.md), `e2358d3`) ranks eight additions by real-world
+gain per line (~36 core lines, the rest in `templates/` and `examples/`, outside the core cap) and keeps
+cut, with rulings, stacking, a daemon, token ledgers, dynamic plugins, draft PRs, an owned scanner, a web
+board, quarantine-as-bypass, multi-repo refs and preview provisioning.
+
+Ruling: build all eight in three packages with disjoint files. A "Ship safely" (adopter release template,
+CI template cache/matrix, backlog import and maintenance-intake examples; no `src/`) starts now in its own
+worktree. B "Never miss a human stop" (`notify.on_wait` argv, best-effort, never authority) and C "Trust
+the checks" (dependency-audit and push-protection doctor rows, flake-rate example) start after R77 lands,
+in their own worktrees, beside the R78 pass. Each package: failing test first, examples tested with stubs
+(no network), reviewed by a model other than its author. Core cap: simplify first; one integration ADR may
+raise the total by at most the packages' net (≤ +40). Notifications and audits carry no authority (DESIGN
+§15).
+
 ## Environment facts learned
 
 - On 2026-11-11 the owner's global git config had `core.fsmonitor=true`; each temporary test repo left a
