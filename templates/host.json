@@ -99,7 +99,15 @@
       "(?:^|[;&|()])\\s*node(?:js)?\\b[^\\r\\n;&|]*(?:\\s-[a-z]*[ep]\\b|\\s--(?:eval|print)(?:=|\\s))",
       "Inline Node programs require human review; use a checked-in script"
     ],
-    ["(?:^|[;&|()])\\s*rimraf(?:\\s|$)", "Ask a human before recursive deletion"]
+    ["(?:^|[;&|()])\\s*rimraf(?:\\s|$)", "Ask a human before recursive deletion"],
+    [
+      "(?:^|[;&|()])\\s*git\\s+[^\\r\\n;&|]*(?:\\bconfig\\s+[^\\r\\n;&|]*(?:adlc\\.trustAnchor|core\\.hooksPath)\\b|(?:adlc\\.trustAnchor|core\\.hooksPath)\\s*=|--config-env[=\\s]+(?:adlc\\.trustAnchor|core\\.hooksPath))",
+      "Trust anchors and hook configuration are human-only"
+    ],
+    [
+      "(?:^|[;&|()])\\s*(?:cmd(?:\\.exe)?\\s+/c\\s+)?(?:find\\b[^\\r\\n;&|]*\\s-exec(?:dir)?|xargs(?:\\s+(?:-[ILnPsE]|--(?:replace|max-args|max-lines|max-procs|max-chars|eof))\\s+\\S+|\\s+-(?![ILnPsE](?=\\s)|-(?:replace|max-args|max-lines|max-procs|max-chars|eof)(?=\\s))\\S+)*)\\s+(?:\"[^\"\\r\\n]*[/\\\\]|[^\\s]*[/\\\\])?rm(?:\\.exe)?\"?(?:\\s|$)",
+      "Ask a human before delegated deletion"
+    ]
   ],
   "secretFiles": "(?:^|[\\\\/\\s:\"'=])(?:[\\w-]*\\.env[\\d]*(?:\\.(?!(?:example|sample|template)(?:$|[^\\w.-]))[\\w.-]+)?|\\.adlc\\.env|id_(?:rsa|ed25519|ecdsa)|\\.npmrc|\\.git-credentials|credentials(?:\\.json)?|service-account[\\w.-]*\\.json|[^\\s\\\\/]+\\.pem)(?=$|[^\\w.-])",
   "keyLiterals": "sk-(?:ant-|proj-)[A-Za-z0-9_-]{20,}|sk-[A-Za-z0-9]{24,}|(?:AKIA|ASIA)[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}|xox[baprs]-[A-Za-z0-9-]{12,}|AIza[A-Za-z0-9_-]{35}|-----BEGIN [A-Z ]*PRIVATE KEY-----|(?:api[_-]?key|secret|token|password|passwd)[A-Za-z_]*[\"']?\\s*[:=]\\s*[\"'][A-Za-z0-9_/+=.-]{24,}[\"']",
@@ -116,5 +124,16 @@
   "editTools": ["Edit", "Write", "MultiEdit", "NotebookEdit"],
   "secretReason": "Secret files must stay out of the transcript; read .env.example",
   "keyReason": "Possible live credential: use an environment variable",
-  "pushReason": "Base-branch pushes are human-only"
+  "pushReason": "Base-branch pushes are human-only",
+  "gitOptions": [
+    ["--no-v", "--no-verify"],
+    ["--for", "--force"],
+    ["--force-w", "--force-with-lease"],
+    ["--force-i", "--force-if-includes"],
+    ["--m", "--mirror"],
+    ["--de", "--delete"],
+    ["--pru", "--prune"],
+    ["--ha", "--hard"],
+    ["--al", "--all"]
+  ]
 }

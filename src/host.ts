@@ -45,6 +45,10 @@ function shellCommands(text: string, depth = 0): string[] {
     }
     if (!words.length) continue;
     words[0] = program(words[0]);
+    if (words[0] === 'git')
+      for (let i = 1; i < words.length; i++)
+        for (const [prefix, option] of policy.gitOptions)
+          if (words[i]!.startsWith(prefix) && option!.startsWith(words[i]!)) words[i] = option!;
     const shell = /^(bash|sh|zsh|dash|ksh|cmd|pwsh|powershell|eval)$/.test(words[0]!);
     const at =
       words[0] === 'eval' ? 0 : words.findIndex((w) => /^(-[a-z]*c|\/c|-command)$/i.test(w));

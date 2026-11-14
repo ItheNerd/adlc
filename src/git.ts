@@ -151,9 +151,17 @@ export class Git {
     refuse(r.code === 0, 'sync.worktree', `git -C "${cwd}" status`, r.stderr);
     this.refs.set(ref, sha);
   }
-  /** A non-force push; `absent` also requires that the remote ref does not exist yet. */
+  /** Session pushes never force; absent atomically leases creation and the admission fence. */
   async push(sha: string, ref: string, absent = false) {
-    const lease = absent ? [`--force-with-lease=refs/heads/${ref}:`] : [];
+    const admission = 'adlc/admission';
+    const lease = absent
+      ? [
+          '--atomic',
+          `--force-with-lease=refs/heads/${ref}:`,
+          `--force-with-lease=refs/heads/${admission}:${(await this.tip(`origin/${admission}`)) ?? ''}`,
+          `${sha}:refs/heads/${admission}`,
+        ]
+      : [];
     return this.run(['push', '--porcelain', 'origin', `${sha}:refs/heads/${ref}`, ...lease]);
   }
   async accepted(sha: string, ref: string, absent = false) {

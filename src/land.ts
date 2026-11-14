@@ -250,7 +250,9 @@ async function land(git: Git, config: Config, doc: Document, input: unknown) {
     await confirmApproval(git, doc, merge);
     await approval(git, config, doc, merge, 'merge', 'sign');
     await git.adopt(ref, merge, before);
-    throw boundary;
+    if (!(await git.accepted(merge, git.branch))) throw boundary;
+    s.state = 'done';
+    return landed(doc);
   }
   const metric = C.brief(C.section(doc.body, 'Brief')).measure?.split('/')[0]!.trim();
   if (metric) {
@@ -274,6 +276,7 @@ export const commands: Command<Git, Config, Document>[] = [
     async run({ git, config, doc, values }) {
       const result = await land(git, config, doc, values.input);
       if (!values.rm) return result;
+      process.chdir(dirname(git.common));
       await down(await repository(dirname(git.common)), config, doc.meta.key, true, false);
       return {
         ...result,

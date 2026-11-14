@@ -30,9 +30,10 @@ test('R67.land.non-hosted-agent-has-no-push-next-without-hook', async () => {
   expect.soft(agent.next.cmd).not.toContain('git push');
   expect(await f.r.git(['rev-parse', 'HEAD'], f.at)).toBe(before);
   const human = await f.run(['land', 't-1']);
-  expect(human.problems[0].id).toBe('gh.not-hosted');
-  expect(human.next.cmd).toBe('git push origin HEAD:main');
-  await f.r.git(['push', 'origin', 'HEAD:main'], f.at);
+  expect(human.code, JSON.stringify(human)).toBe(0);
+  expect(await f.r.git(['rev-parse', 'main'], f.r.bare)).toBe(
+    await f.r.git(['rev-parse', 'HEAD'], f.at),
+  );
   const completed = await f.run(['land', 't-1'], { env: { ADLC_AGENT: '1' } });
   expect(completed.code).toBe(8);
   expect(completed.problems[0]?.id).toBe('land.agent-merge');

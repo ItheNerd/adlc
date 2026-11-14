@@ -40,20 +40,28 @@ test.concurrent('doctor.guide-skill-missing-warns (F1): a guide whose skill is m
   ]);
 });
 
-test.concurrent('land.not-hosted (X1): without a GitHub origin, repairs work and land names the human escape', async () => {
+test.concurrent('land.not-hosted (X1): without a GitHub origin, human land pushes and repairs still work', async () => {
   const s = await ready();
   const stderr =
     'none of the git remotes configured for this repository point to a known GitHub host. To tell gh about a new GitHub host, please use `gh auth login`\n';
   await s.github({ ...green, rules: [{ match: [], code: 1, stderr }] });
   const land = await s.run(['land', 't-1']);
-  expect([land.code, land.problems[0].id, land.next.cmd]).toEqual([
-    3,
-    'gh.not-hosted',
-    'git push origin HEAD:main',
-  ]);
-  expect(land.problems[0].msg).toMatch(/not a GitHub repository/);
+  expect(land.code, JSON.stringify(land)).toBe(0);
+  expect(await s.r.git(['rev-parse', 'main'], s.r.bare)).toBe(
+    await s.r.git(['rev-parse', 'HEAD'], s.at),
+  );
   // The repair path and other writes are not masked by a GitHub read that cannot succeed.
-  const regress = await s.run(['regress', 't-1', 'build', '--kind', 'narrow', '--reason', 'Fix']);
+  const repair = await ready();
+  await repair.github({ ...green, rules: [{ match: [], code: 1, stderr }] });
+  const regress = await repair.run([
+    'regress',
+    't-1',
+    'build',
+    '--kind',
+    'narrow',
+    '--reason',
+    'Fix',
+  ]);
   expect([regress.code, regress.data?.stage]).toEqual([0, 'build']);
   // Positive control: a real GitHub failure still blocks writes once a PR may be open.
   const t = await ready();

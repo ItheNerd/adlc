@@ -53,6 +53,10 @@ a run shares; `helpers/global.ts` owns the run's scratch directory.
   run one at a time, after the parallel files (`timed` project in `vite.config.ts`). Only a test
   with a wall-clock limit sets `{ retry: 2 }` (three attempts at the unchanged limit), since
   another build on the machine can still slow one run; nothing else is retried.
+- The literal README walkthrough also runs in `timed`: it drives one full shell session
+  under its unchanged 300-second child deadline and 360-second outer limit (ADR 0043).
+- File workers are capped at two; per-file concurrency and explicit clone races remain
+  unchanged so signed lifecycle flows retain headroom inside the existing limits (ADR 0043).
 - The run fails at teardown if any temp repo started a `git fsmonitor--daemon`: spawn git with
   the inherited env (`test.env` in `vite.config.ts` turns fsmonitor off), never a stripped one.
 

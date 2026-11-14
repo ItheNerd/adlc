@@ -174,8 +174,7 @@ test('R73.F-H: cleanup publishes the local evidence-prune commit before removing
   await s.r.git(['commit', '-m', 'evidence'], s.at);
   await s.r.git(['push', 'origin', 'HEAD'], s.at);
   const landed = await s.run(['land', 't-1']);
-  expect(landed.next.cmd, JSON.stringify(landed)).toBe('git push origin HEAD:main');
-  await s.r.git(['push', 'origin', 'HEAD:main'], s.at);
+  expect(landed.code, JSON.stringify(landed)).toBe(0);
   const head = await s.r.git(['rev-parse', 'HEAD'], s.at);
   expect(await s.r.git(['rev-parse', 'origin/adlc/t-1'], s.at)).not.toBe(head);
   const cleaned = await s.run(['env', 'down', 't-1', '--rm'], { at: s.r.cwd });

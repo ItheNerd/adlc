@@ -1,4 +1,4 @@
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { parse, stringify } from 'yaml';
 import { beforeAll, expect, test } from 'vite-plus/test';
@@ -10,6 +10,7 @@ import { hook, localRepo } from './helpers/local.js';
 import { baseHistory } from '../src/approval.js';
 import { repository } from '../src/git.js';
 import { proc } from '../src/proc.js';
+import { hash } from '../src/session.js';
 
 const body =
   '## Problem\nP\n## Outcome\nO\n## Out of scope\nN\n## Verification\n- `src/app.ts` exports `hello`';
@@ -118,10 +119,73 @@ test('R76.F-O: two-clone handoff lands non-hosted without another human stop', a
   expect((await built(r, b)).code).toBe(0);
   expect((await r.run(['advance', 't-1'], b)).code).toBe(0);
   expect((await cleanReview(b)).code).toBe(0);
-  const land = await r.run(['land', 't-1'], b);
-  expect(land.next.cmd, JSON.stringify(land)).toBe('git push origin HEAD:main');
-  await r.git(['push', 'origin', 'HEAD:main'], b);
-  expect((await r.run(['doctor', '--ci'], b)).code).toBe(0);
+  const land = await r.run(['land', 't-1', '--rm'], b);
+  expect(land.code, JSON.stringify(land)).toBe(0);
+  expect(land.next.cmd).toBe('adlc status --ready');
+  expect(await stat(b).catch(() => null)).toBeNull();
+  expect(await r.git(['rev-parse', 'adlc/t-1'], clone)).toBe(
+    await r.git(['rev-parse', 'main'], r.bare),
+  );
+  await r.git(['merge', '--ff-only', 'origin/main'], clone);
+  const ci = await r.run(['doctor', '--ci'], clone);
+  expect(ci.code, JSON.stringify(ci)).toBe(0);
+  expect((await r.run(['status', 't-1'], clone)).data.rows[0].state).toBe('done');
+});
+
+test('R77.F-S: a foreign clone cannot take a forged release or replace its token hash', async () => {
+  for (const replace of [false, true]) {
+    const { r, at } = await fixture();
+    if (replace)
+      await r.session(at, (d) => {
+        d.meta.claim.token_hash = hash('attacker-release');
+      });
+    await r.session(at, (d) => {
+      d.meta.claim.holder = null;
+      if (replace) d.meta.claim.release = 'attacker-release';
+    });
+    const clone = join(r.dir, 'thief/clone');
+    await r.git(['clone', r.bare, clone]);
+    await r.git(['config', 'user.name', 'Thief'], clone);
+    await r.git(['config', 'user.email', 'thief@example.invalid'], clone);
+    const before = await r.git(['rev-parse', 'origin/adlc/t-1'], clone);
+    const result = await r.run(['take', 't-1'], clone, { ADLC_AGENT: '1' });
+    expect.soft(result.problems[0]?.id, JSON.stringify(result)).toBe('ci.approval');
+    expect.soft(await r.git(['rev-parse', 'adlc/t-1'], r.bare)).toBe(before);
+    if (!replace) {
+      const overlap = await r.run(
+        [
+          'ticket',
+          'new',
+          'Overlap',
+          '--size',
+          'xs',
+          '--files',
+          'src/**',
+          '--body',
+          body,
+          '--start',
+        ],
+        clone,
+        { ADLC_AGENT: '1' },
+      );
+      expect.soft(overlap.problems[0]?.id, JSON.stringify(overlap)).toBe('ci.approval');
+    }
+  }
+});
+
+test('R77.F-R2: agent doctor cannot bootstrap a missing anchor; human fix can', async () => {
+  const { r, at } = await fixture();
+  await r.git(['config', '--local', '--unset', 'adlc.trustAnchor']);
+  const agent = await r.run(['doctor', '--fix'], at, { ADLC_AGENT: '1' });
+  expect(
+    (await proc(['git', 'config', '--local', '--get', 'adlc.trustAnchor'], { cwd: at })).code,
+  ).toBe(1);
+  expect(agent.code, JSON.stringify(agent)).toBe(3);
+  expect(JSON.stringify(agent)).toContain('human');
+  await r.run(['doctor', '--fix'], at);
+  expect(await r.git(['config', '--local', '--get', 'adlc.trustAnchor'])).toBe(
+    await r.git(['rev-parse', 'origin/main']),
+  );
 });
 
 test('R76.F-Q.coverage: empty and partial AC confirmations cannot produce a clean code review', async () => {

@@ -119,11 +119,8 @@ test('land.rm-removes-clean-worktree / land.no-double-run-after-push', async () 
   expect(first.problems[0].id).toBe('land.merge');
   expect((await fixture.run(['approve', 't-1'])).code).toBe(0);
   const inside = join(at, 'src');
-  const refused = await fixture.run(['land', 't-1', '--rm'], { at: inside });
-  expect(refused.problems[0].id).toBe('env.rm-inside');
-  expect(await stat(at)).toBeDefined();
-  // --rm is invoked from outside the worktree, just like env down --rm.
-  const done = await fixture.run(['land', 't-1', '--rm'], { at: r.cwd, env: { ADLC_AGENT: '1' } });
+  // R77: land leaves even a descendant cwd before invoking guarded cleanup.
+  const done = await fixture.run(['land', 't-1', '--rm'], { at: inside });
   expect(done.code, JSON.stringify(done)).toBe(0);
   expect(await stat(at).catch(() => null)).toBeNull();
 });

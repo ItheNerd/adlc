@@ -2,9 +2,10 @@ import { quote, refuse, refusal, Refusal, type Command } from './contracts.js';
 import defaults from '../templates/vocabulary.json' with { type: 'json' };
 import { identity, holds, loadSession, now, commitSession, sessionPath } from './session.js';
 import { park, pushFirst, checkpoint, readInput, view } from './session.js';
-import { recordAnswers, type Document, sessionSchema } from './session.js';
+import { recordAnswers, type Document, sessionSchema, hash } from './session.js';
 import * as C from './contracts.js';
-import { authorize, checkSigning } from './approval.js';
+import { approval, authorize, checkSigning } from './approval.js';
+import { randomBytes } from 'node:crypto';
 
 import { z } from 'zod';
 import { type Tracker, createTracker } from './tracker/index.js';
@@ -57,6 +58,8 @@ export async function admit(
       .filter((ref) => /^origin\/adlc\/t-[1-9]\d*$/.test(ref))
       .map((ref) => loadSession(git, ref.split('/').at(-1)!, ref)),
   );
+  for (const doc of docs)
+    if (!doc.meta.claim.holder) await approval(git, config, doc, doc.tip, 'human');
   const live = docs.filter(
       (doc) =>
         doc.meta.key !== ticket.key && C.isLive(doc.meta, merged.has(sessionPath(doc.meta.key))),
@@ -111,6 +114,11 @@ async function workspace(git: Git, config: Config, key: string) {
     },
   };
 }
+async function claim(git: Git, epoch: number) {
+  const secret = randomBytes(32).toString('hex');
+  await git.exec(['config', '--local', `adlc.release${hash(secret).slice(7)}`, secret]);
+  return { holder: await identity(git), epoch, at: now(), token_hash: hash(secret) };
+}
 async function take(git: Git, config: Config, key: string, steal: boolean) {
   refuse(!(await createTracker(git, config).done(key)), 'take.terminal', `adlc status ${key}`);
   refuse(!steal || !C.isAgent(), 'take.human', `adlc take ${key}`);
@@ -118,6 +126,7 @@ async function take(git: Git, config: Config, key: string, steal: boolean) {
     { path, attach } = await workspace(git, config, key),
     me = await identity(git);
   let doc = await loadSession(git, key, `origin/${ref}`);
+  await approval(git, config, doc, doc.tip, 'human');
   refuse(!C.terminal(doc.meta), 'take.terminal', 'adlc status');
   const local = await git.tip(ref);
   if (local && !(await git.ancestor(local, doc.tip))) {
@@ -133,12 +142,12 @@ async function take(git: Git, config: Config, key: string, steal: boolean) {
     doc = await pushFirst(
       git,
       key,
-      (d) => {
+      async (d) => {
         const holder = d.meta.claim.holder;
         refuse(!holder || steal, 'claim.held', `adlc status ${key}`, `Ask ${holder} to handoff`);
         if (steal)
           d.body = C.putSection(d.body, 'Handoff', `stolen from ${holder}@${d.meta.claim.epoch}`);
-        d.meta.claim = { holder: me, epoch: d.meta.claim.epoch + 1, at: now() };
+        d.meta.claim = await claim(git, d.meta.claim.epoch + 1);
       },
       steal,
       steal ? authorize(git, config) : undefined,
@@ -216,15 +225,21 @@ export const commands: Command<Git, Config, Document>[] = [
           ticket: { ref: key, kind: ticket.kind, rev: revision(ticket) },
           base: { branch: git.branch, sha: base },
           human: [...new Set([...config.human.gates, ...human])],
-          claim: { holder: await identity(git), epoch: 1, at: now() },
+          claim: await claim(git, 1),
           rounds: { repair: 0, plan: 0, cap: config.rounds.cap, rung: 0, red: {} },
         });
         const doc = { meta, body: C.putSection('', 'Brief', '') };
         if (v['allow-overlap']) recordAnswers(doc, ['start --allow-overlap'], false);
         const sha = await commitSession(git, doc, base);
         if (v['allow-overlap']) await authorize(git, config)(doc, sha);
-        if (!(await git.accepted(sha, ref, true)))
-          throw refusal('start.exists', 'adlc next', 'Another clone started this ticket');
+        if (!(await git.accepted(sha, ref, true))) {
+          refuse(!(await git.tip(`origin/${ref}`)), 'start.exists', `adlc take ${key}`);
+          throw refusal(
+            'start.admission',
+            'adlc status --ready',
+            'Concurrent admission changed; check live sessions',
+          );
+        }
         await git.update(ref, sha);
         await attach();
         await launch?.(path);
@@ -267,12 +282,17 @@ export const commands: Command<Git, Config, Document>[] = [
       );
       if (v.commit) await checkpoint(git, config, doc, { paths: rest, message: note });
       refuse(!cwd || (await git.clean(cwd)), 'handoff.dirty', 'git commit');
-      const { holder, epoch } = doc.meta.claim;
+      const { holder, epoch, token_hash } = doc.meta.claim;
+      const secret = (
+        await git.run(['config', '--local', '--get', `adlc.release${token_hash?.slice(7)}`])
+      ).stdout.trim();
+      refuse(hash(secret) === token_hash, 'claim.lost', `adlc take ${key} --steal`);
       const release = (d: Document) => {
         const same = d.meta.claim.holder === holder && d.meta.claim.epoch === epoch;
         refuse(same, 'claim.lost', `adlc status ${key}`);
         d.body = C.putSection(d.body, 'Handoff', message);
         d.meta.claim.holder = null;
+        d.meta.claim.release = secret;
       };
       const data = view(await pushFirst(git, key, release, false));
       const next = { cmd: `adlc status ${key}`, why: to ? `Taken on ${to}` : 'Claim released' };

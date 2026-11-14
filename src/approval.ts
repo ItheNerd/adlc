@@ -6,7 +6,7 @@ import { createInterface } from 'node:readline/promises';
 import { configSchema, type Config } from './config.js';
 import { parseDocument } from 'yaml';
 import { type Git, isSha, snapshot } from './git.js';
-import { section, inScope, refuse, refusal, Refusal, quote } from './contracts.js';
+import { section, inScope, refuse, refusal, Refusal, quote, isAgent } from './contracts.js';
 import { hash, loadSession, sessionPath, type Document } from './session.js';
 import probe from '../templates/signing-test.json' with { type: 'json' };
 import { proc } from './proc.js';
@@ -87,10 +87,17 @@ export async function approval(
         s = entry.meta,
         a = prev?.claim,
         b = s.claim;
+      const released = !!b.release && hash(b.release) === a?.token_hash;
       const claim = !a
         ? b.epoch === 1
-        : (a.epoch === b.epoch && (a.holder === b.holder || b.holder === null)) ||
-          (a.holder === null && b.holder !== null && b.epoch === a.epoch + 1);
+        : (a.epoch === b.epoch &&
+            a.token_hash === b.token_hash &&
+            (a.holder === b.holder ? a.release === b.release : b.holder === null && released)) ||
+          (a.holder === null &&
+            b.holder !== null &&
+            b.epoch === a.epoch + 1 &&
+            !!b.token_hash &&
+            !b.release);
       const stop =
         !prev?.wait ||
         JSON.stringify(prev.wait) === JSON.stringify(s.wait) ||
@@ -223,6 +230,7 @@ export async function baseHistory(git: Git, fix = false) {
   }
   if (trusted && !anchor) {
     refuse(fix, 'ci.approval', 'adlc doctor --fix', policy.anchorMissing);
+    refuse(!isAgent(), 'ci.approval', 'adlc doctor --fix', 'Trust anchor writes are human-only');
     await git.exec(['config', '--local', 'adlc.trustAnchor', head]);
   }
   return verified;

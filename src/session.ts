@@ -46,6 +46,8 @@ export const sessionSchema = z
       holder: z.string().nullable(),
       epoch: z.number().int().positive(),
       at,
+      token_hash: digest.optional(),
+      release: z.string().optional(),
     }),
     brief_hash: digest.nullable(),
     scope: z.array(z.string()),

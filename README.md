@@ -233,8 +233,8 @@ adlc env down t-1 --rm                 # remove the worktree after landing
 To pick up a repaired default branch before land, `adlc update t-1` merges it into the session
 branch and moves the session's base, so the build gate counts only the session's own paths; rerun
 `adlc proof t-1` afterwards. `land` refuses unless the default branch requires status checks. Without GitHub (a local or
-other-host origin) `land` exits 3 with `gh.not-hosted` and `NEXT: git push origin HEAD:main`: a
-human confirms and signs the exact merge tree before following that push NEXT. The merge keeps
+other-host origin) human `land` confirms, signs and pushes the exact merge tree itself. Use
+`land --rm` to remove the clean worktree in the same command. The merge keeps
 the old base as its first parent, so subsequent lands and base CI verify its signed history.
 The push marks the ticket done; repairs
 (`adlc regress`) keep working. With a GitHub origin but `gh` signed out, `land` exits 7 (`gh.failed`):
@@ -481,7 +481,7 @@ and do not measure agent effort:
 
 **Batch land.** Loop over `adlc status --json` rows at stage `land`; run `adlc land <key>` for
 each, in `blocked_by` order; on a refusal follow its NEXT and continue the other chains. On a
-non-hosted origin the human confirms each signed boundary and follows its printed push NEXT.
+non-hosted origin the human confirms each signed merge; land pushes it and `--rm` cleans up.
 Cleanup syncs itself. Keep signed mode's strict up-to-date protection and empty bypass lists.
 
 **Browser performance.** Use the [browser verifier](examples/browser-verify/check.mjs) and

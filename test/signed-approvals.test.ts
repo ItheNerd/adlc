@@ -100,9 +100,10 @@ test('R73.F-J: non-hosted human land signs the pushed tree for subsequent base h
   const s = await signedReady();
   await s.github({ rules: [{ match: [], code: 1, stderr: 'none of the git remotes are GitHub' }] });
   const result = await s.run(['land', 't-1']);
-  expect(result.code, JSON.stringify(result)).toBe(3);
-  expect(result.next.cmd).toBe('git push origin HEAD:main');
-  await s.r.git(['push', 'origin', 'HEAD:main'], s.at);
+  expect(result.code, JSON.stringify(result)).toBe(0);
+  expect(await s.r.git(['rev-parse', 'main'], s.r.bare)).toBe(
+    await s.r.git(['rev-parse', 'HEAD'], s.at),
+  );
   const ci = await s.run(['doctor', '--ci']);
   expect(ci.code, JSON.stringify(ci)).toBe(0);
   const again = await s.run(['land', 't-1']);

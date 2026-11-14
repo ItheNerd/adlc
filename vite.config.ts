@@ -2,7 +2,7 @@ import { availableParallelism } from 'node:os';
 import { defineConfig } from 'vite-plus';
 
 const all = 'test/**/*.test.ts';
-const timed = 'test/**/*performance.test.ts';
+const timed = ['test/**/*performance.test.ts', 'test/closing-readme.test.ts'];
 const ignorePatterns = ['dist/**', '.agents/**', '.claude/**', 'assets/**', 'docs/**'];
 
 export default defineConfig({
@@ -35,24 +35,25 @@ export default defineConfig({
     // on first use, and shared by every file and worker (test/helpers/cli.ts).
     globalSetup: ['test/helpers/global.ts'],
     // Files run in parallel; each test owns a temp repo under the run's scratch directory.
-    // R76: signed lifecycle cases exhaust their unchanged limits at 6 files x 3 tests on Windows.
-    // Keep explicit races and per-file concurrency; bound competing process trees (ADR 0042).
-    maxWorkers: Math.max(1, Math.min(3, Math.floor(availableParallelism() / 2))),
+    // R77: bound competing Windows process trees; retain explicit races and per-file concurrency.
+    // Two files keep signed flows within their unchanged limits under concurrent verification (ADR 0043).
+    maxWorkers: Math.max(1, Math.min(2, Math.floor(availableParallelism() / 2))),
     maxConcurrency: 3,
     // Full-ticket flows drive over twenty CLI steps; under Windows suite load they take 200 s.
     testTimeout: 240_000,
     hookTimeout: 240_000,
+    // Timing tests and the literal README's fixed child deadline need an uncontended process budget.
     // A `perf.*` test asserts wall time (DESIGN §12: status over 100 branches in under 5 s), so
     // its files run after the parallel ones, one test at a time, with nothing else of this run
     // competing for processes. Another build on the machine still can, so the two tests with a
     // wall-clock limit carry `retry: 2` themselves; no other test is retried.
     projects: [
-      { extends: true, test: { name: 'parallel', include: [all], exclude: [timed] } },
+      { extends: true, test: { name: 'parallel', include: [all], exclude: timed } },
       {
         extends: true,
         test: {
           name: 'timed',
-          include: [timed],
+          include: timed,
           fileParallelism: false,
           sequence: { groupOrder: 1 },
         },

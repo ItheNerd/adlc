@@ -176,12 +176,23 @@ test.concurrent('env.ports-exhaustion-recovers', async () => {
   const { a, at } = await session({ machines: ['fix2-ports'] });
   const base = Number((await a.run(['env', 'up', 't-1'])).json.data.ADLC_PORT_BASE);
   await rm(join(at, '.adlc.env'));
+  // Force an initial skip, then free it: the observed base need not be the first candidate.
+  const skipped = await occupy(base);
+  let r;
+  try {
+    r = await a.run(['env', 'up', 't-1']);
+    expect(Number(r.json.data.ADLC_PORT_BASE)).not.toBe(base);
+  } finally {
+    await skipped.close();
+  }
   const held: Awaited<ReturnType<typeof occupy>>[] = [];
   try {
-    for (let i = 0; i < 20; i++)
-      held.push(await occupy(20000 + (((base - 20000) / 10 + i) % 1000) * 10));
-    const r = await a.run(['env', 'up', 't-1']);
-    expect([r.code, r.json.problems[0].id]).toEqual([7, 'env.ports']);
+    for (let i = 0; i < 20 && r.code === 0; i++) {
+      held.push(await occupy(Number(r.json.data.ADLC_PORT_BASE)));
+      await rm(join(at, '.adlc.env'));
+      r = await a.run(['env', 'up', 't-1']);
+    }
+    expect([r.code, r.json.problems[0]?.id], r.stdout + r.stderr).toEqual([7, 'env.ports']);
     expect(r.json.next.cmd).toBe('adlc env up t-1');
   } finally {
     await Promise.all(held.map((s) => s.close()));

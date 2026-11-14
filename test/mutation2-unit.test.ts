@@ -11,7 +11,14 @@ import { approvals as landApprovals, commands as landCommands, doctorChecks } fr
 import { proc } from '../src/proc.js';
 import { verifyProofs } from '../src/proof.js';
 import { approvals as reviewApprovals, gates as reviewGates } from '../src/review.js';
-import { serialize, sessionPath, validCite, type Document, type Session } from '../src/session.js';
+import {
+  hash,
+  serialize,
+  sessionPath,
+  validCite,
+  type Document,
+  type Session,
+} from '../src/session.js';
 import { approve, commands as stageCommands, verifyGate } from '../src/stages.js';
 import { commands as statusCommands } from '../src/status.js';
 import { commands as trackerCommands, createTracker } from '../src/tracker/index.js';
@@ -421,13 +428,22 @@ test('handoff.refused-for-a-terminal-session-and-a-claim-that-changed', async ()
   const none = { worktree: async () => null } as unknown as Git;
   for (const state of ['done', 'dropped'] as const)
     expect(await handoff(none, document(session({ state })))).toBe('3 session.terminal'); /* A29 */
-  // The published claim moved on (another epoch) after this command read the session.
-  const published = document(session({ claim: { holder: 'box/0000', epoch: 2, at } }));
-  const git = writable([ticket()], { 't-1': published });
-  expect(await handoff(git, document(session()))).toBe('5 claim.lost'); /* A30 */
-  const taken = document(session({ claim: { holder: 'other/0001', epoch: 1, at } }));
-  const elsewhere = writable([ticket()], { 't-1': taken });
-  expect(await handoff(elsewhere, document(session()))).toBe('5 claim.lost'); /* A30 */
+  // A valid local token reaches the fence against a changed published epoch or holder.
+  const secret = 'unit-release',
+    token_hash = hash(secret);
+  const held = document(session({ claim: { ...session().claim, token_hash } }));
+  for (const claim of [
+    { holder: 'box/0000', epoch: 2, at },
+    { holder: 'other/0001', epoch: 1, at },
+  ]) {
+    const git = writable([ticket()], { 't-1': document(session({ claim })) });
+    const original = git.run.bind(git);
+    git.run = (args, options) =>
+      args.join(' ') === `config --local --get adlc.release${token_hash.slice(7)}`
+        ? Promise.resolve({ code: 0, stdout: secret, stderr: '', timedOut: false })
+        : original(args, options);
+    expect(await handoff(git, held)).toBe('5 claim.lost'); /* A30 */
+  }
 });
 test('start-and-take.refused-offline', async () => {
   const git = memoryGit([ticket()]);

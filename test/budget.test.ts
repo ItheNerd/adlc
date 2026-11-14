@@ -10,9 +10,9 @@ const lines = (paths: string[]) =>
         .filter((line) => line.trim()).length,
     0,
   );
-// R76: plan re-admission, merge checks and local trust after simplification (ADR 0042).
-test('budget.src: at most 5,600 non-blank runtime source lines (R76, ADR 0042)', () => {
-  expect(lines(globSync('src/**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}'))).toBeLessThanOrEqual(5_600);
+// R77: token-bound release, atomic admission and human land cleanup (ADR 0043).
+test('budget.src: at most 5,640 non-blank runtime source lines (R77, ADR 0043)', () => {
+  expect(lines(globSync('src/**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}'))).toBeLessThanOrEqual(5_640);
 });
 test('budget.prose: at most 900 non-blank shipped agent prose lines', () => {
   const paths = [
@@ -24,17 +24,17 @@ test('budget.prose: at most 900 non-blank shipped agent prose lines', () => {
   ].filter(existsSync);
   expect(lines(paths)).toBeLessThanOrEqual(900);
 });
-// ADR 0037: structural checks paid by data extraction; measured sizes rounded up to ten.
+// ADRs 0037/0043: measured module sizes rounded up to ten.
 const overrides: Record<string, number> = {
-  'approval.ts': 270,
-  'claim.ts': 290,
+  'approval.ts': 280,
+  'claim.ts': 310,
   'cli.ts': 210,
   'config.ts': 210,
   'contracts.ts': 420,
   'env.ts': 330,
-  'git.ts': 310,
-  'host.ts': 240,
-  'land.ts': 390,
+  'git.ts': 320,
+  'host.ts': 250,
+  'land.ts': 400,
   'proc.ts': 120,
   'proof.ts': 230,
   'review.ts': 190,
