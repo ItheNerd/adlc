@@ -75,3 +75,30 @@ Not in `src/`; file it separately.
 Tests (231 lines) and the two scripts are proportionate. `import.mjs`'s hand-rolled CSV parser (~35 lines) is the only
 sizeable piece and is tested. Trim ADR 0044's verification narrative and the README's repeated "no cursor / reruns reuse
 non-dropped tickets" sentences (said three times).
+
+## Re-verification of a7a62a5 (2026-11-14)
+
+Fresh clone at `a7a62a5`, `npm ci`, build, scratch HOME, same real-CLI project as before. `src/` still unchanged.
+New test: 16/16 pass; `adlc-*` in the OS temp folder 13 before, 13 after (also 13 after all mutation runs).
+
+| Finding | Result | Evidence |
+| --- | --- | --- |
+| Major 1 gate vs squash/merge SHA | fixed (static) | `checks.yml` gains `push: branches: [main]`; `release.yml` requires only `checks` (not the PR-only `adlc`); README says to wait for the push run. Live GitHub: not proven. |
+| Major 2 recipes | fixed | Ran all three recipes from the adopter dir with `$ADLC` = checkout: templates copied, maintenance and import created tickets, `.scratch` left empty. |
+| Major 3 done-ticket silence | fixed | Source is `adlc:outdated:<pkg>:<latest>`; same target gives `merged_into`, newer target `1.3.0` created a ticket. |
+| Minor 1 swallowed reason | fixed | Unpublished config now prints the `config.missing` JSON and keeps exit 3. |
+| Minor 2 0.x minor | fixed | `0.1.0->0.2.0` skipped, `0.1.0->0.1.5` ticketed. |
+| Minor 3 workspace arrays | fixed | Array entries accepted and deduped; a malformed array entry still gives `Invalid dependency`. npm emitting arrays: still not proven. |
+| Minor 4 untested gate rules | fixed | Mutants "no sort" and "status overrides check" now each fail 1 test. BOM mutant not re-run (still not proven). |
+| Minor 5 comment, prereleases | fixed; annotated-tag peel not proven | Comment corrected; `--prerelease` for `-rc` tags, mutant fails the test. |
+| Minor 6 ADR bloat | fixed | 68 to 45 lines. |
+
+Extra breaks that each fail the new tests: version dropped from the source (2 fail), 0.x minor accepted, `--prerelease`
+removed, push trigger removed (2 fail), CLI output swallowed.
+
+New findings (minor):
+1. `checks.yml` now exits 1 when the base branch has no `adlc.yaml` (was a notice and exit 0). The PR that first adds
+   `adlc.yaml` and the workflow fails a required `checks` job (chicken and egg; needs admin bypass). Static reading, not proven live.
+2. Per-target sources leave one open ticket per newer version for the same package if earlier ones are not resolved
+   (`1.1.0` and `1.2.0` both ticketed in my run). Likely acceptable noise; a human drops stale ones.
+3. The recipes set `$env:ADLC_CLI` for the whole PowerShell session; later adlc runs in that session use that CLI.
