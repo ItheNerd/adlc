@@ -257,3 +257,39 @@ GOAL state at `a484927` on 2026-11-12), not the B1–B32 / 17 baseline written 2
 The runtime source cap is 5,420, via R58 (5,200, superseding R51's 4,600) → R60 (5,300
 for the dogfood pass, back to 5,200 after) → R64 (5,350 for the parity pass) → R67
 (5,420, ADR 0035); the 4,600 in "Non-negotiables" item 2 is stale history.
+
+## State as of `adlc@8b77a64` (2026-11-15) — supersedes the states above
+
+### Done since 03a3231
+
+- R72 (`ff69662`): every human-only authority signed and verified by land/CI, a tokenizer accident-guard hook parser, S3/S4/S7 cut toward symphony-forge; Spark re-verified (`1564db7` recount 80 vs 83, `0a15d28` security: 1 major steal bypass → R75).
+- R73 (`4d09abb`, with R74): F-J human land issues the signed merge tag over the pushed tree (batch land works), F-H `env down --rm` pushes unpushed evidence, F25 stacking CUT for v1.
+- R74 (`4d09abb`; ruling `bf72b95`): six usability folds adopted (`d1e0e65`); quickstart findings fixed (`f40e6da`: Q1/Q5/Q6 majors, Q2–Q4/Q7–Q10 minors); doctor exits 0 with a named warning on non-hosted origins; Spark re-verified all 12 fixed with 1 minor M1 (`e421520`).
+- R75 (`2092219`; ruling `9372b65`): unsigned `take --steal` closed (11-path audit, ADR 0041) and the 13 intermittent suite failures fixed; two clean full runs of 1,152 tests.
+- R76 (`d3b0128`; ruling `bbc974b`): all run-5 defects fixed (F-O/F-P/F-Q/F-R/F-M, hook leaks); cap raised to 5,600 (ADR 0042); two clean full runs of 1,161 tests.
+- R77 (`575beab`; ruling `5dfb3e4`): run-6 defects fixed (F-S token-bound release, F-R2 human-only anchor writes, hook prefix leaks, F-N admission, land push + `--rm`); cap 5,640 (ADR 0043).
+- R78 (ruling `3dd73b8`, addendum `055eb41`; fix in flight, uncommitted): the baseline check must prove every cited test passed in the same run; scratch ownership guard for tests/examples.
+- R79 (ruling `7c6f637`): eight v1 features in three packages (`e2358d3`); package A "Ship safely" merged (`e8e5646`); packages B and C in flight.
+
+### Benchmark
+
+- Run 5 at `2092219` ([RECONCILE-5](../benchmark/RECONCILE-5.md), `7649e51`; Opus `a66b176`, Spark `63f6f95`): 0 GAP; scored usability TIE vs symphony-forge, safety LOSS (M4 3.5 vs 4.5), resilience TIEs — NOT objectively better; R76 fixes every item.
+- Run 6 at `d3b0128` ([RECONCILE-6](../benchmark/RECONCILE-6.md), `26cd8c4`; Opus `8592670`, Spark `7ee6f48`): 0 GAP; 12 WIN / 3 TIE / 0 LOSS — objectively better per §4; F-S/F-R2/F-N and hook leaks fixed under R77 with a confirming count to follow.
+
+### Audits
+
+- Traceability audit 3 ([traceability-3](../reviews/traceability-3.md), `c772731`) at `26cd8c4` (code-identical to `d3b0128`): baseline B1–B48 36 met / 7 partial (recipes B1/B45, judgements B22/B23/B29, seams B26/B28) / 0 not met; brief 15 met / 3 partial (#8, #9, #17); 19 of 21 broken mechanisms failed their cited tests. Two majors: `test/baseline.test.ts` proves only that cited names exist (a never-run or vacuous test satisfies it), and brief #9's 141-row ledger was not re-audited → R78.
+
+### Budget
+
+- Runtime source cap 5,640 non-blank lines (R77, ADR 0043), read from `test/budget.test.ts` on 2026-11-15; shipped agent prose ≤ 900; per-module ceilings equal measured size rounded up to ten.
+
+### Remaining, in order
+
+1. Land the R78 pass (in flight, uncommitted at this commit).
+2. Packages B ("Never miss a human stop") and C ("Trust the checks") (R79, in flight in their own worktrees beside R78).
+3. Independent reviews of R78/B/C by models other than the authors; merge.
+4. One confirming two-counter benchmark on the merged tree.
+5. Three-model release verdict.
+6. Release notes `docs/release/0.1.0.md` (fill the `<<SHA>>`/`<<TESTS>>`/`<<LINES>>` placeholders).
+7. Owner items in `docs/release/owner-items.md` (`8b77a64`): remove the stray key, create the real approval key, push `bootstrap` and open the PR, hosted CI with branch protection and the trust-anchor variable, live Claude Code and Codex sessions, one real GitHub landing, live SSH handoff, `npm publish` as `adlc-loop`.
