@@ -1,15 +1,9 @@
 import { refuse, refusal, Refusal, type Command, type Flags } from './contracts.js';
 import type { Stage } from './contracts.js';
-import { hash, validCite, loadSession, now, writeSession, readInput } from './session.js';
+import { hash, validCite, loadSession, now, readInput } from './session.js';
 import { badInput, pushFirst, checkpoint, recordAnswers } from './session.js';
-import {
-  stop,
-  view,
-  type Document,
-  type Gate,
-  type Approval,
-  type ApprovalRule,
-} from './session.js';
+import { stop, view, writeSession as save } from './session.js';
+import type { Document, Gate, Approval, ApprovalRule } from './session.js';
 import { authorize, approval } from './approval.js';
 import { admit } from './claim.js';
 import { createTracker } from './tracker/index.js';
@@ -29,6 +23,29 @@ import { revision, type Ticket } from './tracker/markdown.js';
 
 export const cardText = (name: string) =>
   readFile(new URL(`../cards/${name}.md`, import.meta.url), 'utf8');
+async function notify(git: Git, config: Config, doc: Document) {
+  const { key, stage, wait } = doc.meta,
+    argv = config.notify.on_wait;
+  if (!wait || !argv.length) return;
+  const vars: Record<string, string> = { key, stage, reason: wait.reason };
+  const args = argv.map((a) => a.replace(/\{(key|stage|reason)\}/g, (_, n: string) => vars[n]!));
+  const failed = await proc(args as [string, ...string[]], { cwd: git.root, timeoutMs: 4000 }).then(
+    (r) => r.code !== 0 || r.timedOut,
+    () => true,
+  );
+  if (failed) process.stderr.write('notify.on_wait: failed (exit, launch or timeout)\n');
+}
+async function writeSession(git: Git, doc: Document, config: Config, offline = false) {
+  if (!config.notify.on_wait.length) return save(git, doc, offline);
+  const tip = doc.tip,
+    previous = (await loadSession(git, doc.meta.key)).meta.wait;
+  try {
+    return await save(git, doc, offline);
+  } finally {
+    if (doc.tip !== tip && JSON.stringify(previous) !== JSON.stringify(doc.meta.wait))
+      await notify(git, config, doc);
+  }
+}
 export function next(doc: Document) {
   const s = doc.meta;
   if (C.terminal(s)) return { cmd: 'adlc status --ready', why: 'Choose new work' };
@@ -74,7 +91,7 @@ export async function integrity(
     const frozen = landing(doc);
     if (!inspect && !frozen && s.wait?.reason !== 'scope-change') {
       stop(doc, 'scope-change', ['Approve the changed Brief or ticket?']);
-      await writeSession(git, doc);
+      await writeSession(git, doc, config);
     }
     const out = C.regressCmd(s.key, 'grill', 'Brief or ticket changed');
     const cmd = frozen ? out : `adlc ${inspect ? 'advance' : 'approve'} ${s.key}`;
@@ -111,7 +128,7 @@ const stageGates = {
     refuse(!gaps, 'brief.criteria', `adlc advance ${key} --input -`, gaps);
     doc.body = C.putSection(doc.body, 'Brief', text);
     stop(doc, 'approve-brief', [`Approve ${b.disposition} Brief?`]);
-    await writeSession(git, doc);
+    await writeSession(git, doc, config);
     throw refusal('brief.approval', `adlc approve ${key}`);
   },
   gather: async ({ git, doc, input }: GateContext) => {
@@ -168,7 +185,7 @@ Disposition: proceed`;
     let error = caught;
     if (error instanceof Refusal && error.id === 'brief.human-interview') {
       stop(doc, 'reserved', [C.examples.interview!]);
-      await writeSession(git, doc);
+      await writeSession(git, doc, config);
       error = refusal('human.wait', next(doc).cmd, error.message);
     }
     if (error instanceof Refusal) Object.assign(error, { data: { ...view(doc), worktree } });
@@ -456,14 +473,14 @@ export function commands(
             if (error instanceof Refusal && error.code === 2 && batch) error.fix = example;
             if (!(error instanceof Refusal) || error.id !== 'review.repair') throw error;
             regressTo(doc, 4, 'narrow', error.message);
-            await writeSession(git, doc, true);
+            await writeSession(git, doc, config, true);
             throw refusal('review.repair', next(doc).cmd, error.message, s.wait ? 4 : 3);
           }
           s.gates[s.stage] = await gateStamp(git, config, s.stage, (await git.tip('HEAD'))!, 'cli');
           if ((s.stage === 'plan' || s.stage === 'verify') && s.human.includes(s.stage))
             stop(doc, 'policy', [`Approve ${s.stage}?`]);
           else s.stage = C.stages[C.stages.indexOf(s.stage) + 1]!;
-          await writeSession(git, doc);
+          await writeSession(git, doc, config);
           if (s.wait) throw refusal('policy.gate', `adlc approve ${key}`, s.stage);
         } while (names[s.stage] && Object.hasOwn(payload ?? {}, names[s.stage]!));
         return output(doc);
@@ -472,7 +489,7 @@ export function commands(
     {
       ...C.commandInfo('stages.regress'),
 
-      async run({ git, doc, rest: [target], values: v }) {
+      async run({ git, config, doc, rest: [target], values: v }) {
         const s = doc.meta,
           kind = C.stringFlag(v, 'kind'),
           reason = C.stringFlag(v, 'reason'),
@@ -489,14 +506,14 @@ export function commands(
         refuse(index <= C.stages.indexOf(s.stage), 'regress.forward', `adlc next ${s.key}`);
         await extension.leave?.(git, doc);
         regressTo(doc, index, kind!, reason);
-        await writeSession(git, doc, true);
+        await writeSession(git, doc, config, true);
         return output(doc);
       },
     },
     {
       ...C.commandInfo('stages.wait'),
 
-      async run({ git, doc, values: v }) {
+      async run({ git, config, doc, values: v }) {
         const reason = C.stringFlag(v, 'reason'),
           questions = C.listFlag(v, 'q');
         refuse(
@@ -508,7 +525,7 @@ export function commands(
         );
         refuse(doc.meta.state === 'running', 'wait.active', next(doc).cmd);
         stop(doc, reason as 'reserved', questions);
-        await writeSession(git, doc);
+        await writeSession(git, doc, config);
         return output(doc, 4);
       },
     },
@@ -548,6 +565,7 @@ export function commands(
           if (approvingBrief && candidate.meta.brief_hash)
             await approval(git, config, candidate, sha, 'brief', 'sign');
         });
+        if (approved.meta.wait?.at !== doc.meta.wait?.at) await notify(git, config, approved);
         return output(approved);
       },
     },
@@ -573,6 +591,7 @@ export function commands(
           await extension.leave?.(git, d);
         };
         const doc = await pushFirst(git, key, change, true, authorize(git, config));
+        if (!existing.meta.wait) await notify(git, config, doc);
         const status = v.defer ? 'open' : 'dropped';
         await tracker.write(key, { status }, v.defer ? undefined : body);
         return output(doc, 0);

@@ -33,11 +33,7 @@ const relative = z
   .string()
   .regex(/^(?![/\\]|[A-Za-z]:)(?!.*(\.\.|\\)).+$/, 'Repository-relative path');
 const line = z.string().regex(/^[^\p{Cc}\p{Cf}]{1,80}$/u, 'One line of 1 to 80 characters');
-const protectedCommand = z
-  .string()
-  .min(2)
-  .max(200)
-  .regex(/[^*\s]/);
+const protectedCommand = z.string().check(z.minLength(2), z.maxLength(200), z.regex(/[^*\s]/));
 const unique = (values: unknown[]) => new Set(values).size === values.length;
 const some = <T extends z.ZodType>(item: T) =>
   z.optional(z.array(item).min(1).refine(unique, 'Duplicate value'));
@@ -86,6 +82,7 @@ const configObject = z.strictObject({
     )
     .prefault({}),
   intake: z.strictObject({ sources: strings }).default({ sources: [] }),
+  notify: z.strictObject({ on_wait: argv.default([]) }).prefault({}),
   protect: z.strictObject({
     paths: strings,
     main_checkout: z.boolean(),
@@ -171,8 +168,9 @@ export const configSchema = configObject.catchall(z.unknown()).superRefine((c, c
     ...Object.values(c.verify.checks).flatMap((check) => check.run),
   ];
   if (unknownTemplate(templated, templates)) bad('Unknown template');
-  const edits = c.verify.on_edit.flatMap((r) => r.run);
-  if (unknownTemplate(edits, [...templates, 'file'])) bad('Unknown on_edit template');
+  if (c.verify.on_edit.some((r) => unknownTemplate(r.run, [...templates, 'file'])))
+    bad('Unknown on_edit template');
+  if (unknownTemplate(c.notify.on_wait, ['key', 'stage', 'reason'])) bad('Unknown notify template');
 });
 export type Config = z.infer<typeof configSchema>;
 let warnedUnsigned = false;
