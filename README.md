@@ -533,13 +533,16 @@ dependencies. The following intake creates reviewable update work instead.
 
 ```powershell
 $ADLC = (Resolve-Path (Read-Host 'Path to the built ADLC checkout')).Path
-$env:ADLC_CLI = Join-Path $ADLC 'dist/cli.js'
 New-Item -ItemType Directory -Force .scratch | Out-Null
 try {
   npm outdated --json | Set-Content -Encoding utf8 .scratch/outdated.json
   if ($LASTEXITCODE -gt 1) { throw "npm outdated failed" }
-  node (Join-Path $ADLC 'examples/maintenance/outdated.mjs') --file .scratch/outdated.json --minor-only
-  if ($LASTEXITCODE) { throw "Maintenance intake failed; rerun after fixing its error" }
+  $intakeCliBefore = $env:ADLC_CLI
+  try {
+    $env:ADLC_CLI = Join-Path $ADLC 'dist/cli.js'
+    node (Join-Path $ADLC 'examples/maintenance/outdated.mjs') --file .scratch/outdated.json --minor-only
+    if ($LASTEXITCODE) { throw "Maintenance intake failed; rerun after fixing its error" }
+  } finally { $env:ADLC_CLI = $intakeCliBefore }
 } finally { Remove-Item -LiteralPath .scratch/outdated.json -ErrorAction SilentlyContinue }
 ```
 
@@ -548,7 +551,10 @@ try {
 minor; it skips unknown/prerelease versions. Omit it to review all updates. Tickets use
 `adlc:outdated:<package>:<target-version>` sources and keep `needs-review`: the same target
 reuses a non-dropped ticket, while a newer target creates new work even after an earlier ticket
-is done. Schedule the recipe monthly with your host scheduler.
+is done. Older unfinished intake tickets receive a superseded note and `needs-review`/`superseded`
+labels, so only the current target remains for triage. Existing labels, body and completed work
+are preserved. Replaying an already superseded export does not reactivate it. Schedule monthly;
+rerun after partial failures to finish any supersession notes.
 
 For backlog adoption, the [import example](examples/import/import.mjs) accepts a UTF-8 JSON array
 or CSV with `title`, `url` (or `source`) and optional `body`; it copies those fields only. Quoted CSV
@@ -556,13 +562,16 @@ commas, quotes and multiline bodies are supported. From the adopter project, exp
 
 ```powershell
 $ADLC = (Resolve-Path (Read-Host 'Path to the built ADLC checkout')).Path
-$env:ADLC_CLI = Join-Path $ADLC 'dist/cli.js'
 New-Item -ItemType Directory -Force .scratch | Out-Null
 try {
   gh issue list --state open --limit 1000 --json title,url,body | Set-Content -Encoding utf8 .scratch/issues.json
   if ($LASTEXITCODE) { throw "Issue export failed" }
-  node (Join-Path $ADLC 'examples/import/import.mjs') --file .scratch/issues.json
-  if ($LASTEXITCODE) { throw "Backlog import failed; rerun after fixing its error" }
+  $intakeCliBefore = $env:ADLC_CLI
+  try {
+    $env:ADLC_CLI = Join-Path $ADLC 'dist/cli.js'
+    node (Join-Path $ADLC 'examples/import/import.mjs') --file .scratch/issues.json
+    if ($LASTEXITCODE) { throw "Backlog import failed; rerun after fixing its error" }
+  } finally { $env:ADLC_CLI = $intakeCliBefore }
 } finally { Remove-Item -LiteralPath .scratch/issues.json -ErrorAction SilentlyContinue }
 ```
 
@@ -570,6 +579,7 @@ Use `--file backlog.csv` for an existing CSV export. Both examples validate the 
 creating tickets, call `adlc ticket new --source` with argv and stdin rather than shell text, and
 use tracker-owned source deduplication. Imported tickets need human triage before starting;
 neither example starts work or fetches inputs. Delegated CLI refusals retain their reason and NEXT.
+The CLI override is restored immediately after each command, including on failure.
 
 **Batch land.** Loop over `adlc status --json` rows at stage `land`; run `adlc land <key>` for
 each, in `blocked_by` order; on a refusal follow its NEXT and continue the other chains. On a

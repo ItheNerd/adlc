@@ -13,7 +13,7 @@ Tracker-owned sources provide idempotency; intake keeps `needs-review` and start
 ## Review fixes
 
 - Major 1: checks run on default-branch pushes, including new squash/merge SHAs; release
-  requires that commit's `checks`, not the PR-only `adlc` witness. Missing policy fails.
+  requires that commit's `checks`, not the PR-only `adlc` witness. Missing policy fails on pushes.
   `adopt.release.merge-sha` runs the checks shell and stubbed gh API/release command for both
   merge methods: green PR checks alone refuse; green commit checks permit release.
 - Major 2: README prompts for a separate built checkout and uses absolute joined paths from
@@ -32,13 +32,21 @@ Tracker-owned sources provide idempotency; intake keeps `needs-review` and start
   exercised through the actual release shell in `adopt.release.prerelease`.
 - Minor 6: condensed this ADR and repeated README deduplication text.
 
+Re-verification at bootstrap `d824696` confirmed all prior fixes. Its three new minors have
+failing-first regressions: `adopt.checks.bootstrap` allows a first-policy PR without executing
+head policy but keeps pushes fail-closed; `adopt.maintenance.supersedes` notes older unfinished
+tickets and adds `needs-review`/`superseded`, preserving original labels, Verification, done and
+unrelated tickets, with no repeated edits or stale-export reactivation; `adopt.recipes` now
+checks both unset and existing CLI overrides. README restores the override in command-local
+`finally` blocks. Supersession edits use the public CLI, never human-only drop or stop commands.
+
 ## Verification and limits
 
 New defect regressions failed before their fixes. Validation and mutation runs are offline;
 all scratch/cache stays in the worktree and per-case scratch/exports use `finally` cleanup.
 `npm run typecheck` and scoped example/test lint passed. `npm run test:fast --
-test/closing-docs.test.ts` passed all 406 tests in 15 files, including budget/layers/docs;
-the targeted example file also passed all 16 tests. Docs use the supported built-CLI
+test/closing-docs.test.ts` passed all 409 tests in 15 files, including budget/layers/docs
+and all 19 example tests. Docs use the supported built-CLI
 `ADLC_TEST_CLI` override; the existing packed-helper scratch-placement issue is outside scope.
 The full lifecycle suite is expensive and is not rerun for this example/template fix round.
 Live GitHub and non-Windows recipe execution remain unverified. Protect tags from replacement,

@@ -13,6 +13,7 @@ import { join, resolve } from 'node:path';
 import { compileFunction } from 'node:vm';
 import { parse } from 'yaml';
 import { expect, test } from 'vite-plus/test';
+import { section } from '../src/contracts.js';
 
 function sandbox(
   run: (
@@ -30,6 +31,21 @@ function sandbox(
       `
       import { existsSync, readFileSync, writeFileSync } from 'node:fs';
       const argv = process.argv.slice(2), path = process.env.TICKETS;
+      const rows = existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : [];
+      if (argv[0] === 'status') {
+        process.stdout.write(JSON.stringify({ data: { rows: rows.map((r, i) => ({ key: 't-' + (i + 1), stage: r.stage ?? 'triage', state: r.done ? 'done' : 'open' })) } })); process.exit(0);
+      }
+      if (argv[0] === 'ticket' && argv[1] === 'list') {
+        process.stdout.write(JSON.stringify({ data: { rows: rows.map((r, i) => ({ ...r, key: 't-' + (i + 1), status: r.status ?? 'open', sources: [r.source], labels: r.labels ?? ['needs-review'] })) } })); process.exit(0);
+      }
+      if (argv[0] === 'ticket' && argv[1] === 'edit') {
+        const row = rows[Number(argv[2].slice(2)) - 1];
+        row.body = readFileSync(0, 'utf8');
+        row.labels = argv.filter(a => a.startsWith('--label=')).map(a => a.slice(8));
+        row.edits = (row.edits ?? 0) + 1;
+        writeFileSync(path, JSON.stringify(rows));
+        process.stdout.write(JSON.stringify({ data: { key: argv[2] } })); process.exit(0);
+      }
       if (argv[0] !== 'ticket' || argv[1] !== 'new') throw Error('unexpected command');
       const source = argv[argv.indexOf('--source') + 1];
       if (!source || !argv.includes('--body')) throw Error('missing source/body');
@@ -39,7 +55,6 @@ function sandbox(
         process.stdout.write(JSON.stringify({ problems: [{ id: 'config.missing' }], next: { cmd: 'git push origin main' } }));
         process.exit(3);
       }
-      const rows = existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : [];
       if (!argv[2].startsWith('--title=')) throw Error('missing title');
       if (!rows.some(row => row.source === source)) rows.push({ source, title: argv[2].slice(8), body });
       if (existsSync(path + '.fail') && readFileSync(path + '.fail', 'utf8') === source) process.exit(7);
@@ -455,43 +470,106 @@ test('adopt.release.prerelease: SemVer RC tags pass --prerelease to gh', () => {
   expect(result.stdout).toContain('--prerelease');
 });
 
-test('adopt.recipes: literal PowerShell runs from an adopter directory with a separate checkout path containing spaces', () => {
-  sandbox((dir) => {
-    const checkout = join(dir, 'ADLC checkout'),
-      adopter = join(dir, 'adopter');
-    mkdirSync(join(checkout, 'dist'), { recursive: true });
-    mkdirSync(adopter);
-    writeFileSync(join(checkout, 'package.json'), '{"type":"module"}');
-    copyFileSync(join(dir, 'cli.mjs'), join(checkout, 'dist/cli.js'));
-    for (const sub of ['templates', 'examples/import', 'examples/maintenance'])
-      cpSync(resolve(sub), join(checkout, sub), { recursive: true });
-    const readme = readFileSync('README.md', 'utf8')
-      .replaceAll('\r\n', '\n')
-      .split('**Green-tag release.**')[1]!
-      .split('**Batch land.**')[0]!;
-    const blocks = [...readme.matchAll(/```powershell\n([\s\S]*?)\n```/g)].map((m) => m[1]);
-    const script = join(dir, 'recipes.ps1');
-    writeFileSync(
-      script,
-      `$ErrorActionPreference = 'Stop'
+test.each([undefined, 'previous-cli.js'])(
+  'adopt.recipes: literal PowerShell preserves ADLC_CLI=%s from an adopter directory',
+  (previous) => {
+    sandbox((dir) => {
+      const checkout = join(dir, 'ADLC checkout'),
+        adopter = join(dir, 'adopter');
+      mkdirSync(join(checkout, 'dist'), { recursive: true });
+      mkdirSync(adopter);
+      writeFileSync(join(checkout, 'package.json'), '{"type":"module"}');
+      copyFileSync(join(dir, 'cli.mjs'), join(checkout, 'dist/cli.js'));
+      for (const sub of ['templates', 'examples/import', 'examples/maintenance'])
+        cpSync(resolve(sub), join(checkout, sub), { recursive: true });
+      const readme = readFileSync('README.md', 'utf8')
+        .replaceAll('\r\n', '\n')
+        .split('**Green-tag release.**')[1]!
+        .split('**Batch land.**')[0]!;
+      const blocks = [...readme.matchAll(/```powershell\n([\s\S]*?)\n```/g)].map((m) => m[1]);
+      const script = join(dir, 'recipes.ps1');
+      writeFileSync(
+        script,
+        `$ErrorActionPreference = 'Stop'
 function Read-Host { $env:ADOPT_CHECKOUT }
 function gh { '[{"title":"Imported","url":"https://example.org/1"}]'; $global:LASTEXITCODE = 0 }
 function npm { if ($args[0] -eq 'outdated') { '{"zed":{"current":"1.0.0","latest":"1.2.0"}}'; $global:LASTEXITCODE = 1 } else { $global:LASTEXITCODE = 0 } }
 function git { $global:LASTEXITCODE = 0 }
-${blocks.join('\n')}
+${blocks.map((block) => block + '\nif ([string]$env:ADLC_CLI -ne [string]$env:ADOPT_PREVIOUS_CLI) { throw "ADLC_CLI leaked outside the command" }').join('\n')}
 `,
-    );
-    const result = spawnSync('pwsh', ['-NoProfile', '-File', script], {
-      cwd: adopter,
-      encoding: 'utf8',
-      windowsHide: true,
-      env: { ...process.env, ADOPT_CHECKOUT: checkout, TICKETS: join(dir, 'tickets.json') },
+      );
+      const result = spawnSync('pwsh', ['-NoProfile', '-File', script], {
+        cwd: adopter,
+        encoding: 'utf8',
+        windowsHide: true,
+        env: {
+          ...process.env,
+          ADOPT_CHECKOUT: checkout,
+          TICKETS: join(dir, 'tickets.json'),
+          ADLC_CLI: previous,
+          ADOPT_PREVIOUS_CLI: previous ?? '',
+        },
+      });
+      expect(result.status, result.stderr).toBe(0);
+      expect(existsSync(join(adopter, '.github/workflows/release.yml'))).toBe(true);
+      expect(existsSync(join(adopter, '.github/workflows/adlc-checks.yml'))).toBe(true);
+      expect(JSON.parse(readFileSync(join(dir, 'tickets.json'), 'utf8'))).toHaveLength(2);
+      for (const file of ['issues.json', 'outdated.json'])
+        expect(existsSync(join(adopter, '.scratch', file))).toBe(false);
     });
-    expect(result.status, result.stderr).toBe(0);
-    expect(existsSync(join(adopter, '.github/workflows/release.yml'))).toBe(true);
-    expect(existsSync(join(adopter, '.github/workflows/adlc-checks.yml'))).toBe(true);
-    expect(JSON.parse(readFileSync(join(dir, 'tickets.json'), 'utf8'))).toHaveLength(2);
-    for (const file of ['issues.json', 'outdated.json'])
-      expect(existsSync(join(adopter, '.scratch', file))).toBe(false);
+  },
+);
+
+test('adopt.checks.bootstrap: first-policy PR passes without running head policy, while a policy-less push refuses', () => {
+  const run = parse(readFileSync('templates/checks.yml', 'utf8')).jobs.checks.steps.at(-1).run;
+  for (const base of ['main', '']) {
+    const result = shell(
+      `git() { return 1; }\nnpx() { echo UNTRUSTED_POLICY_EXECUTED; return 99; }\n${run}`,
+      { GITHUB_BASE_REF: base, GITHUB_REF_NAME: 'main' },
+    );
+    expect(result.status, result.stdout + result.stderr).toBe(base ? 0 : 1);
+    expect(result.stdout).not.toContain('UNTRUSTED_POLICY_EXECUTED');
+  }
+});
+
+test('adopt.maintenance.supersedes: newer intake blocks and notes older pending work exactly once, preserving done and unrelated tickets', () => {
+  sandbox((dir, invoke) => {
+    const file = join(dir, 'outdated.json'),
+      tickets = join(dir, 'tickets.json');
+    const intake = (version: string) => {
+      writeFileSync(file, JSON.stringify({ zed: { current: '1.0.0', latest: version } }));
+      const result = invoke('examples/maintenance/outdated.mjs', '--file', file);
+      expect(result.status, result.stderr).toBe(0);
+    };
+    intake('1.1.0');
+    const initial = JSON.parse(readFileSync(tickets, 'utf8'));
+    initial[0].labels = ['team-owned']; // Already triaged: supersession must make this unready again.
+    const done = {
+      source: 'adlc:outdated:zed:1.0.1',
+      title: 'Done',
+      body: 'Historical work',
+      done: true,
+    };
+    const unrelated = {
+      source: 'https://example.org/1',
+      title: 'Other',
+      body: 'Keep me',
+      labels: ['custom'],
+    };
+    writeFileSync(tickets, JSON.stringify([...initial, done, unrelated]));
+    intake('1.2.0');
+    const updated = JSON.parse(readFileSync(tickets, 'utf8'));
+    expect(updated[0].labels).toEqual(
+      expect.arrayContaining(['team-owned', 'needs-review', 'superseded']),
+    );
+    expect(updated[0].body).toContain('t-4');
+    expect(updated[0].body).toContain('1.2.0');
+    expect(section(updated[0].body, 'Verification')).toBe(section(initial[0].body, 'Verification'));
+    expect(updated[1]).toEqual(done);
+    expect(updated[2]).toEqual(unrelated);
+    expect(updated[3].labels ?? ['needs-review']).not.toContain('superseded');
+    intake('1.2.0');
+    intake('1.1.0'); // Replaying an older export must not make it actionable or supersede the newest.
+    expect(JSON.parse(readFileSync(tickets, 'utf8'))).toEqual(updated);
   });
 });

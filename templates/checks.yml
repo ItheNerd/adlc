@@ -28,6 +28,10 @@ jobs:
         run: |
           base=${GITHUB_BASE_REF:-$GITHUB_REF_NAME} # pull_request has a base; push uses the default branch itself.
           if ! config=$(git show "origin/$base:adlc.yaml" 2>/dev/null); then
+            if [ -n "$GITHUB_BASE_REF" ]; then
+              echo "::notice::No base policy yet: bootstrap PR checks wait for its default-branch push."
+              exit 0 # Never execute a new policy from PR code before it becomes the base policy.
+            fi
             echo "::error::No adlc.yaml on $base: publish the check policy first."
             exit 1
           fi
