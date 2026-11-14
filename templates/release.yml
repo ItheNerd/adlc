@@ -1,0 +1,63 @@
+# Copy to .github/workflows/release.yml on the default branch before tagging.
+# This creates a GitHub release only; your project's publish/deploy stack stays yours.
+name: Release
+on:
+  push:
+    tags: ['v*'] # Change the tag pattern to match your version source; tag an existing tested commit.
+permissions:
+  contents: read
+  checks: read
+  statuses: read
+jobs:
+  required-checks:
+    runs-on: ubuntu-latest # Hosted runner tools only; no adopter runtime/toolchain assumed.
+    timeout-minutes: 5 # Bound API calls; the gate checks once and refuses pending checks without polling.
+    env:
+      # One exact, unique job/status name per line. Include your FULL suite, not just a fast lane.
+      # Match branch protection and matrix job names; skipped/neutral/missing checks fail closed.
+      # checks.yml runs checks on default-branch pushes, including new squash/merge commit SHAs.
+      # The adlc witness in ci.yml is PR-only; do not require it on a release commit SHA.
+      REQUIRED_CHECKS: |
+        checks
+    steps:
+      - uses: actions/github-script@v8 # Pin actions to reviewed commit SHAs and update with your bot.
+        with:
+          script: |
+            const required = process.env.REQUIRED_CHECKS.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+            if (!required.length) { core.setFailed('Configure required checks'); return; }
+            // Resolve annotated and lightweight tags to the commit whose checks must pass.
+            const { data: commit } = await github.rest.repos.getCommit({ ...context.repo, ref: context.ref });
+            const params = { ...context.repo, ref: commit.sha, per_page: 100 };
+            const checks = await github.paginate(github.rest.checks.listForRef, { ...params, filter: 'latest' });
+            const statuses = await github.paginate(github.rest.repos.listCommitStatusesForRef, params);
+            const latest = new Map();
+            for (const check of checks.sort((a, b) => b.id - a.id)) {
+              if (!latest.has(check.name)) latest.set(check.name, check.status === 'completed' && check.conclusion === 'success');
+            }
+            // Statuses are newest first; a check run takes precedence over a legacy status of the same name.
+            for (const status of statuses) {
+              if (!latest.has(status.context)) latest.set(status.context, status.state === 'success');
+            }
+            const failed = required.filter(name => latest.get(name) !== true);
+            if (failed.length) core.setFailed(`Required checks are not green: ${failed.join(', ')}. Rerun after CI finishes.`);
+  release:
+    needs: required-checks # No release token is used until every configured required check is green.
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write # Only the release job can write; no registry/deploy credentials are needed.
+    steps:
+      - name: Release the existing tag with GitHub-generated changelog
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ github.ref_name }} # Pass tag text as data, never interpolate it into shell code.
+        shell: bash
+        run: |
+          flags=()
+          # SemVer prerelease tags must not become ordinary stable GitHub releases.
+          if [[ "$RELEASE_TAG" =~ ^v?[0-9]+\.[0-9]+\.[0-9]+- ]]; then flags+=(--prerelease); fi
+          gh release create "$RELEASE_TAG" --verify-tag --generate-notes "${flags[@]}"
+# Enable tag protection: trusted humans/bots create immutable release tags; no forced updates.
+# Configure .github/release.yml for changelog categories if wanted. A rerun of an existing release
+# refuses rather than replacing it. For provenance publishing, add your stack's job after the gate.
