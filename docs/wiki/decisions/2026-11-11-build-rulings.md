@@ -361,6 +361,25 @@ commit id would break the honest push of the signed tree), not a code change. Be
 `2092219` with two independent counters, Spark and Opus (Sol wrote the code under test), per PROTOCOL §3a;
 it includes the steal re-test.
 
+## R76: run 5 (Opus) defects; fix before the second count is reconciled (2026-11-14)
+
+Opus's run-5 count at `adlc@2092219` ([RESULTS-5-opus](../../benchmark/RESULTS-5-opus.md), `a66b176`): 0 GAP;
+10 WIN / 4 TIE / 1 LOSS (safety vs symphony-forge, M4 3.5 vs 4.5); R73's stacking CUT judged legitimate.
+The reference clones had been deleted from scratch, so SB/SF cells were carried from run 4; the director
+restored them on 2026-11-14 at the research commits (symphony-forge `454b02f`, super-board `d0b7d5a`).
+Defects: F-O land after `handoff`/`take` refuses with a looping NEXT (S4 PARTIAL); F-P an agent widens plan
+scope into a live session's files without the human override; F-Q a review confirming no AC passes, and a
+rewritten proof row lands failing code with `doctor --ci` 0; F-R on a non-hosted origin an agent rewrites
+base history with its own signer and CI accepts it; F-M `--start` drops a `GUI check:` line's `[ui]` tag;
+accident-guard leaks `find -delete`, `node -e`, `npx rimraf`.
+
+Ruling: fix all of them in one Sol pass, each with a failing test first, using the changes Opus names
+(plan gate re-admission; review requires every non-dropped AC; human `land` re-runs the configured checks
+on the merge tree before signing; a trust anchor outside the base recorded at `doctor --fix`; F-O history
+walk; F-M; deny rows). F-R's anchor stays honest about its limit (an agent that controls the human's
+machine is out of scope, DESIGN §15). Cap 5,540: pay by simplification first; an ADR may raise it to at
+most 5,600. Spark's independent run-5 count continues at `2092219`; its findings are reconciled after.
+
 ## Environment facts learned
 
 - On 2026-11-11 the owner's global git config had `core.fsmonitor=true`; each temporary test repo left a
