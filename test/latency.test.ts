@@ -1,11 +1,12 @@
 import { mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
+const scratch = process.env.ADLC_TEST_TMPDIR ?? tmpdir();
 import { join, resolve } from 'node:path';
 import { expect, test } from 'vite-plus/test';
 import { proc } from '../src/proc.js';
 import { pathKey } from './helpers/stubs.js';
 test('latency.derives-verify-to-ci-from-facts', async () => {
-  const dir = await mkdtemp(join(tmpdir(), 'adlc-latency-'));
+  const dir = await mkdtemp(join(scratch, 'adlc-latency-'));
   const facts = {
     data: {
       facts: [

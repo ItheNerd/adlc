@@ -4,6 +4,14 @@
 
 The first release of `adlc`, published on npm as `adlc-loop` (the name `adlc` is taken).
 
+R78 checks whole cited test titles against the same `npm test` run's JSON report and rejects
+skipped, conditional and assertion-free evidence. B18's generated check commands are tested.
+Baseline limits remain explicit: scheduled intake and cursors are recipes (B1/B45); choosing
+appropriate tests, observing the GUI and promoting recurring friction remain agent judgements
+(B22/B23/B29). Secret scanning and preview deployment are configured seams (B26/B28), not
+shipped services. Brief #8 remains judgement; #9 uses the reference re-audit in
+`docs/benchmark/RECONCILE-6.md`; #17 retains these baseline limits (R59/R78).
+
 Parity pass (R64–R66, ADR 0032): batched `advance --input`, `advance --prove`, `ticket new --start`,
 `land --rm`, escaped offline `status --html`, usage-gate pause/reset protocol and `env.required` doctor probes.
 Tested examples provide wave dispatch, usage snapshots, browser evidence/comparison, latency and exact payback.

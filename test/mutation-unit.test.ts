@@ -23,7 +23,7 @@ import {
 import { lock, type Git } from '../src/git.js';
 import { fresh } from '../src/proof.js';
 import { hash, loadSession, serialize, sessionSchema, type Document } from '../src/session.js';
-import { approve, drop, commands as stageCommands } from '../src/stages.js';
+import { approve, drop, integrity, commands as stageCommands } from '../src/stages.js';
 import { commands as statusCommands } from '../src/status.js';
 import {
   MarkdownTracker,
@@ -744,4 +744,31 @@ test('status.ticket-key-must-match-its-path', async () => {
   ]);
   const start = () => run(claimCommands, 'start', { git, config: config(), key: 't-1' });
   expect(await refusal(start)).toBe('2 ticket.invalid');
+});
+
+// The CLI split/retry contract is exercised in m2-protocol; completion reads use cached git objects.
+test('split.children-unblock-parent', async () => {
+  const parent = ticket({ blocked_by: ['t-2', 't-3'] });
+  const tickets = [
+    parent,
+    ticket({ key: 't-2', parent: 't-1' }),
+    ticket({ key: 't-3', parent: 't-1' }),
+  ];
+  const doc = document(
+    session({ stage: 'office-hours', ticket: { ...session().ticket, rev: revision(parent) } }),
+  );
+  doc.tip = sha;
+  for (const merged of [[], ['t-2'], ['t-3'], ['t-2', 't-3']]) {
+    const git = memoryGit(tickets, {}, merged);
+    const gate = () => integrity(git, config(), doc);
+    if (merged.length < 2) {
+      expect(await refusal(gate)).toBe('3 ticket.blocked');
+    } else {
+      await expect(gate()).resolves.toBeUndefined();
+    }
+    const result = await run(statuses, 'status', { git, config: config(), key: 't-1' });
+    expect(result.data.rows[0].blocked_by).toEqual(
+      parent.blocked_by.filter((key) => !merged.includes(key)),
+    );
+  }
 });

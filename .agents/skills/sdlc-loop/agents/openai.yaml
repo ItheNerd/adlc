@@ -1,0 +1,4 @@
+interface:
+  display_name: "SDLC Delivery Loop"
+  short_description: "Run evidence-gated six-phase SDLC sessions"
+  default_prompt: "Use $sdlc-loop to infer the session, keep me oriented through each phase in plain language, route needed skills internally, and deliver autonomously when ready."

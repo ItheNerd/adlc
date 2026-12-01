@@ -1,5 +1,5 @@
 import { parseArgs } from 'node:util';
-import { readFile, mkdir, writeFile, rename } from 'node:fs/promises';
+import { readFile, mkdir, writeFile, rename, rm } from 'node:fs/promises';
 import { dirname } from 'node:path';
 try {
   const {
@@ -53,8 +53,14 @@ try {
     if (action === 'record') {
       await mkdir(dirname(v.file), { recursive: true });
       const temporary = `${v.file}.${process.pid}.tmp`;
-      await writeFile(temporary, JSON.stringify(snapshot) + '\n', { flag: 'wx' });
-      await rename(temporary, v.file);
+      let created = false;
+      try {
+        await writeFile(temporary, JSON.stringify(snapshot) + '\n', { flag: 'wx' });
+        created = true;
+        await rename(temporary, v.file);
+      } finally {
+        if (created) await rm(temporary, { force: true });
+      }
     } else {
       if (Date.now() - snapshot.recorded_at > age * 1000 || snapshot.recorded_at > Date.now())
         throw new Error('Stale usage snapshot');

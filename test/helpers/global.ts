@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs';
 import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, delimiter, join, resolve } from 'node:path';
+import { checkTempEntries } from './temp.js';
 
 /**
  * Git for Windows puts `Git/cmd` on PATH, and its `git.exe` is a launcher that starts
@@ -30,12 +31,17 @@ function directGit() {
 export default async function setup({ config }: { config: { hookTimeout: number } }) {
   process.env.ADLC_TEST_HOOK_TIMEOUT = String(config.hookTimeout);
   directGit();
+  const osTemp = process.env.ADLC_TEST_OS_TMPDIR ?? tmpdir();
+  process.env.ADLC_TEST_OS_TMPDIR = osTemp;
+  const before = await readdir(osTemp);
   const parent = process.env.ADLC_TEST_TMPDIR ?? tmpdir();
   await mkdir(parent, { recursive: true });
   // Not `adlc-test-`: a random suffix starting with 1 would put `t-1` in every temp path, and
   // tests assert a path or listing does not name the ticket (1 run in 62 failed that way).
   const run = await mkdtemp(join(parent, 'adlc-run-'));
   process.env.ADLC_TEST_TMPDIR = run;
+  // Product port reservations and third-party tools also belong to this run.
+  process.env.TMP = process.env.TEMP = process.env.TMPDIR = run;
   const home = join(process.env.ADLC_TEST_HOME ?? run, 'home');
   await mkdir(home);
   process.env.HOME = process.env.USERPROFILE = home;
@@ -51,9 +57,11 @@ export default async function setup({ config }: { config: { hookTimeout: number 
       (path) => basename(path) === 'fsmonitor--daemon',
     );
     if (process.env.ADLC_TEST_KEEP !== '1')
-      await rm(run, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }).catch(
-        () => {},
-      );
+      await rm(run, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    checkTempEntries(
+      process.env.ADLC_TEST_KEEP === '1' ? [...before, basename(run)] : before,
+      await readdir(osTemp),
+    );
     if (daemons.length)
       throw new Error(
         `git fsmonitor daemons started in ${daemons.length} test repos: ${daemons[0]}`,

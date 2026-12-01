@@ -1,0 +1,316 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>SDLC | {{completed_phase}} to {{next_phase}}</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --canvas: #090b0a;
+      --surface: #101311;
+      --ink: #f2eee3;
+      --ink-soft: #b7baaf;
+      --ink-faint: #7e847c;
+      --rule: #293029;
+      --rule-strong: #3d493f;
+      --accent: #a9d5b4;
+      --accent-deep: #5f9870;
+      --warning: #e5ae6f;
+      --display: "Iowan Old Style", "Palatino Linotype", "Book Antiqua", Georgia, serif;
+      --text: Aptos, "Segoe UI Variable Text", "Segoe UI", sans-serif;
+      --mono: "Cascadia Code", "SFMono-Regular", Consolas, monospace;
+      --page: 88rem;
+    }
+
+    * { box-sizing: border-box; }
+    html { background: var(--canvas); }
+
+    body {
+      margin: 0;
+      min-width: 20rem;
+      background: var(--canvas);
+      color: var(--ink);
+      font-family: var(--text);
+      line-height: 1.62;
+      text-rendering: optimizeLegibility;
+    }
+
+    a {
+      color: var(--accent);
+      text-decoration-color: var(--accent-deep);
+      text-decoration-thickness: 1px;
+      text-underline-offset: 0.24em;
+    }
+
+    a:hover { color: var(--ink); }
+    a:focus-visible { border-radius: 0.15rem; outline: 2px solid var(--accent); outline-offset: 0.25rem; }
+
+    .report {
+      width: min(100% - 2rem, var(--page));
+      margin-inline: auto;
+      padding: clamp(2rem, 6vw, 6rem) 0 5rem;
+    }
+
+    .masthead {
+      display: grid;
+      grid-template-columns: minmax(8rem, 0.7fr) minmax(0, 3.3fr);
+      gap: clamp(2rem, 6vw, 7rem);
+      align-items: start;
+      padding-bottom: clamp(3rem, 7vw, 7rem);
+      border-bottom: 1px solid var(--rule-strong);
+    }
+
+    .phase-mark { position: sticky; top: 2rem; padding-top: 0.45rem; }
+
+    .kicker, .meta, .chapter-label, .phase-word {
+      font-family: var(--mono);
+      font-size: 0.72rem;
+      font-weight: 600;
+      letter-spacing: 0.13em;
+      line-height: 1.4;
+      text-transform: uppercase;
+    }
+
+    .phase-word { color: var(--ink-faint); }
+
+    .phase-route {
+      display: block;
+      margin-top: 0.55rem;
+      color: var(--accent);
+      font-family: var(--display);
+      font-size: clamp(2.2rem, 5.5vw, 5.8rem);
+      font-variant-numeric: lining-nums;
+      letter-spacing: -0.055em;
+      line-height: 0.92;
+    }
+
+    .hero { max-width: 66rem; }
+    .kicker { margin: 0 0 2rem; color: var(--accent); }
+
+    h1 {
+      max-width: 17ch;
+      margin: 0;
+      font-family: var(--display);
+      font-size: clamp(3rem, 7.5vw, 7.25rem);
+      font-weight: 400;
+      letter-spacing: -0.055em;
+      line-height: 0.94;
+      text-wrap: balance;
+    }
+
+    .summary {
+      max-width: 54rem;
+      margin: clamp(2rem, 4vw, 3.75rem) 0 0;
+      color: var(--ink-soft);
+      font-family: var(--display);
+      font-size: clamp(1.25rem, 2vw, 1.9rem);
+      font-style: italic;
+      line-height: 1.45;
+      text-wrap: pretty;
+    }
+
+    .meta { display: flex; flex-wrap: wrap; gap: 0.6rem 1.35rem; margin-top: 2.25rem; color: var(--ink-faint); }
+    .meta span { white-space: nowrap; }
+    .meta strong { color: var(--ink-soft); font-weight: 600; }
+
+    .ledger { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border-bottom: 1px solid var(--rule-strong); }
+    .ledger > div { min-width: 0; padding: 1.5rem clamp(1rem, 2vw, 2rem) 1.75rem 0; border-right: 1px solid var(--rule); }
+    .ledger > div:not(:first-child) { padding-left: clamp(1rem, 2vw, 2rem); }
+    .ledger > div:last-child { border-right: 0; }
+    .ledger dt { margin-bottom: 0.55rem; color: var(--ink-faint); font-family: var(--mono); font-size: 0.69rem; letter-spacing: 0.1em; text-transform: uppercase; }
+    .ledger dd { margin: 0; overflow-wrap: anywhere; font-family: var(--mono); font-size: clamp(1rem, 1.8vw, 1.4rem); font-variant-numeric: tabular-nums; line-height: 1.25; }
+
+    .story {
+      display: grid;
+      grid-template-columns: minmax(0, 1.85fr) minmax(18rem, 0.9fr);
+      gap: clamp(3rem, 8vw, 9rem);
+      padding-top: clamp(4rem, 8vw, 8rem);
+    }
+
+    .chapter { padding: 0 0 clamp(3.5rem, 7vw, 6.5rem); border-top: 1px solid var(--rule); }
+    .chapter-label { margin: 0; padding-top: 0.9rem; color: var(--ink-faint); }
+
+    h2 {
+      max-width: 24ch;
+      margin: clamp(1.5rem, 3vw, 2.75rem) 0 1.5rem;
+      font-family: var(--display);
+      font-size: clamp(2rem, 4vw, 4.25rem);
+      font-weight: 400;
+      letter-spacing: -0.04em;
+      line-height: 1.02;
+      text-wrap: balance;
+    }
+
+    p { max-width: 70ch; }
+    ul { margin: 1.5rem 0 0; padding: 0; list-style: none; }
+
+    li {
+      position: relative;
+      padding: 0.8rem 0 0.8rem 1.35rem;
+      border-bottom: 1px solid var(--rule);
+      color: var(--ink-soft);
+    }
+
+    li::before {
+      position: absolute;
+      top: 1.37rem;
+      left: 0;
+      width: 0.35rem;
+      height: 0.35rem;
+      border-radius: 50%;
+      background: var(--accent-deep);
+      content: "";
+    }
+
+    li strong { color: var(--ink); }
+    li.empty { color: var(--ink-faint); font-style: italic; }
+    li.empty::before { background: var(--rule-strong); }
+    code { color: var(--ink); font-family: var(--mono); font-size: 0.88em; overflow-wrap: anywhere; }
+
+    .next-action {
+      margin: 1.5rem 0 0;
+      font-family: var(--display);
+      font-size: clamp(1.5rem, 2.7vw, 2.65rem);
+      letter-spacing: -0.025em;
+      line-height: 1.2;
+    }
+
+    .rail { min-width: 0; }
+    .rail .chapter { padding-bottom: 3rem; }
+    .rail h2 { font-size: clamp(1.6rem, 2.7vw, 2.5rem); }
+    .status-line { margin-top: 1.5rem; padding-left: 1rem; border-left: 2px solid var(--warning); color: var(--ink-soft); }
+
+    .footer {
+      display: flex;
+      justify-content: space-between;
+      gap: 2rem;
+      padding-top: 1.25rem;
+      border-top: 1px solid var(--rule-strong);
+      color: var(--ink-faint);
+      font-family: var(--mono);
+      font-size: 0.7rem;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+    }
+
+    @media (max-width: 62rem) {
+      .masthead { grid-template-columns: 1fr; }
+      .phase-mark { position: static; }
+      .phase-route { font-size: clamp(2.2rem, 10vw, 4.5rem); }
+      .story { grid-template-columns: 1fr; }
+      .ledger { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .ledger > div:nth-child(2) { border-right: 0; }
+      .ledger > div:nth-child(n + 3) { border-top: 1px solid var(--rule); }
+      .rail { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2rem; }
+    }
+
+    @media (max-width: 40rem) {
+      .report { width: min(100% - 1.25rem, var(--page)); padding-top: 1.25rem; }
+      .masthead { gap: 2rem; padding-bottom: 3rem; }
+      h1 { font-size: clamp(2.75rem, 15vw, 4.7rem); }
+      .ledger, .rail { grid-template-columns: 1fr; }
+      .ledger > div, .ledger > div:not(:first-child) { padding-left: 0; border-right: 0; border-top: 1px solid var(--rule); }
+      .ledger > div:first-child { border-top: 0; }
+      .story { padding-top: 3.5rem; }
+      .footer { flex-direction: column; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { scroll-behavior: auto !important; }
+    }
+
+    @media print {
+      body { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+      .report { width: 100%; padding: 1rem; }
+      .phase-mark { position: static; }
+      a { color: var(--ink); }
+    }
+  </style>
+</head>
+<body>
+  <main class="report">
+    <header class="masthead">
+      <div class="phase-mark" aria-label="Phase transition">
+        <span class="phase-word">Phase route</span>
+        <span class="phase-route">{{completed_phase}}<br>&rarr; {{next_phase}}</span>
+      </div>
+
+      <div class="hero">
+        <p class="kicker">SDLC transition record</p>
+        <h1>{{goal}}</h1>
+        <p class="summary">{{summary}}</p>
+        <div class="meta" aria-label="Report metadata">
+          <span>Session <strong>{{session}}</strong></span>
+          <span>Milestone <strong>{{milestone}}</strong></span>
+          <span>Rendered <strong>{{timestamp}}</strong></span>
+        </div>
+      </div>
+    </header>
+
+    <dl class="ledger" aria-label="Progress summary">
+      <div><dt>Milestone progress</dt><dd>{{milestone_progress}}</dd></div>
+      <div><dt>Phases remaining</dt><dd>{{remaining_phases}}</dd></div>
+      <div><dt>Current estimate</dt><dd>{{eta}}</dd></div>
+      {{key_metrics}}
+    </dl>
+
+    <div class="story">
+      <div class="narrative">
+        <section class="chapter">
+          <p class="chapter-label">Material change</p>
+          <h2>What moved forward</h2>
+          <ul>{{completed}}</ul>
+        </section>
+
+        <section class="chapter">
+          <p class="chapter-label">Evidence</p>
+          <h2>What the gate can prove</h2>
+          <ul>{{evidence_and_checks}}</ul>
+        </section>
+
+        <section class="chapter">
+          <p class="chapter-label">Decision record</p>
+          <h2>What is no longer ambiguous</h2>
+          <ul>{{decisions}}</ul>
+        </section>
+
+        {{supplemental_sections}}
+      </div>
+
+      <aside class="rail" aria-label="Transition details">
+        <section class="chapter">
+          <p class="chapter-label">Next move</p>
+          <h2>Immediate action</h2>
+          <p class="next-action">{{next}}</p>
+        </section>
+
+        <section class="chapter">
+          <p class="chapter-label">Review routes</p>
+          <h2>Disposition</h2>
+          <ul>{{review_routes}}</ul>
+        </section>
+
+        <section class="chapter">
+          <p class="chapter-label">Risk ledger</p>
+          <h2>Known edges</h2>
+          <ul>{{risks_and_deferrals}}</ul>
+          <p class="status-line"><strong>Gate note:</strong> {{blocker}}</p>
+        </section>
+
+        <section class="chapter">
+          <p class="chapter-label">Authority</p>
+          <h2>Source material</h2>
+          <ul>{{authority_links}}</ul>
+        </section>
+      </aside>
+    </div>
+
+    <footer class="footer">
+      <span>Generated by sdlc-loop</span>
+      <span>{{completed_phase}} complete / {{next_phase}} next</span>
+    </footer>
+  </main>
+</body>
+</html>

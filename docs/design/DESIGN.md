@@ -932,6 +932,10 @@ Draft/ready PR choreography and writing-format policy enforcement are cut (R59 i
 
 Judgement by design: cards ask for test-first work, choosing appropriate tests, actual GUI driving/console/mobile checks, independent hypotheses and second opinions, follow-up triage, prototypes, maps, glossary/ADRs and rule promotion. Gates validate contracts, configured checks and files; printing an instruction is not proof an agent performed it. Intake polling/filtering/scheduling and since cursors belong to the host. No dynamic/plugin skill resolution is supported. Behavioral card evaluations, real self-dogfood/hosted CI and platform conformance remain unverified; this specification does not claim all baseline capabilities independently proved.
 
+B22 judgement: agents choose unit, integration and e2e tests appropriate to each AC; configured checks do not prove that choice.
+B23 judgement: agents drive desktop and mobile layouts and inspect console states; a valid screenshot does not prove an unseen step passed.
+B29 judgement: agents file friction tickets and promote recurring rules into code; metrics expose reasons but do not perform that triage.
+
 | Limit | What still catches it |
 |---|---|
 | R75 M1: a same-tree merge replay can change its message or parents and still verify; the merge tag binds the tree, not the commit id | Landed content cannot change; local anchor ancestry and signed base-history checks still apply. Binding the commit id would break the honest push of the signed tree |

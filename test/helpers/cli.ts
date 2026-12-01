@@ -55,6 +55,7 @@ export function once<T>(name: string, build: (dir: string) => Promise<T>): Promi
 export function packedCli() {
   if (process.env.ADLC_TEST_CLI) return Promise.resolve(resolve(process.env.ADLC_TEST_CLI));
   return once('packed', async (temp) => {
+    await writeFile(join(temp, 'package.json'), '{"private":true}\n');
     const install = ['install', '--offline', '--ignore-scripts', '--omit=dev', '--no-audit'];
     const steps: [string[], string][] = [
       [['npm', 'run', 'build'], root],

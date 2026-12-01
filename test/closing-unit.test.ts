@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
+const scratch = process.env.ADLC_TEST_TMPDIR ?? tmpdir();
 import { join } from 'node:path';
 import { parse } from 'yaml';
 import { expect, test } from 'vite-plus/test';
@@ -250,7 +251,7 @@ test('release.guard-refuses-bad-tag-version-ancestry: only a main-branch commit 
   // Every later step runs only if the ones before passed: the guard and the tests precede publish.
   expect(steps.findIndex((step) => step.run === 'npm test')).toBeGreaterThan(guard);
   expect(publish).toBe(steps.length - 1);
-  const dir = mkdtempSync(join(tmpdir(), 'adlc-release-')),
+  const dir = mkdtempSync(join(scratch, 'adlc-release-')),
     git = (...args: string[]) =>
       execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', ...args], {
         cwd: dir,

@@ -17,6 +17,13 @@ PATH stubs that record every call and answer from a per-test scenario. No networ
 `helpers/repo.ts` is the single-clone helper used by the M1 tests; `helpers/cli.ts` builds what
 a run shares; `helpers/global.ts` owns the run's scratch directory.
 
+`npm test` runs the suite once, then checks its fresh JSON report against every whole test title
+in `docs/baseline/TRACE.yaml`. Every cited occurrence must pass; missing, conditional, skipped
+and todo tests refuse. Vitest requires assertions, so an empty cited test fails. Filtered runs
+belong in `test:fast` or `vp test run`; a filtered `npm test` cannot prove the full baseline.
+Global teardown rejects new `adlc-*` OS temp entries; `TMP`/`TEMP`/`TMPDIR` point into the run
+so product port reservations and child-tool scratch are removed with the fixtures.
+
 ## What a run shares
 
 - One scratch directory per run (`ADLC_TEST_TMPDIR`, removed at the end; `ADLC_TEST_KEEP=1`

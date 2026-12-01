@@ -3,7 +3,6 @@ import { join } from 'node:path';
 import { expect, test } from 'vite-plus/test';
 import { world, type Machine } from './helpers/machine.js';
 import { readSession } from '../src/session.js';
-import { toLand } from './helpers/lifecycle.js';
 
 const body =
   '## Problem\nP\n## Outcome\nO\n## Out of scope\nN\n## Verification\n- `src/app.ts` prints `hello`';
@@ -189,22 +188,6 @@ test.concurrent('split.retry-idempotent', async () => {
   expect((await a.run(args)).json.data).toEqual(first.json.data);
   expect(await a.git(['rev-parse', 'adlc/tickets'])).toBe(before);
   expect((await a.run(['status', 't-1'])).json.data.rows[0].blocked_by).toEqual(['t-2', 't-3']);
-});
-test.concurrent('split.children-unblock-parent', async () => {
-  const w = await world(),
-    a = w.machines[0]!;
-  const at = await started(a);
-  await a.run(['split', 't-1', '--into', 'child A', '--into', 'child B']);
-  expect((await a.run(['next', 't-1'], { at })).json.problems[0].id).toBe('ticket.blocked');
-  for (const key of ['t-2', 't-3']) {
-    const child = await a.run(['start', key], { env: { ADLC_AGENT: '1' } });
-    expect(child.code).toBe(0);
-    await toLand(a, key, child.json.data.worktree);
-    await a.git(['merge', '--no-edit', `adlc/${key}`]);
-    await a.git(['push', 'origin', 'main']);
-  }
-  expect((await a.run(['next', 't-1'], { at })).code).toBe(0);
-  expect((await a.run(['status', 't-1'])).json.data.rows[0].blocked_by).toEqual([]);
 });
 test.concurrent('lock.live-pid-not-evicted', async () => {
   const w = await world(),

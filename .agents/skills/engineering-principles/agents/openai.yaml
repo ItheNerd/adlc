@@ -1,0 +1,4 @@
+interface:
+  display_name: "Engineering Principles"
+  short_description: "General engineering guidance"
+  default_prompt: "Use $engineering-principles to guide or review this engineering work."

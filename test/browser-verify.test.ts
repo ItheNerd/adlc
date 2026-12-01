@@ -1,10 +1,11 @@
 import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
+const scratch = process.env.ADLC_TEST_TMPDIR ?? tmpdir();
 import { join, resolve } from 'node:path';
 import { expect, test } from 'vite-plus/test';
 import { proc } from '../src/proc.js';
 test('browsercheck.runnable-binds-screenshot-and-console', async () => {
-  const dir = await mkdtemp(join(tmpdir(), 'adlc-browser-')),
+  const dir = await mkdtemp(join(scratch, 'adlc-browser-')),
     module = join(dir, 'node_modules/playwright');
   await mkdir(module, { recursive: true });
   await writeFile(join(module, 'package.json'), '{"main":"index.cjs"}');
@@ -50,7 +51,7 @@ test('browsercheck.runnable-binds-screenshot-and-console', async () => {
   expect(await readFile(join(dir, 'closed'), 'utf8')).toBe('yes');
 });
 test('browsercheck.compare-needs-five-samples', async () => {
-  const dir = await mkdtemp(join(tmpdir(), 'adlc-compare-'));
+  const dir = await mkdtemp(join(scratch, 'adlc-compare-'));
   const a = join(dir, 'a.json'),
     b = join(dir, 'b.json');
   await writeFile(a, '[1,2,3,4,5]');

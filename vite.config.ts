@@ -17,6 +17,7 @@ export default defineConfig({
   test: {
     // A committed `.only` fails the run instead of silently skipping the rest of the suite.
     allowOnly: false,
+    expect: { requireAssertions: true },
     // A global core.fsmonitor=true would leave one daemon per temp repo. Housekeeping is off
     // too: every fetch and every push otherwise starts a detached `git maintenance run --auto`
     // that finds nothing to do in a repo of ten commits (two of a step's ~25 processes).

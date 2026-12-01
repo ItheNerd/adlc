@@ -16,7 +16,7 @@ npm run smoke:packed-bin
 
 `npm run fmt` writes formatting. `build` runs `vp pack`; `pack` creates an npm
 tarball and builds first. The smoke test installs that tarball offline and runs
-the installed `adlc` bin. It retains its temporary directory for inspection;
+the installed `adlc` bin. It removes its temporary directory in `finally`;
 set `ADLC_TEST_TMPDIR` to choose the parent directory.
 
 ## Tests

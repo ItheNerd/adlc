@@ -7,10 +7,10 @@ import { section, putSection } from '../src/contracts.js';
 import { approval as verifyApproval, checkSigning, baseHistory } from '../src/approval.js';
 import { repository } from '../src/git.js';
 import { hash } from '../src/session.js';
-import { packedCli, setupTimeout } from './helpers/cli.js';
-import { briefText, type Repo } from './helpers/repo.js';
+import { once, packedCli, setupTimeout } from './helpers/cli.js';
+import { briefText, restore, type Repo } from './helpers/repo.js';
 import { signedStarted, replacedBrief, replacementSnapshot } from './helpers/signed.js';
-import { exec, pathKey, posixShell } from './helpers/stubs.js';
+import { exec, installStubs, pathKey, posixShell } from './helpers/stubs.js';
 import { keypair } from './helpers/approval.js';
 import { green, ready } from './m4-ready.js';
 
@@ -61,7 +61,7 @@ async function sign(r: Repo, at: string, key: string, purpose: 'brief' | 'merge'
   }
   return { name, head, tree };
 }
-async function signedReady(legacy = false) {
+async function buildSignedReady(legacy = false) {
   const human = await keypair();
   const s = await ready({
     witness: true,
@@ -84,6 +84,29 @@ async function signedReady(legacy = false) {
     },
   });
   await s.github(green);
+  return { ...s, human };
+}
+
+const signedSnapshot = () =>
+  once('signed-ready', async () => {
+    const s = await buildSignedReady();
+    return { dir: s.r.dir, human: s.human, head: s.head, tip: s.tip };
+  });
+beforeAll(async () => void (await signedSnapshot()), setupTimeout(180_000));
+
+async function signedReady(legacy = false) {
+  const s = await (async () => {
+    if (legacy) return buildSignedReady(true);
+    const saved = await signedSnapshot(),
+      copy = await ready();
+    await restore(saved.dir, copy.r.dir);
+    await installStubs(copy.stubs.dir);
+    await copy.stubs.script('gh', {
+      ...(await copy.stubs.read('gh')),
+      origin: copy.r.bare.replaceAll('\\', '/'),
+    });
+    return { ...copy, human: saved.human, head: saved.head, tip: saved.tip };
+  })();
   const config = configSchema.parse(parse(await readFile(join(s.r.cwd, 'adlc.yaml'), 'utf8')));
   const verify = async (purpose: 'brief' | 'merge' = 'merge') =>
     verifyApproval(
@@ -93,7 +116,7 @@ async function signedReady(legacy = false) {
       await s.r.git(['rev-parse', 'HEAD'], s.at),
       purpose,
     );
-  return { ...s, human, config, verify };
+  return { ...s, config, verify };
 }
 
 test('R73.F-J: non-hosted human land signs the pushed tree for subsequent base history', async () => {
@@ -315,7 +338,7 @@ test.concurrent('R62.signed-normal-ticket: approve signs the final tree, then la
     ],
   });
   const pending = await s.run(['approve', 't-1']);
-  expect(pending.problems[0]?.id).toBe('land.ci-failed');
+  expect(pending.problems[0]?.id, JSON.stringify(pending)).toBe('land.ci-failed');
   expect(pending.next.cmd).toContain('gh run rerun 62');
   await s.github(green);
   const approved = await s.run(['land', 't-1']);

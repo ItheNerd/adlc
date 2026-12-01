@@ -24,7 +24,8 @@
   status: met
   evidence:
     tests:
-      - tracker.github.stubbed
+      - "tracker.github.stubbed: issues are tickets; labels and body lines are fields"
+      - "tracker.github.stubbed: a session lands on the GitHub tracker and its PR closes the issue"
       - loop.xs-to-build
   source: 'Part 1, How to set up intake: "the only place work lives"'
 - id: B4
@@ -32,7 +33,8 @@
   status: met
   evidence:
     tests:
-      - ticket.incomplete-body-not-ready
+      - "ticket.incomplete-body-not-ready: every required heading must be filled"
+      - intake.source-defaults-needs-review and ticket.incomplete-body-not-ready
   source: 'Part 1, Ticket template: "Verification criteria"; "Touches the same files as"'
 - id: B5
   requirement: Verification criteria exist in the ticket before any agent works on it, and a ticket without them is not ready and is sent back
@@ -48,14 +50,14 @@
     tests:
       - admission.files-overlap-refused
       - admission.risk-tag-shared-refused
-      - wave.two-sessions-stop-only-affected
+      - wave.two-sessions-stop-only-affected / wave.resume-from-published-state
   source: 'Part 2, Orchestration rules: "Blocked by"; "Files touched"'
 - id: B7
   requirement: Migrations, dependency upgrades and large refactors run alone
   status: met
   evidence:
     tests:
-      - admission.solo-labels-from-config
+      - "admission.solo-labels-from-config: a configured label runs alone without the solo flag"
   source: 'Part 2, Orchestration rules: "migration, a dependency upgrade or a big refactor. These go alone."'
 - id: B8
   requirement: Ordering is P0 first (pausing lower work if capacity is needed), then most-unblocking, then priority and age
@@ -64,6 +66,7 @@
     tests:
       - rank.p0-first
       - p0.at-cap-next-handoff
+      - "rank: unblocking more before priority"
   source: 'Part 2, Orchestration rules: "Pause lower work if a P0 needs the capacity."'
 - id: B9
   requirement: A ticket waits until its blockers are merged
@@ -71,6 +74,7 @@
   evidence:
     tests:
       - split.children-unblock-parent
+      - start.refuses a ticket blocked by open work before it writes
   source: "Part 2, Orchestration rules: \"Tickets whose blocker isn't merged yet\""
 - id: B10
   requirement: The number of concurrent workers is capped by configuration
@@ -92,7 +96,7 @@
   evidence:
     tests:
       - gate.nonzero-exit-7-nothing-stored
-      - usage.provider-record-check
+      - "usage.provider-record-check: pause, healthy and stale snapshots"
   source: "Part 2, Resource rules: \"Before starting a new worker, check how much of your plan's usage is left.\""
 - id: B13
   requirement: A distinct orchestrator role takes tickets from the queue and delegates to workers
@@ -101,7 +105,7 @@
     tests:
       - spawn.start-detached-in-worktree
       - card.outside-session-roles
-      - wave.resume-from-published-state
+      - wave.two-sessions-stop-only-affected / wave.resume-from-published-state
   source: 'Part 2, intro: "an orchestrator agent, or possibly a hierarchy of orchestrator agents"'
 - id: B14
   requirement: The orchestrator decides and delegates but does not write code
@@ -115,14 +119,16 @@
   status: met
   evidence:
     tests:
-      - land.pr-body-unverified-line
+      - "land.pr-body-unverified-line: a checked non-UI AC retains both witnesses without a false no-check label"
+      - "land.pr-body-unverified-line: none, with Brief and the AC table"
+      - "land.pr-body-unverified-line: waived, minor and withdrawn findings"
   source: "Part 2, Worker report-back: \"A worker that says 'done' without evidence isn't done.\""
 - id: B16
   requirement: Returned evidence is checked against the ticket's verification criteria
   status: met
   evidence:
     tests:
-      - brief.omitted-ticket-criterion-refused
+      - "brief.omitted-ticket-criterion-refused: every ticket criterion is cited or dropped by a human answer"
   source: "Part 2, Worker report-back: \"checks the worker's evidence against\" the ticket criteria"
 - id: B17
   requirement: Verification happens at every stage (intake, ticket, orchestration, delegation, build, PR), with CI as the last net, not the first check
@@ -134,11 +140,10 @@
   source: "The picture: \"Verification isn't only that last box. It runs through every stage.\""
 - id: B18
   requirement: The repo's agent instructions file documents how to run the app and each kind of check, with one command per check
-  status: judgement
+  status: met
   evidence:
-    design_line: "Judgement by design: cards ask for test-first work, choosing appropriate tests, actual GUI driving/console/mobile checks, independent hypotheses and second opinions, follow-up triage, prototypes, maps, glossary/ADRs and rule promotion. Gates validate contracts, configured checks and files; printing an instruction is not proof an agent performed it. Intake polling/filtering/scheduling and since cursors belong to the host. No dynamic/plugin skill resolution is supported. Behavioral card evaluations, real self-dogfood/hosted CI and platform conformance remain unverified; this specification does not claim all baseline capabilities independently proved."
-    card: cards/gather.md
-    card_line: Read Brief and relevant source at HEAD.
+    tests:
+      - agents-block.lists-checks
   source: 'Part 3.1: "how to run the app, how to run each kind of test and where things live"'
 - id: B19
   requirement: A configurable set of protected files (e.g. `.env`, migrations, workflows) cannot be edited by agents; the block is enforced by hook, not request
@@ -146,8 +151,8 @@
   evidence:
     tests:
       - hook.deny.protected-path
-      - R62.authority
-      - R62.N2-N3
+      - "R62.authority: missing signature, untrusted key, branch signers and retargeted tags fail closed"
+      - "R62.N2-N3: replacing a branch and plumbing clear/re-add cannot reuse a signed tree"
   source: 'Part 3.2, protect-files.sh: "PROTECTED="; hook behavior: "exit code 2 blocks the edit"'
 - id: B20
   requirement: After each edit, lint and related tests run automatically and failures are returned to the agent immediately
@@ -163,13 +168,18 @@
     tests:
       - precommit.installed-when-absent
       - precommit.not-authority
-      - R62.brief-N1
+      - "R62.brief-N1: typed approval signs the Brief; computed environment names cannot sign its replacement"
+      - "R62.brief-N1 attacks: isolated replacement matrix group 0"
+      - "R62.brief-N1 attacks: isolated replacement matrix group 1"
+      - "R62.brief-N1 attacks: isolated replacement matrix group 2"
+      - "R62.brief-N1 attacks: isolated replacement matrix group 3"
+      - "R62.brief-N1 attacks: isolated replacement matrix group 4"
   source: 'Part 3.2: "a git pre-commit hook running the same checks works in any harness."'
 - id: B22
   requirement: Agents write unit, integration and e2e tests as the change warrants, and passing tests are a criterion for done
   status: judgement
   evidence:
-    design_line: "Judgement by design: cards ask for test-first work, choosing appropriate tests, actual GUI driving/console/mobile checks, independent hypotheses and second opinions, follow-up triage, prototypes, maps, glossary/ADRs and rule promotion. Gates validate contracts, configured checks and files; printing an instruction is not proof an agent performed it. Intake polling/filtering/scheduling and since cursors belong to the host. No dynamic/plugin skill resolution is supported. Behavioral card evaluations, real self-dogfood/hosted CI and platform conformance remain unverified; this specification does not claim all baseline capabilities independently proved."
+    design_line: "B22 judgement: agents choose unit, integration and e2e tests appropriate to each AC; configured checks do not prove that choice."
     card: cards/build.md
     card_line: "Place tests at the lowest level proving each AC: unit, integration, then e2e."
   source: 'Part 3.3: "tests written and passing"'
@@ -177,7 +187,7 @@
   requirement: A verification step drives the running app as a user, checks it visually and by console, and records PASS/FAIL per criterion with screenshot evidence; never PASS an unseen step
   status: judgement
   evidence:
-    design_line: "Judgement by design: cards ask for test-first work, choosing appropriate tests, actual GUI driving/console/mobile checks, independent hypotheses and second opinions, follow-up triage, prototypes, maps, glossary/ADRs and rule promotion. Gates validate contracts, configured checks and files; printing an instruction is not proof an agent performed it. Intake polling/filtering/scheduling and since cursors belong to the host. No dynamic/plugin skill resolution is supported. Behavioral card evaluations, real self-dogfood/hosted CI and platform conformance remain unverified; this specification does not claim all baseline capabilities independently proved."
+    design_line: "B23 judgement: agents drive desktop and mobile layouts and inspect console states; a valid screenshot does not prove an unseen step passed."
     card: cards/verify.md
     card_line: Drive desktop and 375 px layouts; inspect text, layout, error, empty, loading and console states.
   source: "Part 3.5: \"Never report PASS on a step you didn't actually see\""
@@ -186,43 +196,43 @@
   status: met
   evidence:
     tests:
-      - land.requires-gh
+      - "land.requires-gh: exit 7 without gh on PATH"
   source: 'Part 3.6: "PRs through a real CI/CD pipeline"'
 - id: B25
   requirement: Required status checks are enforced in branch protection so nothing merges red
   status: met
   evidence:
     tests:
-      - land.refuses-without-required-checks
-      - R62-A.workflow-binding
-      - R62-A.retarget-template
+      - "land.refuses-without-required-checks: human merge mode too"
+      - "R62-A.workflow-binding: a same-named check cannot authorize signed agent merge"
+      - "R62-A.retarget-template: edited PRs reverify the current base policy"
   source: 'Part 3.6: "so nothing merges red"'
 - id: B26
   requirement: Secret scanning runs on every PR
   status: met
   evidence:
     tests:
-      - ci.hook-runs-configured-checks
+      - "ci.hook-runs-configured-checks: the pull-request job runs every base-config check through adlc"
   source: 'Part 3.6, CI/CD checks to have: "Secret scanning, so no keys get committed"'
 - id: B27
   requirement: CI can run lint/typecheck, unit/integration, build, dependency checks and e2e against the built app
   status: met
   evidence:
     tests:
-      - ci.hook-runs-configured-checks
+      - "ci.hook-runs-configured-checks: the pull-request job runs every base-config check through adlc"
   source: 'Part 3.6, CI/CD checks to have: "Lint and type check"; "Dependency checks"'
 - id: B28
   requirement: A change can be deployed to a preview or staging environment before production
   status: met
   evidence:
     tests:
-      - doctor.audit-required-scan-and-preview
+      - "doctor.rows-carry-effort and doctor.audit-required-scan-and-preview: effort is data; missing witnesses warn"
   source: 'Part 3.6, CI/CD checks to have: "Deploy to a preview or staging environment before production"'
 - id: B29
   requirement: "The factory supports its own evolution: bad agent calls are observable, skills are revised, and clear recurring rules are promoted from skill into code"
   status: judgement
   evidence:
-    design_line: "Judgement by design: cards ask for test-first work, choosing appropriate tests, actual GUI driving/console/mobile checks, independent hypotheses and second opinions, follow-up triage, prototypes, maps, glossary/ADRs and rule promotion. Gates validate contracts, configured checks and files; printing an instruction is not proof an agent performed it. Intake polling/filtering/scheduling and since cursors belong to the host. No dynamic/plugin skill resolution is supported. Behavioral card evaluations, real self-dogfood/hosted CI and platform conformance remain unverified; this specification does not claim all baseline capabilities independently proved."
+    design_line: "B29 judgement: agents file friction tickets and promote recurring rules into code; metrics expose reasons but do not perform that triage."
     card: cards/land.md
     card_line: 'Friction you met: `adlc ticket new "<title>" --source adlc:<key>#friction-<slug of title> --label factory-repair --label needs-review --body -`.'
   source: 'Intro: "move as much of that judgment as you can into code"; Grow it over time: "turn it into code"'
@@ -239,22 +249,23 @@
   status: met
   evidence:
     tests:
-      - init.fresh-repo-yes
+      - "init.fresh-repo-yes and smoke.packed-bin: init --yes, ticket new, start, next on a fresh repo from the installed tarball"
       - loop.xs-to-build
       - ticket.new-start-folds-start
-      - advance.batch-resume-after-approve
-      - usability.s1-at-most-18-commands
+      - advance.batch-brief-evidence-decisions / advance.batch-resume-after-approve
+      - usability.s1-at-most-18-commands / R67.s1-at-most-11-commands default
+      - usability.s1-at-most-18-commands / R67.s1-at-most-11-commands custom-tasks
   source: 'Set it up: "a factory is grown over time, not built in a day" (Intro)'
 - id: B32
   requirement: A repo-readiness audit inspects and reports (saying "unknown" rather than guessing) with a gap table and effort per area
   status: met
   evidence:
     tests:
-      - doctor.rows-carry-effort
-      - R62.doctor
-      - R62-A.doctor-warning
-      - doctor.env-keys-present-empty-missing
-      - R62-S1.local-ci-fetches
+      - "doctor.rows-carry-effort and doctor.audit-required-scan-and-preview: effort is data; missing witnesses warn"
+      - "R62.doctor: test verification leaves the repository object database intact"
+      - "R62-A.doctor-warning: unreadable workflow binding is stated precisely"
+      - doctor.env-keys-present-empty-missing / doctor.env-keys-hide-values
+      - "R62-S1.local-ci-fetches: poisoned tracking policy is replaced; offline verification refuses"
   source: 'Paste-in audit prompt: "unknown"; "Part / What exists / Biggest gap / Effort"'
 - id: B38
   requirement: Each stage's judgment (intake, orchestrate, worker) lives in its own named, separately editable instruction unit rather than one monolith.
@@ -268,7 +279,7 @@
   status: met
   evidence:
     tests:
-      - guide.role-card-orchestrator
+      - "guide.role-card-orchestrator: outside a session the card and plain next end with the list"
       - guide.load-file-default-branch
   source: "Part 2, Orchestration rules: \"Put these in your orchestrator's skill and adjust to your app.\""
 - id: B40
@@ -283,7 +294,7 @@
   status: met
   evidence:
     tests:
-      - card.ticket-criteria-shown-first
+      - "card.ticket-criteria-shown-first: the packet opens with the ticket criteria by id"
   source: 'Part 3.4: "The worker reads it first"'
 - id: B42
   requirement: A ticket's GUI criteria route the agent to the app-verification step.
@@ -299,14 +310,14 @@
   evidence:
     tests:
       - guide.load-file-default-branch
-      - guide.reviewer-role-card
+      - "guide.reviewer-role-card: a plan cold read flags plan guides, verify the review guides"
   source: "Part 3.5: \"Fill in the app-specific parts: how to log in with a test account, which flows matter most, what 'looks right' means for your product.\""
 - id: B44
   requirement: A human checks intake output for quality before it feeds the factory.
   status: met
   evidence:
     tests:
-      - intake.source-defaults-needs-review
+      - intake.source-defaults-needs-review and ticket.incomplete-body-not-ready
   source: "Part 1, How to set up intake: \"Review intake output yourself at first. You're checking whether it filters well, not just whether it runs.\""
 - id: B45
   requirement: Intake pulls only items newer than its previous run.
@@ -319,7 +330,7 @@
   status: met
   evidence:
     tests:
-      - doctor.parallel-areas-from-risk
+      - "doctor.parallel-areas-from-risk: the audit reports what the risk tags sequence, or warns that nothing is declared"
   source: 'Paste-in audit prompt, F. Orchestration: "Which parts of this repo are safe to work on in parallel, and which shared contracts (schema, API types, config) force work into sequence?"'
 - id: B47
   requirement: The app-verification step stops the app it started.
@@ -357,15 +368,15 @@
   status: met
   evidence:
     tests:
-      - guide.list-all-flagged-first
+      - "guide.list-all-flagged-first: 16 guides all print, matches first, each group in config order"
   source: 'Owner, addendum section 3: "a menu of the other available rule sets"; absent from reference README'
 - id: B54
   requirement: The agent is guided to the right rule set by the step it is on or by the ticket, not left to find it.
   status: met
   evidence:
     tests:
-      - guide.match-and-across-keys
-      - guide.reviewer-role-card
+      - "guide.match-and-across-keys: every key in `when` must hold; values within a key are alternatives"
+      - "guide.reviewer-role-card: a plan cold read flags plan guides, verify the review guides"
   source: 'Owner, addendum section 3: "guided to the right rule set"; closest reference: Part 3.5, "The ticket can also trigger an agent"'
 - id: B55
   requirement: Design, UI and frontend guidance is one such rule set, loaded for UI work.
@@ -373,5 +384,5 @@
   evidence:
     tests:
       - "guide.worked-example: a UI ticket at plan, build and verify (ADR 0013 A8)"
-      - guide.match-gui-check-adds-ui
+      - "guide.match-gui-check-adds-ui: a GUI check line in ticket Verification makes the session a UI one"
   source: 'Owner, addendum section 3: "Design, UI and frontend guidance"; reference Part 3.5 covers GUI verification only'
